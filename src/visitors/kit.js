@@ -100,9 +100,15 @@ export function makeCtx(rng) {
 
 /** Simple prop helpers */
 export function briefcase(color = 0x3e2a1c) {
+  // handle at the origin (it sits in the fist), case hanging below it, long side running front-to-back
   const g = new THREE.Group();
-  const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.08), mat({ color }));
-  b.position.y = -0.12; g.add(b);
+  const m = mat({ color });
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.08), m); b.position.y = -0.155; g.add(b);
+  const dark = mat({ color: 0x2a1c12 });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.022), dark); g.add(bar);
+  for (const x of [-0.05, 0.05]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.03, 0.02), dark); post.position.set(x, -0.022, 0); g.add(post); }
+  const latch = mat({ color: 0x8a7a4a, metal: true });
+  for (const x of [-0.1, 0.1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.018, 0.084), latch); l.position.set(x, -0.05, 0); g.add(l); }
   return g;
 }
 export function shoulderBag(color = 0x4a3c2e) {

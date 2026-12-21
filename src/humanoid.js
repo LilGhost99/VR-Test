@@ -153,6 +153,25 @@ const handGeo = (side) => cached('hand' + side, () => {
   return g;
 });
 
+/** Closed fist for holding things (same frame as handGeo; palm side = +Z). The fingers roll into a bundle
+ *  in front of the palm, the knuckles make a ridge at the bottom and the thumb locks across the front. */
+const FIST_CENTER = new THREE.Vector3(0, -0.045, 0.03); // where a handle passes through (hand frame, unscaled)
+const fistGeo = (side) => cached('fist' + side, () => {
+  const palm = new THREE.BoxGeometry(0.078, 0.078, 0.032); palm.translate(0, -0.012, 0);
+  const pp = palm.attributes.position;
+  for (let i = 0; i < pp.count; i++) if (pp.getY(i) > 0.0) pp.setX(i, pp.getX(i) * 0.78);
+  const knuckles = new THREE.BoxGeometry(0.076, 0.03, 0.05); knuckles.translate(0, -0.064, 0.02);
+  const bundle = new THREE.BoxGeometry(0.07, 0.046, 0.03);   // curled fingers wrapped round the handle
+  const bp = bundle.attributes.position;
+  for (let i = 0; i < bp.count; i++) if (bp.getZ(i) > 0) bp.setY(i, bp.getY(i) * 0.8);
+  bundle.translate(0, -0.042, 0.05);
+  const thumb = new THREE.BoxGeometry(0.024, 0.05, 0.022);
+  thumb.rotateZ(-side * 0.95); thumb.translate(side * 0.008, -0.026, 0.068);
+  const g = merge([palm, knuckles, bundle, thumb]);
+  g.computeVertexNormals();
+  return g;
+});
+
 /** Straight legs. kind: 'slacks' (straight trousers), 'jeans' (a touch wider, small break at the hem),
  *  'bare' (skin under a skirt: calf shape). */
 const thighGeo = (kind) => cached('thigh' + kind, () => {
@@ -340,8 +359,26 @@ export function makeHumanoid(opts = {}) {
   return {
     root, body, hips, torso, neck, head, skull, face, armL, armR, legL, legR, mats: M,
     height: 1.72 * hs,
-    /** Attach a prop to a hand ('L'|'R'). */
-    holdInHand(side, obj) { (side === 'L' ? armL : armR).elbow.add(obj); obj.position.y += -0.38; return obj; },
+    /**
+     * Put a prop in a hand ('L'|'R'). The hand closes into a fist and the prop hangs from a grip point at
+     * the centre of that fist, turned with the hand (so a briefcase handle runs front-to-back through it).
+     * Author props with their handle at the origin. opts.align = 'arm' keeps the forearm's frame instead
+     * (e.g. a phone held up to look at).
+     */
+    holdInHand(side, obj, opts = {}) {
+      const arm = side === 'L' ? armL : armR, sn = side === 'L' ? -1 : 1;
+      if (!arm.gripping) { arm.hand.geometry = fistGeo(sn); arm.gripping = true; }
+      const key = opts.align === 'arm' ? 'gripArm' : 'grip';
+      if (!arm[key]) {
+        const a = new THREE.Group();
+        const c = FIST_CENTER.clone().multiplyScalar(arm.hand.scale.x);
+        if (key === 'grip') { c.applyAxisAngle(new THREE.Vector3(0, 1, 0), arm.hand.rotation.y); a.rotation.y = arm.hand.rotation.y; }
+        a.position.copy(arm.hand.position).add(c);
+        arm.elbow.add(a); arm[key] = a;
+      }
+      arm[key].add(obj);
+      return obj;
+    },
   };
 }
 

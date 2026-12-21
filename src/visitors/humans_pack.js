@@ -307,7 +307,7 @@ human({
     const screen = part(ctx, ctx.flat({ color: SCREEN }), 0.065, 0.115, 0.002, 0, -0.04, 0.037);
     phone.add(screen);
     phone.rotation.x = 1.25;
-    h.holdInHand('R', phone);
+    h.holdInHand('R', phone, { align: 'arm' }); // held up to look at, not hanging
     // screen glow on the lower face: stepped bands of greenish pixels, strongest at the chin (no gradient)
     const glow = ['rgba(190,204,166,0.42)', 'rgba(190,204,166,0.28)', 'rgba(190,204,166,0.16)'];
     const fc = faceCtl(ctx, h, o, (g, w, hh) => {

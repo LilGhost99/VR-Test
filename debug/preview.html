@@ -44,10 +44,11 @@ for (let i = 0; i < count; i++) {
   } else { h = makeHumanoid(outfit(makeRng(seed + i))); obj = h.root; }
   if (h) idlePose(h, 0);
   obj.position.x = (i - (count - 1) / 2) * gap;
-  if (view === 'back' || view === 'backface') obj.rotation.y = Math.PI; if (view === 'side') obj.rotation.y = Math.PI / 2;
+  if (view === 'back' || view === 'backface') obj.rotation.y = Math.PI; if (view === 'grip') obj.rotation.y = -0.6; if (view === 'side') obj.rotation.y = Math.PI / 2;
   scene.add(obj);
 }
 if (view === 'face' || view === 'backface') { cam.position.set(0, 1.62, 2.4); cam.lookAt(0, 1.52, 0); }
+else if (view === 'grip') { cam.position.set(0.25, 0.95, 1.0 + count * 0.55); cam.lookAt(0.25, 0.72, 0); }
 else { cam.position.set(0, 1.0, 1.2 + count * 0.85); cam.lookAt(0, 0.92, 0); }
 r.render(scene, cam); window.DONE = true;
 </script></body></html>
