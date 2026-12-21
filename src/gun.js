@@ -39,7 +39,7 @@ export function gunMaterial() {
     p('#543823', 24, 32, 8, 32); p('#6d4b30', 26, 32, 2, 32); p('#3e2818', 31, 36, 1, 20);
     // brass case: rim line, bright band, tarnish
     p('#a97d36', 48, 0, 16, 16); p('#d3ab5c', 48, 0, 16, 2); p('#6f5120', 48, 2, 16, 1); p('#c59847', 51, 4, 3, 12); p('#8d6629', 60, 4, 3, 12); p('#7c5a26', 48, 14, 16, 2);
-    p('#7d7467', 48, 16, 8, 8); p('#a0968a', 49, 17, 2, 6); p('#5e574d', 48, 22, 8, 2);                             // lead
+    p('#968c7c', 48, 16, 8, 8); p('#b9af9d', 49, 17, 2, 6); p('#766d5f', 48, 16, 8, 2);                             // lead
     p('#c39a4d', 56, 16, 8, 8); p('#8a6428', 58, 18, 4, 4); p('#d9d2b4', 59, 19, 2, 2); p('#e0bd74', 57, 17, 6, 1);     // base of a live round
     p('#17191a', 48, 24, 8, 8);                                                                                    // bores
     p('#b08d4b', 56, 24, 8, 8); p('#6f5120', 57, 25, 6, 6); p('#d3ab5c', 58, 27, 4, 1); p('#d3ab5c', 59, 26, 2, 4);      // medallion
@@ -51,14 +51,14 @@ export function gunMaterial() {
 }
 
 // ---------------------------------------------------------------- cartridges
-export const ROUND_LEN = 0.037;
+export const ROUND_LEN = 0.0405;
 /** Origin = back of the rim, bullet along -Z. */
-const roundLive = () => lathe([[0, 0.0068], [-0.0015, 0.0068], [-0.0016, 0.006], [-0.0245, 0.006], [-0.025, 0.0055], [-0.031, 0.0049], [-0.0355, 0.0028], [-0.037, 0.0004]], 8, R.brass, { caps: [R.primer, null] });
+const roundLive = () => lathe([[0, 0.0068], [-0.0015, 0.0068], [-0.0016, 0.006], [-0.0245, 0.006], [-0.025, 0.0055], [-0.033, 0.005], [-0.0388, 0.003], [-0.0405, 0.0006]], 8, R.brass, { caps: [R.primer, null] });
 // (the bullet is painted by remapping the last rings to lead)
 function paintLead(part) {
   for (let i = 0; i < part.P.length / 9; i++) {
     const z = Math.max(part.P[i * 9 + 2], part.P[i * 9 + 5], part.P[i * 9 + 8]);
-    if (z < -0.0244) for (let k = 0; k < 3; k++) { const y = part.P[i * 9 + k * 3 + 1], u = R.lead(0.5 + y * 60, Math.max(0, Math.min(1, (part.P[i * 9 + k * 3 + 2] + 0.037) / 0.0126))); part.U[i * 6 + k * 2] = u[0]; part.U[i * 6 + k * 2 + 1] = u[1]; }
+    if (z < -0.0244) for (let k = 0; k < 3; k++) { const y = part.P[i * 9 + k * 3 + 1], u = R.lead(0.5 + y * 60, Math.max(0, Math.min(1, (part.P[i * 9 + k * 3 + 2] + 0.0405) / 0.0161))); part.U[i * 6 + k * 2] = u[0]; part.U[i * 6 + k * 2 + 1] = u[1]; }
   }
   return part;
 }
