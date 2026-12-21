@@ -266,7 +266,7 @@ human({
     // hair gone at the temples, tie pulled loose, flushed, three days without shaving
     const o = { seed: rng.int(1, 9e4), female: false, skin: PAL.skin, hair: 0x6e4426, hairStyle: 'receding', top: 'dress-shirt', shirt: 0xb0aa96, tie: 0x6a2e2a,
       jacket: 0x5a4632, jacketStyle: 'plain', pantsStyle: 'slacks', pants: 0x3a342c, shoes: PAL.shoeBrown, height: 1.02, width: 1.1,
-      faceOpts: { age: 0.5, beard: 'stubble', brow: 'slant', cheek: 0, nose: 'wide', jaw: 'round', ears: 'mid', curl: 1, tired: true } };
+      faceOpts: { age: 0.5, beard: 'stubble', brow: 'flat', cheek: 0, nose: 'wide', jaw: 'round', ears: 'mid', curl: 1, tired: true } };
     const h = ctx.makeHumanoid(o);
     const T = ctx.THREE, glass = 0x4a5a34;
     h.holdInHand('L', propMesh([[new T.CylinderGeometry(0.031, 0.031, 0.13, 8), glass, 0, -0.055, 0], [new T.CylinderGeometry(0.012, 0.031, 0.04, 8), glass, 0, 0.03, 0], [new T.CylinderGeometry(0.012, 0.012, 0.055, 6), glass, 0, 0.077, 0], [new T.CylinderGeometry(0.0325, 0.0325, 0.06, 8), 0xa89a76, 0, -0.06, 0], [new T.CylinderGeometry(0.0335, 0.0335, 0.014, 8), 0x7a3a34, 0, -0.045, 0]]));

@@ -81,7 +81,7 @@ const SKULL = (jaw, ear) => geo('skull_' + jaw + ear, () => {
   // ear: rim (outer edge), an inner bowl a step darker, a lobe. Profile in (z, y), tilted back, standing off the head
   const k = ear === 'big' ? 1.22 : ear === 'small' ? 0.88 : 1;
   const rim = [[0.013, 0.012], [0.007, 0.03], [-0.008, 0.034], [-0.021, 0.024], [-0.02, 0.004], [-0.009, -0.018], [0.004, -0.029], [0.011, -0.014]];
-  for (const s of [-1, 1]) {
+  for (const s of ear === 'none' ? [] : [-1, 1]) {
     const p = (i, out, sc) => { const [z, y] = rim[(i + 8) % 8]; const zz = z * sc * k, yy = y * sc * k; return [s * (HW * 0.965 + out + (-zz) * 0.42), yy - 0.002, zz - 0.012]; };
     const tri = (a, b, c, sh, out = 1) => { const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]); for (const v of nx * s * out < 0 ? [a, c, b] : [a, b, c]) { o.pos.push(...v); o.uvs.push(0.5, 0.5); o.cols.push(sh, sh, sh); } };
     const mid = [s * (HW * 0.965 + 0.006), 0.002, -0.014];
@@ -173,6 +173,7 @@ export function faceTraits(opts = {}) {
   };
   Object.assign(t, opts.faceOpts || {});
   if (t.beard === true) t.beard = 'stubble';
+  if (['bob', 'long', 'wavy', 'hood'].includes(opts.hairStyle) || (opts.hairStyle === 'beanie' && female)) t.ears = 'none'; // under the hair
   return t;
 }
 const rgbCss = (c) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
@@ -244,7 +245,7 @@ export function drawHumanFace(g, w, h, o = {}) {
   for (const [cx, d] of [[L, 1], [R, -1]]) for (let i = -4; i <= 3; i++) { // i: -4 outer end .. 3 inner end
     let y = ey - 5 + lift, th = 2;
     if (kind === 'arch') { y += i === -4 ? 0 : i <= 0 ? -1 : 0; th = fem ? 1 : 2; }
-    else if (kind === 'slant') { y += i >= 2 ? 1 : i <= -3 ? -1 : 0; if (fem) th = 1; }
+    else if (kind === 'slant') { y += i >= 2 ? 1 : 0; if (fem) th = 1; }
     else if (kind === 'thin') { y += i === -4 ? 1 : 0; th = 1; }
     else if (kind === 'thick') { y += i === -4 ? 1 : 0; th = i === -4 ? 1 : 2; }
     else y += i === -4 ? 1 : 0;

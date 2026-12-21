@@ -236,7 +236,7 @@ const STYLES = {
     const dip = (p) => (p[1] > CY + 0.07 && p[2] > -0.06 ? Math.exp(-(((p[0] - p0) / 0.013) ** 2)) : 0);
     shell(c.B, c.S, c.rng, { line: line(0.74, { corner: 0.7 }), clump: 0.003, twist: 26 * c.dir,
       vol: (az, t) => { const s = az * c.dir; return 0.007 + (s < 25 && s > -110 ? 0.016 : 0.005) * Math.sin(Math.PI * clamp(t * 0.75 + 0.2, 0, 1)); },
-      warp: (p) => { const d = dip(p); p[1] -= 0.012 * d; }, tint: (p) => 1 - 0.4 * dip(p) });
+      warp: (p) => { const d = dip(p); p[1] -= 0.006 * d; }, tint: (p) => 1 - 0.4 * dip(p) });
     for (const [a, l] of [[14, 0], [-4, 0], [-22, 0.02], [-40, 0.05]]) // the sweep over the forehead
       lock(c.B, c.S, [[(a + 26) * c.dir, 0.93, 0.013], [(a + 14) * c.dir, 0.87, 0.021], [(a + 2) * c.dir, 0.78, 0.018], [(a - 10) * c.dir, 0.68 - l, 0.005]], 0.036, 0.008, { u: c.rng() * 0.7, shade: 1.06 });
   },
@@ -278,25 +278,25 @@ const STYLES = {
   long(c) { top(c); c.fringe(c.parted ? 0 : 0.52); const L = c.len ?? 0.25; hang(c, { len: L }); },
   wavy(c) { top(c, 0.004); c.fringe(0); const L = c.len ?? 0.22; hang(c, { len: L, wave: 0.009, r: 1.15 }); },
   ponytail(c) {
-    pulled(c); const z = -0.128, H = c.H;
+    pulled(c); if (c.parted) wisps(c); else c.fringe(0.52); const z = -0.128, H = c.H;
     c.B.tile = 'flat'; c.B.color(c.band); c.B.geo(new THREE.CylinderGeometry(0.02, 0.02, 0.018, 6), 0, 0.182, z - 0.006, 1.1, 0, 0); c.B.color(c.hex); c.B.tile = 'hair';
     c.pivot.set(0, 0.18, z);
     rope(H, [[0, 0.192, z + 0.03], [0, 0.192, z - 0.012], [0, 0.17, z - 0.034], [0, 0.12, z - 0.038], [0, 0.05, z - 0.03], [0.004, -0.02, z - 0.02], [0.006, -0.07, z - 0.016]], (t) => 0.02 + 0.018 * Math.sin(Math.PI * clamp(t * 0.8 + 0.12, 0, 1)), { sides: 7, flat: 0.75 });
   },
   bun(c) {
     pulled(c);
-    c.B.geo(new THREE.IcosahedronGeometry(0.04, 1).scale(1.1, 0.95, 0.85), 0, 0.2, -0.135, 0.5, 0, 0, 1.02);
-    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; ribbon(c.B, [[Math.cos(a) * 0.012, 0.2 + Math.sin(a) * 0.012, -0.17], [Math.cos(a + 0.5) * 0.034, 0.2 + Math.sin(a + 0.5) * 0.032, -0.16], [Math.cos(a + 1.1) * 0.044, 0.2 + Math.sin(a + 1.1) * 0.04, -0.136]], [[0, 0, -1], [Math.cos(a + 0.5), Math.sin(a + 0.5), -0.6], [Math.cos(a + 1), Math.sin(a + 1), 0]], [0.012, 0.022, 0.018], 0.005, { shade: 1.05, u: i * 0.15 }); }
-    c.B.tile = 'flat'; c.B.color(c.band); c.B.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.012, 7), 0, 0.188, -0.112, 1.15, 0, 0); c.B.color(c.hex); c.B.tile = 'hair';
-    for (const s of [-1, 1]) lock(c.B, c.S, [[s * 58, 0.5, 0.006], [s * 64, 0.2, 0.01], [s * 66, -0.08, 0.008], [s * 63, -0.3, 0.006]], [0.012, 0.014, 0.012, 0.004], 0.005, { u: 0.4 }); // loose wisps
+    c.B.geo(new THREE.IcosahedronGeometry(0.04, 1).scale(1.1, 0.95, 0.85), 0, 0.262, -0.082, 0.9, 0, 0, 1.02);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; ribbon(c.B, [[Math.cos(a) * 0.012, 0.302, -0.09 + Math.sin(a) * 0.012], [Math.cos(a + 0.5) * 0.034, 0.293, -0.088 + Math.sin(a + 0.5) * 0.032], [Math.cos(a + 1.1) * 0.045, 0.268, -0.084 + Math.sin(a + 1.1) * 0.043]], [[0, 1, 0], [Math.cos(a + 0.5), 0.6, Math.sin(a + 0.5)], [Math.cos(a + 1.1), 0, Math.sin(a + 1.1)]], [0.012, 0.022, 0.018], 0.005, { shade: 1.05, u: i * 0.15 }); }
+    c.B.tile = 'flat'; c.B.color(c.band); c.B.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.012, 7), 0, 0.236, -0.07, -0.45, 0, 0); c.B.color(c.hex); c.B.tile = 'hair';
+    wisps(c);
   },
   braids(c) { // two plaits from behind the ears, over the front of the shoulders
     pulled(c, true); c.fringe(0.5);
     c.pivot.set(0, 0.1, -0.02);
     for (const s of [-1, 1]) {
-      const path = []; for (let i = 0; i <= 12; i++) { const t = i / 12; path.push([s * (0.108 + 0.02 * Math.sin(t * 1.9)), 0.075 - 0.255 * t, -0.035 + 0.15 * Math.min(1, t * 1.5) * (1 - 0.12 * t)]); }
+      const path = []; for (let i = 0; i <= 12; i++) { const t = i / 12; path.push([s * (0.088 + 0.04 * Math.min(1, t * 4) - 0.006 * t), 0.112 - 0.29 * t, -0.05 + 0.165 * Math.min(1, Math.max(0, t - 0.08) * 1.6) * (1 - 0.1 * t)]); }
       rope(c.H, path, (t) => 0.021 - 0.005 * t, { bead: 0.3, sides: 5 });
-      const e = path[12]; c.H.tile = 'flat'; c.H.color(c.band); c.H.geo(new THREE.BoxGeometry(0.026, 0.014, 0.026), e[0], e[1] + 0.008, e[2], 0, 0.6, 0);
+      const e = path[12]; c.H.tile = 'flat'; c.H.color(c.band); c.H.geo(new THREE.BoxGeometry(0.036, 0.018, 0.036), path[2][0], path[2][1], path[2][2], 0.3, 0.5, 0); c.H.geo(new THREE.BoxGeometry(0.026, 0.014, 0.026), e[0], e[1] + 0.008, e[2], 0, 0.6, 0);
       c.H.color(c.hex); c.H.tile = 'hair'; ribbon(c.H, [e, [e[0], e[1] - 0.025, e[2] + 0.002], [e[0], e[1] - 0.05, e[2]]], [[0, 0, 1], [0, 0, 1], [0, 0, 1]], [0.02, 0.028, 0.01], 0.01, { u: 0.5 });
     }
   },
@@ -324,7 +324,7 @@ const STYLES = {
   },
   beanie(c) {
     const col = c.o.capColor ?? 0x4a3a34;
-    band(c, 0.3, 0.012); if (c.fem) hang(c, { len: 0.1, r: 1.1 }); else c.fringe(0.55, 0.64);
+    band(c, 0.3, 0.012); if (c.fem) { top(c, 0, 0.45); hang(c, { len: c.len ?? 0.12, r: 1.06 }); } else c.fringe(0.55, 0.64);
     c.B.tile = 'knit'; c.B.color(col);
     shell(c.B, c.S, c.rng, { line: [[0, 0.62], [90, 0.4], [180, 0.12]], cols: 18, rows: 5, clump: 0.002, zig: 0, edge: 0.013, vol: (az, t) => 0.016 + 0.012 * (1 - t) });
     shell(c.B, c.S, c.rng, { line: [[0, 0.6], [90, 0.38], [180, 0.1]], cols: 18, rows: 5, clump: 0, zig: 0, edge: 0.019, light: 0.86, vol: (az, t) => (t < 0.7 ? 0.004 : 0.021) }); // turned-up cuff
@@ -349,9 +349,12 @@ function plate(B, P, th, close = false) {
   }
 }
 const ringPlate = (B, n, f, th) => plate(B, Array.from({ length: n }, (_, i) => f(i / n * Math.PI * 2)), th, true);
+function wisps(c) { // loose locks framing the face when the hair is tied back
+  for (const s of [-1, 1]) lock(c.B, c.S, [[s * 22, 0.8, 0.008], [s * 46, 0.66, 0.012], [s * 60, 0.35, 0.012], [s * 65, 0, 0.012], [s * 62, -0.32, 0.009], [s * 57, -0.5, 0.005]], [0.022, 0.028, 0.024, 0.02, 0.015, 0.004], 0.007, { u: 0.2 + 0.3 * (s + 1), shade: 1.08 });
+}
 function ridge(c, x, off, w, k) { // raised rib running front to back over the helmet
   const pts = [], nrm = [];
-  for (const d of [-42, -20, 0, 22, 44]) { const uy = Math.cos(d * RAD), uz = -Math.sin(d * RAD); c.S(x / 0.11, uy, uz, _a); pts.push([x, _a.y + CY + uy * off, _a.z + uz * off]); nrm.push([0, uy, uz]); }
+  for (const d of [-42, -20, 0, 22, 44]) { const uy = Math.cos(d * RAD), uz = -Math.sin(d * RAD), q = Math.sqrt(1 - (x / 0.11) ** 2), h = off - 0.012 * (Math.abs(d) / 44) ** 2; c.S(x / 0.11, uy * q, uz * q, _a); pts.push([x, _a.y + CY + uy * h, _a.z + uz * h]); nrm.push([0, uy, uz]); }
   ribbon(c.B, pts, nrm, pts.map(() => w), 0.007, { shade: k });
 }
 /** Hair only round the back and sides, from the hairline up to height `up` (under hats, or a bald crown). */
@@ -365,11 +368,11 @@ function band(c, up, v) {
 }
 const overEar = (az) => Math.max(0, 1 - Math.abs(Math.abs(az) - 92) / 34);
 /** Top of long hair: covers the ears, middle or side part. */
-function top(c, bump = 0) {
+function top(c, bump = 0, k = 1) { // k < 1: flattened under a hat
   const p0 = 0.022 * c.dir;
   const dip = (p) => (p[1] > CY + 0.07 && p[2] > -0.05 ? Math.exp(-(((p[0] - p0) / 0.011) ** 2)) : 0);
   shell(c.B, c.S, c.rng, { line: [[0, 0.76], [15, 0.72], [30, 0.62], [45, 0.42], [56, 0.12], [64, -0.12], [72, -0.3], [180, -0.3]], rows: 6, full: true, edge: (az) => 0.013 + 0.012 * overEar(az), clump: 0.004, bump, zig: 0.02,
-    vol: (az, t) => 0.011 + 0.01 * Math.sin(Math.PI * clamp(t * 0.95, 0, 1)) + 0.012 * overEar(az) * clamp(t * 2 - 1, 0, 1), warp: (p) => { p[1] -= 0.01 * dip(p); }, tint: (p) => 1 - 0.4 * dip(p) });
+    vol: (az, t) => k * (0.011 + 0.01 * Math.sin(Math.PI * clamp(t * 0.95, 0, 1))) + 0.012 * overEar(az) * clamp(t * 2 - 1, 0, 1), warp: (p) => { p[1] -= 0.006 * k * dip(p); }, tint: (p) => 1 - 0.4 * dip(p) });
 }
 /** Loose lengths: a sheet down the back plus a lock over the front of each shoulder. */
 function hang(c, { len, wave = 0, r = 1.12 }) {
@@ -384,7 +387,7 @@ function hang(c, { len, wave = 0, r = 1.12 }) {
 /** Hair pulled back tight (ponytail, bun, plaits). */
 function pulled(c, part = false) {
   const dip = (p) => (part && p[1] > CY + 0.03 ? Math.exp(-((p[0] / 0.01) ** 2)) : 0);
-  shell(c.B, c.S, c.rng, { line: line(0.75, { corner: 0.7, burn: 0.1, nape: -0.46 }), clump: 0.0035, zig: 0.03, vol: (az, t) => 0.007 + 0.007 * Math.sin(Math.PI * clamp(t, 0, 0.98)), warp: (p) => { p[1] -= 0.008 * dip(p); }, tint: (p) => 1 - 0.4 * dip(p) });
+  shell(c.B, c.S, c.rng, { line: line(0.75, { corner: 0.7, burn: 0.1, nape: -0.46 }), clump: 0.0035, zig: 0.03, vol: (az, t) => 0.007 + 0.007 * Math.sin(Math.PI * clamp(t, 0, 0.98)), warp: (p) => { p[1] -= 0.003 * dip(p); }, tint: (p) => 1 - 0.4 * dip(p) });
 }
 
 /** Beards that stand off the face. The mouth and everything above it stays clear. */
