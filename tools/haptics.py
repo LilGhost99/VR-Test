@@ -188,6 +188,10 @@ async def main():
         check('jumpscare: dead cut, lunge + freeze at full, shake rough and fading, one pop in the black', S['state'] == 'gameover' and not at('cut', st['lunge']) and mx(at('lunge', st['freeze'])) == 1 and mx(at('freeze', st['shake'])) == 1
               and len(at('shake', st['black'])) > 20 and len(at('black', 99)) == 2 and not [e for e in S['log'] if e['t'] > S['tEnd']], {k: (round(v, 2)) for k, v in st.items()})
 
+        # ---- touching / hitting people: by speed only (tools/touch.py checks that it is the same for people and impostors)
+        r = await ev(r'''(() => { const o = {}; H.visitor('none'); H.run(2); H.take(); for (const [n, e, k] of [['touch', 'touch'], ['light', 'hit', 0], ['hard', 'hit', 1]]) { DBG.haptics.play(e, 'left', k); H.run(0.4); o[n] = H.take(); } return o; })()''')
+        check('hands on people: a tap < a light hit < a hard hit, that hand only', all(hs(q) == ['left'] for q in r.values()) and 0 < mx(r['touch']) < mx(r['light']) < mx(r['hard']) == 1, {k: mx(q) for k, q in r.items()})
+
         # ---- 7. silence: pause, off, low, session over / blurred, new run ----
         r = await ev(r'''(() => { const g = DBG.game, o = {}, hp = DBG.haptics; const ready = () => { H.visitor('none'); H.run(2); H.log.length = 0; };
           const all = () => { g.pressClose('left'); g.ammo = 1; g.features = { ...g.features, gun: true }; hp.play('shot', 'right'); hp.play('dry', 'right'); hp.impact('slam', 1); hp.play('heartbeat'); hp.play('liftStart'); hp.scare('lunge'); hp.play('rise', 'both', 3); hp.grab('left'); };

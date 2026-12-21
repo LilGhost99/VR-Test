@@ -278,8 +278,8 @@ export function createTouch({ game, hands, player, camera, haptics, closeHit, sp
     const mix = (j, ax, v, k) => { j.rotation[ax] += (v - j.rotation[ax]) * k; };
     for (const m of arms) {
       const sd = m === h.armR ? 1 : -1;
-      if (st.guardK > 0.01) { const k = st.guardK * (1 - cw); mix(m.shoulder, 'x', -1.15, k); mix(m.shoulder, 'z', sd * 0.12, k); mix(m.elbow, 'x', -1.75, k); }
-      if (cw > 0.01) { mix(m.shoulder, 'x', -2.05, cw); mix(m.shoulder, 'z', -sd * 0.12, cw); mix(m.elbow, 'x', -1.95, cw); m.elbow.rotation.x += tr * 2; }
+      if (st.guardK > 0.01) { const k = st.guardK * (1 - cw); mix(m.shoulder, 'x', -1.0, k); mix(m.shoulder, 'z', -sd * 0.1, k); mix(m.elbow, 'x', -1.7, k); mix(m.elbow, 'z', -sd * 0.42, k); } // palms up in front of the chin
+      if (cw > 0.01) { mix(m.shoulder, 'x', -2.0, cw); mix(m.shoulder, 'z', -sd * 0.2, cw); mix(m.elbow, 'x', -1.85, cw); mix(m.elbow, 'z', -sd * 0.6, cw); m.elbow.rotation.x += tr * 2; }
       if (st.flailK > 0.01) { const k = st.flailK, w = Math.sin(T * 15 + sd * 1.3); mix(m.shoulder, 'x', -0.9 + w * 1.0, k); mix(m.shoulder, 'z', sd * (0.9 + 0.3 * w), k); mix(m.elbow, 'x', -0.6 - 0.3 * w, k); }
     }
     if (legs) {

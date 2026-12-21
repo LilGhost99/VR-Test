@@ -260,7 +260,7 @@ function handGeometry(s) {
       quad(rings[r + 1][j], rings[r + 1][i], rings[r][i], rings[r][j], U_(r + 1, i + 1), U_(r + 1, i), U_(r, i), U_(r, i + 1));
     }
     const L = rings[rings.length - 1], c = { p: new THREE.Vector3(0, -0.001, 0.262), w: [[BONE.fore, 1]] };
-    cap(L, c, () => uvAt(REG.cut, 0.2, 0.2), uvAt(REG.cut, 0.6, 0.6));
+    cap(L, c, (i) => uvAt(REG.sleeve, 0.9, (i % M) / M), uvAt(REG.sleeve, 0.97, 0.5));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
