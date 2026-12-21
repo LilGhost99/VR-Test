@@ -1853,7 +1853,8 @@ if (DEBUG) {
       game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed: 1234, dark, impostor }];
       game.floor = floor + 1; game.passengers = []; game.autoCloseAt = null;
       for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear();
-      gear.reset(game.features, 3); if (torch != null || game.features.gun) gear.ready({ torch: torch != null }); if (torch != null) flash.set(torch, true);
+      gear.reset(game.features, 3); gear.ready(); // everything in hand and loaded
+      if (torch != null) flash.set(torch, true);
       game.arrive();
       yaw = y; pitch = p;
       const step = 1 / 60;
