@@ -1,6 +1,6 @@
+import os
 import asyncio
 from playwright.async_api import async_playwright
-import os
 PORT = os.environ.get('PORT', '8123')
 async def main():
     async with async_playwright() as p:
@@ -14,5 +14,20 @@ async def main():
             out.push(R.info.memory.geometries+' live:'+geos.size); }
           return out; })()''')
         print(r)
+        # bodies: shoot a passenger, drag it out, close the doors (it must be freed completely)
+        r = await pg.evaluate('''(()=>{ const out=[]; const R=DBG.renderer, g=DBG.game, T=DBG.THREE;
+          for(let k=0;k<6;k++){ DBG.setup({kind:'human', id:['commuter','nurse','worker'][k%3], theme:['hotel','utility'][k%2], floor: 2+(k%2), t:2});
+            for (let i=0;i<60*25 && !g.passengers.some(p=>p.state==='standing');i++) g.update(1/60);
+            const p=g.passengers[0]; const hp=new T.Vector3(); p.inst.h.torso.getWorldPosition(hp); DBG.camera.updateMatrixWorld();
+            const cp=DBG.camera.getWorldPosition(new T.Vector3()); const ray=new T.Raycaster(); ray.set(cp, hp.sub(cp).normalize()); DBG.scene.updateMatrixWorld(true);
+            const res=g.shoot(ray); for(let i=0;i<120;i++) g.update(1/60);
+            g.setState('open'); g.doorTarget=1; g.doorT=1; g.autoCloseAt=null; g.dragOut(g.bodies[0]);
+            for(let i=0;i<60*5;i++) g.update(1/60);
+            const wasOut = g.bodies.length && g.bodies[0].out;
+            g.setState('closing'); g.doorTarget=0; for(let i=0;i<60*2;i++) g.update(1/60);
+            g.clearVisitor(); R.render(DBG.scene,DBG.camera);
+            out.push(res+' out:'+wasOut+' left:'+g.bodies.length+' geo:'+R.info.memory.geometries+' tex:'+R.info.memory.textures); }
+          return out; })()''')
+        print('bodies:', r)
         await b.close()
 asyncio.run(main())

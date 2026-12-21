@@ -265,8 +265,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'CLOSE: touch it, or point + pull the trigger', size: 0.029, color: '#b8ada0' },
       { text: 'Left stick: walk     Right stick: turn', size: 0.029, color: '#b8ada0' },
       { text: 'B / Y: pause         (PC: WASD, click, Esc)', size: 0.029, color: '#b8ada0', gap: 0.02 },
-      { text: 'Someone already inside is wrong? Open the doors,', size: 0.027, color: '#b8ada0' },
-      { text: 'point at them + pull the trigger to throw them out.', size: 0.027, color: '#b8ada0', gap: 0.015 },
+      { text: 'From NIGHT 2: someone inside is wrong? Shoot it', size: 0.027, color: '#b8ada0' },
+      { text: '(R trigger). Grip the body, drag it out the open doors.', size: 0.027, color: '#b8ada0', gap: 0.015 },
       { text: 'Look closely. Some of them are very good at it.', size: 0.027, color: '#a33', bold: false },
     ], 0.02, 0.62);
     addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
@@ -306,7 +306,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: `Humans saved: ${s.saved ?? 0}`, size: 0.032, color: '#9fd39f' },
       { text: `Humans left behind: ${s.leftBehind ?? 0}`, size: 0.032, color: (s.leftBehind ?? 0) ? '#e07a5a' : '#9fd39f' },
       { text: `Monsters stopped: ${s.blocked ?? 0}`, size: 0.032, color: '#ff8a1e' },
-      ...(s.impostors || s.kicked ? [{ text: `Impostors caught: ${s.impostors ?? 0}   Humans thrown out: ${s.kicked ?? 0}`, size: 0.028, color: '#c9b78a' }] : []),
+      ...(s.impostors || s.kicked ? [{ text: `Impostors caught: ${s.impostors ?? 0}   Humans shot: ${s.kicked ?? 0}`, size: 0.028, color: '#c9b78a' }] : []),
     ];
   }
 

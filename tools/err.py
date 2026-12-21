@@ -1,6 +1,6 @@
+import os
 import asyncio
 from playwright.async_api import async_playwright
-import os
 PORT = os.environ.get('PORT', '8123')
 async def main():
     async with async_playwright() as p:

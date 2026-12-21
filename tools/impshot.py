@@ -10,7 +10,7 @@ async def main():
         pg = await b.new_page(viewport={'width': 400, 'height': 400})
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG')
-        await pg.evaluate('''(()=>{const g=DBG.game; document.getElementById('menu').style.display='none'; g.start();
+        await pg.evaluate('''(()=>{const g=DBG.game; document.getElementById('menu').style.display='none'; g.start({night:3});
           g.schedule[0].impostor=true;
           for(let i=0;i<60*40;i++){ g.update(1/60); if(g.passengers.length && g.passengers[0].state==='standing' && g.state==='descending') break; }
           const p=g.passengers[0]; p.floors=3; window.P=p;
