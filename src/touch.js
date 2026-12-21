@@ -27,10 +27,10 @@ export const TOUCH = {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
-const SIDES = ['left', 'right'];
+const SIDES = ['left', 'right'], BOX_MID = new THREE.Vector3(0.08, 0.2, 0); // middle of the supply box, in its own space
 
-/** opts: { game, hands, player, camera, haptics, closeHit, spots, doorZ, stopZ, inVR() } */
-export function createTouch({ game, hands, player, camera, haptics, closeHit, spots, stopZ, inVR }) {
+/** opts: { game, hands, gear, player, camera, haptics, closeHit, spots, doorZ, stopZ, inVR() } */
+export function createTouch({ game, hands, gear, player, camera, haptics, closeHit, spots, stopZ, inVR }) {
   const states = new Map(); // instance -> state
   const cam = new THREE.Vector3(), btn = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3(), head = new THREE.Vector3(), hips = new THREE.Vector3(), neck = new THREE.Vector3();
   const track = {}; for (const s of SIDES) track[s] = { pts: [], n: 0, vel: new THREE.Vector3(), speed: 0, hist: [], cool: 0 };
@@ -143,7 +143,10 @@ export function createTouch({ game, hands, player, camera, haptics, closeHit, sp
       tr.from = now.map((p, j) => (tr.pts[j] && tr.n ? player.localToWorld(tr.pts[j].clone()) : p));
       tr.to = now; tr.pts = local; tr.n = now.length;
       const slot = hands.slots.findIndex((s) => s.source && s.source.handedness === side);
-      tr.off = game.grabs.has('c' + slot) || now[1].distanceTo(btn) < 0.17; // hauling a body, or on its way to CLOSE
+      // a hand with a job never pushes or hits: hauling a body, on its way to CLOSE, at the supply box, loading the revolver
+      const atBox = !!gear.near(now[0]) || gear.root.worldToLocal(a.copy(now[0])).distanceTo(BOX_MID) < 0.27;
+      const job = game.grabs.has('c' + slot) || now[1].distanceTo(btn) < 0.17 || atBox || gear.loading() || (side === 'left' && gear.holdingRound);
+      tr.box = atBox && gear.lidOpen; tr.offT = job ? 0.35 : Math.max(0, (tr.offT || 0) - dt); tr.off = tr.offT > 0; // (and for a moment after)
     }
   }
 
@@ -364,7 +367,7 @@ export function createTouch({ game, hands, player, camera, haptics, closeHit, sp
           const t = track[side]; if (!t.n) continue;
           const d = Math.min(...t.to.map((p) => Math.hypot(p.x - ox, p.z - oz))); // (a swept fist can start further out)
           if (t.to[1].y > 0.8 && !t.off) near[side] = Math.max(near[side], 1 - smooth(0.3, 0.5, d));
-          if (t.off || d > 0.75) { if (st && st.contact[side]) st.contact[side].out += dt; continue; }
+          if (t.off || d > 0.75) { if (st && st.contact[side]) { if (t.off && d < 0.4) { st.contact[side].armed = false; st.contact[side].out = 0; } else st.contact[side].out += dt; } continue; }
           if (!measured) { measure(P); measured = true; st = st || stateOf(P); }
           touchWith(P, st, side, t, dt, want);
         }
@@ -372,7 +375,7 @@ export function createTouch({ game, hands, player, camera, haptics, closeHit, sp
         st.idle += dt;
         move(P, st, want, dt); updateDisturb(P, st, dt); pose(P, st, dt);
       }
-      for (const side of SIDES) hands.setReach(side, near[side]);
+      for (const side of SIDES) hands.setReach(side, track[side].n && track[side].box ? 0.8 : near[side]); // opens up at the box too
     },
   };
 }

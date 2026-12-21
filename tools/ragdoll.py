@@ -42,7 +42,6 @@ async def main():
           const ctrl = new T.Group(); DBG.scene.add(ctrl); window.CTRL = ctrl;
           const hand = DBG.hands._build('right'); ctrl.add(hand.root); hand.pose(0.1, 0, false, true);
           const g = DBG.gun.root; g.removeFromParent(); ctrl.add(g); g.position.copy(H.GUN_OFFSET); g.rotation.set(0, 0, 0); g.visible = true;
-          DBG.gun.setAmmo(3);
           ctrl.position.set(0.12, 1.25, -0.1); ctrl.rotation.set(0.05, 0.15, 0); window.HAND = hand;
         })()''')
         views = {'gun_eye': ([0.02, 1.5, 0.3], [0.1, 1.24, -0.25]), 'gun_side': ([0.55, 1.3, -0.12], [0.12, 1.24, -0.12]),
@@ -61,7 +60,7 @@ async def main():
           RD.step(1.0);
           const p = g.passengers[0]; if (!p) return 'no passenger';
           const res = g.shoot(RD.aimAt(p.inst.h.torso));
-          return {{ res, state: g.state, spot: [p.x, p.z], ammo: g.ammo }};
+          return {{ res, state: g.state, spot: [p.x, p.z], ammo: DBG.gear.total }};
         }})()''')
         print('shot:', r)
         await pg.evaluate('RD.step(0.05)')

@@ -18,6 +18,7 @@ import { makeRagdoll, ZONE } from './ragdoll.js';
 import { createFlashlight, makeReact, applyReact, undoReact, scheduleOutages, OUTAGE, sfx as lightSfx } from './flashlight.js';
 import { createHaptics } from './haptics.js';
 import { createTouch } from './touch.js';
+import { createGear } from './gearbox.js';
 import { DEV, devFeatures, devSchedule } from './dev.js';
 
 const params = new URLSearchParams(location.search);
@@ -89,16 +90,9 @@ for (let i = 0; i < 2; i++) {
   controllers.push(c);
 }
 const hands = createHands(renderer, player);
-// the pistol: in the right VR hand, or a small view-model at the bottom right of the screen on PC
 const gun = buildPistol();
-hands.setHeld('right', gun.root);
-const PC_GUN = { pos: new THREE.Vector3(0.15, -0.16, -0.36), rot: new THREE.Euler(0.05, 0.045, 0) };
-function pcGun() {
-  if (gun.root.parent !== camera) { camera.add(gun.root); gun.root.position.copy(PC_GUN.pos); gun.root.rotation.copy(PC_GUN.rot); }
-}
-pcGun();
-// night 4+: the flashlight in the left hand (PC: bottom left). Not even in the scene on other nights.
-const flash = createFlashlight({ scene, camera, hands });
+// night 4+: the flashlight. Not even in the scene on other nights.
+const flash = createFlashlight({ scene, camera });
 // controller vibration (off / low / full in the settings); silent while paused or in a menu
 const haptics = createHaptics({ session: () => renderer.xr.getSession(), level: () => menu.settings.vibration, active: () => !game.paused && !menu.visible });
 const handOf = (c) => (c && c.userData.input && c.userData.input.handedness) || undefined; // undefined: unknown
@@ -106,6 +100,8 @@ const grabHand = (id) => handOf(controllers[['c0', 'c1'].indexOf(id)]) || 'none'
 // a wasted bullet: a little star of sparks where it hits (shares the flash geometry / material)
 const spark = new THREE.Mesh(gun.flashGeo, gun.flashMat);
 spark.visible = false; spark.renderOrder = 5; scene.add(spark);
+// the supply box on the wall: the revolver, its rounds and the flashlight wait in it (made right after `game`, below)
+let gear = null;
 
 function o3pos(o) { return o.getWorldPosition(new THREE.Vector3()).setY(1.5); }
 function rayFrom(obj) {
@@ -119,8 +115,9 @@ function onSelect(src) {
   if (src) rayFrom(src);
   if (menu.visible) { menu.select(raycaster); return; }
   if (hitsClose()) { game.pressClose(handOf(src)); return; }
-  // right trigger with the pistol in hand: fire along the barrel
   const hand = src && src.userData.input && src.userData.input.handedness;
+  if (gear.select(raycaster, hand)) return; // the supply box
+  // right trigger with the revolver in hand: fire along the barrel
   if (hand === 'left' && src.userData.input.hand) { game.toggleFlash(); return; } // bare tracked hand: pinch = switch
   if (hand === 'right' && hands.holding('right')) game.shoot(gun.ray(raycaster));
 }
@@ -162,6 +159,7 @@ window.addEventListener('pointerup', (e) => {
     raycaster.setFromCamera(ndc, camera);
     if (menu.visible) menu.select(raycaster);
     else if (hitsClose()) game.pressClose();
+    else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
     else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // touch screens: tap the torch
     else game.shoot(raycaster); // the shot goes from the camera through where you clicked
   }
@@ -174,6 +172,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
   if (e.code === 'KeyQ' && !e.repeat) pcPunch();
   if (e.code === 'KeyF' && !e.repeat) { audio.init(); game.toggleFlash(); }
+  if (e.code === 'KeyR' && !e.repeat) { audio.init(); game.toggleCylinder(); }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE') game.grabEnd('pc'); });
 window.addEventListener('pointermove', (e) => {
@@ -232,7 +231,7 @@ const game = {
   stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0 },
   doorT: 0, doorTarget: 0, seed: (Date.now() & 0xffff) || 1,
   night: 1, features: featuresForNight(1), // set by start(); see progress.js
-  bodies: [], grabs: new Map(), ammo: 3,
+  bodies: [], grabs: new Map(),
   power: 1, outage: null, cabV: 1, // power cuts (night 4+)
 
   setState(s) { this.state = s; this.stateT = 0; },
@@ -320,7 +319,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    this.endOutage(); flash.set(false, true); touch.reset();
+    this.endOutage(); flash.set(false, true); gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = [];
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -352,8 +351,10 @@ const game = {
     this.glareUntil = 0;
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
     this.buildSchedule();
-    // one bullet per impostor in this run, plus one spare
-    this.ammo = this.schedule.filter((e) => e.impostor).length + 1; gun.setAmmo(this.ammo);
+    // one round per impostor in this run, plus one spare, all in the box; the gun is empty
+    gear.reset(this.features, this.schedule.filter((e) => e.impostor).length + 1, !!(dv && dv.ammo));
+    if (dv && dv.ready) gear.ready();
+    this.startT = this.t;
     this.floor = START_FLOOR + 1;
     if (this.corridor) this.corridor.dispose();
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
@@ -366,19 +367,27 @@ const game = {
     // title card; a night that unlocks something holds the cabin a few seconds longer so it can be read
     const info = nightInfo(this.night);
     nightCard.show(info, info.intro.length ? 9 : 5.5);
-    this.stateT = info.intro.length ? -4 : -1.2;
+    // ...and long enough to empty the box and load, unless that is done sooner (see updateDescent)
+    this.stateT = gear.done() ? (info.intro.length ? -4 : -1.2) : info.intro.length ? -14 : -9; this.gearHold = !gear.done();
+    if (gear.waiting()) audio.later(() => gear.setLidHint(), 1500);
   },
 
   /** Things a night adds to / removes from the scene. Between runs only: the flashlight changes the light count. */
   applyFeatures() {
     const on = !!this.features.flashlight;
     if (on === flash.enabled) return;
-    flash.setEnabled(on);
+    flash.setEnabled(on); gear.reset(this.features);
     if (on) warmFlash(); // compile everything with the extra light now, not when the first visitor walks up
   },
   toggleFlash() {
     if (!flash.enabled || this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
+    if (!gear.has('torch')) { gear.nag(); return false; } // still in the box: its lamp blinks
     flash.toggle(); haptics.play('dry', 'left'); return flash.on;
+  },
+  toggleCylinder() {
+    if (this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
+    if (!gear.has('gun')) { if (gear.available('gun')) gear.nag(); return false; }
+    return gear.cylinder();
   },
 
   // ---- power cuts (night 4+) ----
@@ -538,6 +547,7 @@ const game = {
 
   updateDescent() {
     const T = DESCENT_TIME;
+    if (this.gearHold && this.stateT < -1.2 && this.t - this.startT > 4 && gear.done()) { this.gearHold = false; this.stateT = -1.2; }
     const u = Math.max(0, Math.min(1, this.stateT / T)); // stateT < 0: held (night title card)
     const s = COR.storey * (0.5 - 0.5 * Math.cos(Math.PI * u)); // ease in / ease out
     const speed = Math.sin(Math.PI * u);
@@ -1122,7 +1132,10 @@ const game = {
       }
     }
     // it stops pretending
-    if (L >= 5 && this.state === 'descending' && this.stateT > 2.2) this.passengerAttack(p);
+    // (never less than 25 s after its third floor, however fast you shut the doors, and one floor more if it catches you
+    // in the middle of loading: there is time to open the box and load)
+    if (L >= 3 && p.tellT == null) p.tellT = this.t;
+    if (L >= 5 && this.state === 'descending' && this.stateT > 2.2 && this.t - p.tellT > 25 && !(L === 5 && gear.loading())) this.passengerAttack(p);
   },
 
   /** 32x40 face paint: black eyes, a mouth that opens too far. */
@@ -1138,14 +1151,15 @@ const game = {
   gunOn() { return !(this.features && this.features.gun === false); },
 
   /** Pull the trigger. ray: a THREE.Raycaster (VR: along the barrel; PC: camera through the click).
-   *  Returns 'impostor' | 'human' | 'body' | 'wasted' | 'empty' | null (no gun / can't shoot now). */
+   *  Returns 'impostor' | 'human' | 'body' | 'wasted' | 'empty' | 'closed' (it only shut the cylinder) | null (no gun in
+   *  hand / can't shoot now). */
   shoot(ray) {
     if (!this.gunOn() || this.paused || menuOpen()) return null;
     if (['intro', 'gameover', 'jumpscare'].includes(this.state)) return null;
-    if (this.ammo <= 0) { audio.dryClick(); gun.dry(); haptics.play('dry', 'right'); return 'empty'; }
-    if (!(this.devRun && this.devRun.ammo)) this.ammo--;
-    gun.setAmmo(this.ammo);
-    gun.fire(); audio.gunshot(); haptics.play('shot', 'right');
+    const pull = gear.trigger();
+    if (pull === null || pull === 'closed') return pull;
+    if (pull === 'empty') { audio.dryClick(); haptics.play('dry', 'right'); return 'empty'; }
+    audio.gunshot(); haptics.play('shot', 'right');
     // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
     if (this.state !== 'descending') { this.cabin(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') this.cabin(1); }, 60); }
     this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
@@ -1600,7 +1614,7 @@ const game = {
     this.updateReactions(dt);
     touch.after(dt);
     this.updateBodies(dt);
-    gun.update(dt);
+    gear.update(dt);
     if (this.corridor) this.corridor.update(dt);
     if (this.nextCorridor) this.nextCorridor.update(dt);
     this.applyCorridorLights();
@@ -1613,8 +1627,9 @@ const game = {
   },
 };
 window.GAME = game;
+gear = createGear({ game, camera, elev, hands, gun, flash, haptics, renderer });
 // pushing and hitting people with your hands
-const touch = createTouch({ game, hands, player, camera, haptics, closeHit: elev.closeHit, spots: PASSENGER_SPOTS, stopZ: STOP_Z, inVR: () => renderer.xr.isPresenting });
+const touch = createTouch({ game, hands, gear, player, camera, haptics, closeHit: elev.closeHit, spots: PASSENGER_SPOTS, stopZ: STOP_Z, inVR: () => renderer.xr.isPresenting });
 
 const menu = createMenu({ scene, camera, audio, renderer });
 menu.onAction = (action, value) => {
@@ -1674,7 +1689,7 @@ let pokeCooldown = 0;
 const CAB_LIMIT = { x: 0.78, zMin: -0.82, zMax: 0.82 };
 const _mvF = new THREE.Vector3(), _mvR = new THREE.Vector3();
 const headW = new THREE.Vector3();
-let snapReady = true, pauseHeld = false, torchHeld = false;
+let snapReady = true, pauseHeld = false, torchHeld = false, cylHeld = false;
 function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
@@ -1707,11 +1722,11 @@ const _palm = new THREE.Vector3(), _gq = new THREE.Quaternion();
 function updateInput(dt) {
   let hover = false;
   pokeCooldown -= dt;
-  gun.root.visible = game.gunOn() && !menu.visible && !game.paused && !['intro', 'gameover'].includes(game.state);
+  gear.show(!menu.visible && !game.paused && !['intro', 'gameover'].includes(game.state));
   const torchShown = flash.enabled && !menu.visible && !game.paused && !['intro', 'gameover', 'jumpscare'].includes(game.state);
   if (renderer.xr.isPresenting) {
     elev.closeHit.getWorldPosition(btnPos);
-    let pauseBtn = false, torchBtn = false;
+    let pauseBtn = false, torchBtn = false, cylBtn = false;
     const leftHand = hands.slots.some((s) => s.source && s.source.handedness === 'left');
     for (const c of controllers) {
       const src = c.userData.input, gp = src && src.gamepad;
@@ -1725,6 +1740,7 @@ function updateInput(dt) {
       }
       if (gp && gp.buttons[5] && gp.buttons[5].pressed) pauseBtn = true; // B or Y button
       if (gp && gp.buttons[4] && gp.buttons[4].pressed && (src.handedness === 'left' || !leftHand)) torchBtn = true; // X: flashlight (A if there is no left controller)
+      if (gp && gp.buttons[4] && gp.buttons[4].pressed && src.handedness === 'right') cylBtn = true; // A: the revolver's cylinder
       if (gp && gp.buttons[1]) c.userData.squeeze = gp.buttons[1].value > 0.5 || (c.userData.squeeze && gp.buttons[1].value > 0.3);
       rayFrom(c);
       if (menu.visible) {
@@ -1735,32 +1751,38 @@ function updateInput(dt) {
       const hit = raycaster.intersectObject(elev.closeHit, false)[0];
       hover ||= !!hit;
       // faint short pointer normally; a full beam only when it's on the CLOSE button
-      c.userData.line.scale.z = hit ? hit.distance : 0.25;
-      c.userData.line.material.opacity = hit ? 0.9 : 0.12;
       const hand = src ? src.handedness : '';
-      c.userData.line.visible = !!hit || !hands.holding(hand); // the pistol is its own pointer
-      // squeeze near a body to grab it; it follows the hand until you let go
-      const id = 'c' + controllers.indexOf(c);
-      if (c.userData.squeeze && !game.paused) {
-        c.localToWorld(_palm.set(0, -0.04, 0.05));
+      const onBox = !hit && !hands.holding(hand === 'right' ? hand : '') && gear.pick(raycaster); // or on the supply box
+      c.userData.line.scale.z = hit ? hit.distance : onBox ? onBox.d : 0.25;
+      c.userData.line.material.opacity = hit || onBox ? 0.9 : 0.12;
+      c.userData.line.visible = !!hit || !!onBox || !hands.holding(hand); // the revolver is its own pointer
+      // squeeze at the supply box: its lid / an item. Near a body: grab it; it follows the hand until you let go
+      const id = 'c' + controllers.indexOf(c), pm = hands.palm && hands.palm(hand, _palm);
+      if (!pm) c.localToWorld(_palm.set(0, -0.04, 0.05));
+      if (gear.grip(hand, _palm, !!c.userData.squeeze && !game.paused)) { if (game.grabs.has(id)) game.grabEnd(id); } else if (c.userData.squeeze && !game.paused) {
         if (game.grabs.has(id)) game.grabMove(id, _palm); else game.grabStart(id, _palm);
       } else if (game.grabs.has(id)) game.grabEnd(id);
     }
     if (pauseBtn && !pauseHeld) { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
     pauseHeld = pauseBtn;
+    // one controller only: A is the cylinder while it is out or the box is in reach, otherwise the flashlight
+    if (cylBtn && !leftHand && gear.has('torch')) { if (gun.open || gear.root.getWorldPosition(btnPos).distanceTo(_palm) < 0.7) torchBtn = false; else cylBtn = false; elev.closeHit.getWorldPosition(btnPos); }
     if (torchBtn && !torchHeld) game.toggleFlash();
     torchHeld = torchBtn;
-    if (flash.enabled && !leftHand) flash.holdHead();
+    if (cylBtn && !cylHeld) game.toggleCylinder();
+    cylHeld = cylBtn;
+    if (gear.has('torch') && (!leftHand || gear.holdingRound)) flash.holdHead();
     hands.pointAt = game.paused || menu.visible ? null : btnPos; // the index finger straightens near CLOSE
-    hands.update(dt);
+    hands.update(dt); gear.vrUpdate(dt);
     for (const tip of hands.tips) {
+      if (tip && !menu.visible) gear.poke(tip);
       if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; const sl = hands.slots[hands.tips.indexOf(tip)]; game.pressClose(sl.source ? sl.source.handedness : undefined); }
     }
   }
   elev.setHover(hover || game.dark()); // CLOSE glows on its battery when the power is out
   if (!renderer.xr.isPresenting) {
-    pcGun();
-    if (flash.enabled) flash.holdPC(game.torchReach());
+    gear.holdPC(dt);
+    if (gear.has('torch')) flash.holdPC(game.torchReach());
     const g = game.grabs.get('pc');
     if (g && g.dirLocal) {
       camera.getWorldPosition(_palm); camera.getWorldQuaternion(_gq);
@@ -1798,8 +1820,7 @@ const flatBtn = document.getElementById('flat');
 
 renderer.xr.addEventListener('sessionstart', () => {
   ui.style.display = 'none';
-  gun.root.removeFromParent(); gun.root.rotation.set(0, 0, 0); // the right hand picks it up
-  flash.root.removeFromParent();
+  gear.toVR();
   audio.init();
   setTimeout(() => game.toTitle(), 200);
 });
@@ -1835,7 +1856,6 @@ if (DEBUG) {
     setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0, dark = false, night = null, torch = null, impostor = false } = {}) {
       if (night != null) { game.night = night; game.features = featuresForNight(night); }
       game.endOutage(); game.applyFeatures(); if (game.corridor && !!game.corridor.emergency !== dark) { game.corridor.dispose(); game.corridor = null; }
-      if (torch != null) flash.set(torch, true);
       ui.style.display = 'none';
       panel.mesh.visible = false; elev.setLight(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false; elev.group.position.set(0, 0, 0);
       if (game.scare) game.scare.v.inst.object.removeFromParent(); game.scare = null;
@@ -1846,7 +1866,9 @@ if (DEBUG) {
       const def = id ? [...MONSTERS, ...HUMANS].find((d) => d.id === id) : pool[0];
       game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed: 1234, dark, impostor }];
       game.floor = floor + 1; game.passengers = []; game.autoCloseAt = null;
-      for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear(); game.ammo = 3; gun.setAmmo(3);
+      for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear();
+      gear.reset(game.features, 3); gear.ready(); // everything in hand and loaded
+      if (torch != null) flash.set(torch, true);
       game.arrive();
       yaw = y; pitch = p;
       const step = 1 / 60;
@@ -1860,6 +1882,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch,
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch,
   };
 }

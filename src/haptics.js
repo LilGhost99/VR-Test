@@ -16,6 +16,12 @@ const PATTERNS = {
   shot: () => [[1, 90], [0.55, 60], [0.2, 90]],
   dry: () => [[0.2, 20]],
   button: () => [[0.5, 30]],
+  // supply box and revolver (gearbox.js)
+  pick: () => [[0.3, 25]],
+  latch: () => [[0.45, 25], [0, 30], [0.2, 30]],
+  load: () => [[0.15, 60], [0.55, 30]],
+  cylOpen: () => [[0.35, 25], [0.1, 40]],
+  cylShut: () => [[0, 90], [0.6, 35], [0.15, 40]],
   grab: () => [[0.4, 45], [0.15, 60]],
   touch: () => [[0.16, 25]],                                       // a hand laid on somebody, the same whoever it is
   hit: (k) => [[0.35 + 0.65 * k, 45 + 35 * k], [0.15 + 0.2 * k, 60]], // k = how fast the fist was; never who it met

@@ -3,7 +3,7 @@ import asyncio, sys
 from playwright.async_api import async_playwright
 PORT = os.environ.get('PORT', '8123')
 RUN = '''((mode) => {  // mode: 'nokick' | 'shoot+drag' | 'shoot-only'
-  const g = DBG.game, T = DBG.THREE; document.getElementById('menu').style.display='none'; g.start({night: 2});
+  const g = DBG.game, T = DBG.THREE; document.getElementById('menu').style.display='none'; g.start({night: 2}); DBG.gear.ready(); // take the revolver out of the box and load it
   const imps = g.schedule.filter(e=>e.impostor).map(e=>e.floor+':'+e.def.id);
   const log=[]; let last='', rose=false;
   for (let i=0;i<60*60*14;i++){
@@ -24,7 +24,7 @@ RUN = '''((mode) => {  // mode: 'nokick' | 'shoot+drag' | 'shoot-only'
     if (g.state==='win'||g.state==='gameover') break;
   }
   const scare = g.scare || null;
-  return {imps, state:g.state, stats:g.stats, ammo:g.ammo, bodies:g.bodies.length, log:log.join(' | ')};
+  return {imps, state:g.state, stats:g.stats, ammo:DBG.gear.total, bodies:g.bodies.length, log:log.join(' | ')};
 })'''
 async def main():
     async with async_playwright() as p:
