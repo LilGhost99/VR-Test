@@ -34,6 +34,7 @@ async def main():
         await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG')
         await pg.wait_for_timeout(800)
         await pg.evaluate(HELPERS)
+        await pg.evaluate('DBG.game.night = 2; DBG.game.features = Object.assign({}, DBG.game.features, { gun: true })')  # gun unlocks on night 2
         # 1) pistol in the right VR hand (fake controller in front of the camera)
         await pg.evaluate('''(async () => {
           const T = DBG.THREE, H = await import('./src/hands.js');
