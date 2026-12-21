@@ -17,6 +17,8 @@ const PATTERNS = {
   dry: () => [[0.2, 20]],
   button: () => [[0.5, 30]],
   grab: () => [[0.4, 45], [0.15, 60]],
+  touch: () => [[0.16, 25]],                                       // a hand laid on somebody, the same whoever it is
+  hit: (k) => [[0.35 + 0.65 * k, 45 + 35 * k], [0.15 + 0.2 * k, 60]], // k = how fast the fist was; never who it met
   heartbeat: (k) => [[0.55 * k, 90], [0, 150], [0.36 * k, 80]], // second thud 0.24 s after the first, like audio.heartbeat
   liftStart: () => [[0.5, 130], [0.35, 200], [0.22, 250], [0.12, 300]],
   liftStop: () => [[0.45, 90], [0.2, 140], [0.1, 160]],

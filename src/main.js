@@ -17,6 +17,7 @@ import { buildPistol } from './gun.js';
 import { makeRagdoll, ZONE } from './ragdoll.js';
 import { createFlashlight, makeReact, applyReact, undoReact, scheduleOutages, OUTAGE, sfx as lightSfx } from './flashlight.js';
 import { createHaptics } from './haptics.js';
+import { createTouch } from './touch.js';
 import { DEV, devFeatures, devSchedule } from './dev.js';
 
 const params = new URLSearchParams(location.search);
@@ -129,7 +130,13 @@ function pcGrab(e) {
   const ndc = e ? new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1) : new THREE.Vector2(0, 0);
   camera.updateMatrixWorld();
   raycaster.setFromCamera(ndc, camera);
-  game.grabRay('pc', raycaster.ray);
+  if (!game.grabRay('pc', raycaster.ray) && e) touch.shove(raycaster.ray); // right click on somebody standing: a shove
+}
+/** PC: Q throws a punch at whoever is in the middle of the screen. */
+function pcPunch() {
+  if (renderer.xr.isPresenting || menu.visible) return;
+  audio.init(); camera.updateMatrixWorld(); raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  touch.punch(raycaster.ray);
 }
 
 // desktop / phone look controls
@@ -165,6 +172,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
   if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
+  if (e.code === 'KeyQ' && !e.repeat) pcPunch();
   if (e.code === 'KeyF' && !e.repeat) { audio.init(); game.toggleFlash(); }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE') game.grabEnd('pc'); });
@@ -312,7 +320,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    this.endOutage(); flash.set(false, true);
+    this.endOutage(); flash.set(false, true); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = [];
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -674,7 +682,7 @@ const game = {
         if (v.z >= STOP_Z) { this.callPhase(v, 'wait'); v.vel = 0; }
       }
     } else if (v.phase === 'wait') {
-      if (v.phaseT > (inst.waitTime ?? 2.5) + (v.react ? this.darkWait(v) : 0) && this.state === 'open') this.callPhase(v, 'enter');
+      if (v.phaseT > (inst.waitTime ?? 2.5) + (v.react ? this.darkWait(v) : 0) + (v.flinchT || 0) && this.state === 'open') this.callPhase(v, 'enter');
     } else if (v.phase === 'enter') {
       v.z = Math.min(ENTER_Z, v.z + 1.0 * dt); v.moving = true;
       if (v.z > -1.15 && this.state === 'open') {
@@ -1024,6 +1032,7 @@ const game = {
         else { tx = this.state === 'win' && p.z < -4.5 ? side * (1.2 + (p.spot || 0) * 0.5) : side * 0.85; tz = endZ; }
       }
       else { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
+      if (touch.holds(p)) { tx = p.x; tz = p.z; } // pushed about by the player (touch.js walks them back)
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       const canMove = p.state !== 'leaving' || this.doorT > 0.8;
       if (d > 0.04 && canMove) {
@@ -1038,7 +1047,7 @@ const game = {
       } else {
         if (p.state === 'walking') p.state = 'standing';
         if (p.state === 'standing' && !p.inst.ownsTransform) {
-          const want = Math.PI; // face the doors like everyone else
+          const want = touch.faceYaw(p) ?? Math.PI; // face the doors like everyone else (or whoever just poked them)
           o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 3);
         }
         if (h && p.inst.gait !== 'custom') idlePose(h, p.t);
@@ -1514,6 +1523,7 @@ const game = {
 
   update(dt) {
     this.dtLast = dt;
+    touch.before();
     audio.tickLater(dt); // game-time sound timers (not called while paused)
     this.t += dt; this.stateT += dt;
     // doors
@@ -1588,6 +1598,7 @@ const game = {
     if (this.state !== 'jumpscare') this.updateVisitor(dt);
     this.updatePassengers(dt);
     this.updateReactions(dt);
+    touch.after(dt);
     this.updateBodies(dt);
     gun.update(dt);
     if (this.corridor) this.corridor.update(dt);
@@ -1602,6 +1613,8 @@ const game = {
   },
 };
 window.GAME = game;
+// pushing and hitting people with your hands
+const touch = createTouch({ game, hands, player, camera, haptics, closeHit: elev.closeHit, spots: PASSENGER_SPOTS, stopZ: STOP_Z, inVR: () => renderer.xr.isPresenting });
 
 const menu = createMenu({ scene, camera, audio, renderer });
 menu.onAction = (action, value) => {
@@ -1738,7 +1751,8 @@ function updateInput(dt) {
     if (torchBtn && !torchHeld) game.toggleFlash();
     torchHeld = torchBtn;
     if (flash.enabled && !leftHand) flash.holdHead();
-    hands.update();
+    hands.pointAt = game.paused || menu.visible ? null : btnPos; // the index finger straightens near CLOSE
+    hands.update(dt);
     for (const tip of hands.tips) {
       if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; const sl = hands.slots[hands.tips.indexOf(tip)]; game.pressClose(sl.source ? sl.source.handedness : undefined); }
     }
@@ -1846,6 +1860,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights,
+    gun, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch,
   };
 }
