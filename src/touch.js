@@ -18,7 +18,7 @@ import { sfx } from './sfx_touch.js';
 export const TOUCH = {
   hitSpeed: 1.8,   // m/s relative to your own body: faster = a hit
   hardSpeed: 5.2,  // this fast = full strength
-  handR: 0.042, headR: 0.115, halfW: 0.185, halfD: 0.125,
+  handR: 0.042, headR: 0.12, halfW: 0.205, halfD: 0.125,
   pushMax: 1.1,    // m/s somebody is pushed at most
   back: 0.38,      // m a visitor can be shoved back from the door, in all
   comboT: 4,       // s: hits this close together add up
@@ -268,7 +268,8 @@ export function createTouch({ game, hands, gear, player, camera, haptics, closeH
     st.saved = js.map((j) => [j, j.rotation.x, j.rotation.y, j.rotation.z]); st.hipsY = h.hips ? h.hips.position.y : null;
     const yaw = o.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), loc = (x, z) => [x * c - z * s, x * s + z * c];
     const [lx, lz] = loc(st.lx, st.lz), cw = st.cowerK, tr = Math.sin(T * 43) * 0.02 * cw;
-    h.torso.rotation.x += lz + 0.42 * cw; h.torso.rotation.z += -lx + tr;
+    h.torso.rotation.x += lz + Math.max(0, 0.42 - h.torso.rotation.x) * cw; // (somebody already bent over does not fold in half)
+    h.torso.rotation.z += -lx + tr;
     // the head: eyes on you, plus the snap of a blow (which wins for a moment)
     if (st.lookK > 0.01) {
       o.getWorldPosition(q); const rel = angDiff(yaw, Math.atan2(cam.x - q.x, cam.z - q.z)), dist = Math.hypot(cam.x - q.x, cam.z - q.z);
@@ -281,7 +282,8 @@ export function createTouch({ game, hands, gear, player, camera, haptics, closeH
     const mix = (j, ax, v, k) => { j.rotation[ax] += (v - j.rotation[ax]) * k; };
     for (const m of arms) {
       const sd = m === h.armR ? 1 : -1;
-      if (st.guardK > 0.01) { const k = st.guardK * (1 - cw); mix(m.shoulder, 'x', -1.0, k); mix(m.shoulder, 'z', -sd * 0.1, k); mix(m.elbow, 'x', -1.7, k); mix(m.elbow, 'z', -sd * 0.42, k); } // palms up in front of the chin
+      const kk = Math.max(st.guardK, cw, st.flailK); if (kk > 0.01) { mix(m.shoulder, 'y', 0, kk); mix(m.elbow, 'y', 0, kk); } // (arms that were folded or holding a side come free)
+      if (st.guardK > 0.01) { const k = st.guardK * (1 - cw); mix(m.shoulder, 'x', -1.12, k); mix(m.shoulder, 'z', -sd * 0.1, k); mix(m.elbow, 'x', -1.45, k); mix(m.elbow, 'z', -sd * 0.42, k); } // palms up in front of the chin
       if (cw > 0.01) { mix(m.shoulder, 'x', -2.0, cw); mix(m.shoulder, 'z', -sd * 0.2, cw); mix(m.elbow, 'x', -1.85, cw); mix(m.elbow, 'z', -sd * 0.6, cw); m.elbow.rotation.x += tr * 2; }
       if (st.flailK > 0.01) { const k = st.flailK, w = Math.sin(T * 15 + sd * 1.3); mix(m.shoulder, 'x', -0.9 + w * 1.0, k); mix(m.shoulder, 'z', sd * (0.9 + 0.3 * w), k); mix(m.elbow, 'x', -0.6 - 0.3 * w, k); }
     }
