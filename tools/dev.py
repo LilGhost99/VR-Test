@@ -2,7 +2,7 @@ import os, asyncio
 from playwright.async_api import async_playwright
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'); os.makedirs(OUT, exist_ok=True)
 PORT = os.environ.get('PORT', '8123')
-# Dev mode (?dev, src/dev.js): menu page, forced visitor / power cuts / impostor, can't die, progress untouched.
+# Dev mode (src/dev.js): menu page, forced visitor / power cuts / impostor, can't die, progress untouched.
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
@@ -29,8 +29,6 @@ async def main():
           return { state: g.state, floor: g.floor, seen, scares, dark, saved: localStorage.getItem('dlii-progress') }; }'''
         base = "{night:4,visitor:null,dark:'normal',impostor:'normal',immortal:true,ammo:true,length:5}"
         await load('')
-        check('no DEV button without ?dev', not await pg.evaluate("press('DEV')"))
-        await load('&dev')
         await pg.evaluate('localStorage.clear()')
         await pg.evaluate('DBG.renderer.render(DBG.scene, DBG.camera)'); await shot('dev_title.png')
         check('DEV opens', await pg.evaluate("press('DEV')") and await pg.evaluate('DBG.menu.screen') == 'dev')

@@ -1,8 +1,8 @@
-// Dev mode: open the game with ?dev in the address. Adds a DEV page to the title and pause menus to try any night,
+// Dev mode: a DEV page on the title and pause menus to try any night,
 // visitor, power cut or impostor straight away. A dev run never touches the saved nights.
 import { MONSTERS, HUMANS } from './visitors/registry.js';
 
-export const DEV = new URLSearchParams(location.search).has('dev');
+export const DEV = true; // the DEV button shows for everyone: set to false before a public release
 
 /** What the DEV page edits; a run gets its own copy (game.devRun). */
 export const dev = { night: 4, visitor: null, dark: 'normal', impostor: 'normal', immortal: true, ammo: true, length: 20 };

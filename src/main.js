@@ -331,7 +331,7 @@ const game = {
 
   /** opts.night: play that night (tests / menu); otherwise the saved current night. */
   start(opts = {}) {
-    const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // ?dev menu (dev.js)
+    const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // DEV page (dev.js)
     START_FLOOR = dv ? dv.length : menu.settings.floors || 20;
     menu.hide();
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
