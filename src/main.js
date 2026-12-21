@@ -56,6 +56,10 @@ const DOOR_LAMP = { x: 0, y: 2.55, z: -1.42 };
 const vignette = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8),
   new THREE.MeshBasicMaterial({ color: 0x880000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, fog: false }));
 vignette.renderOrder = 1000; camera.add(vignette);
+// black sphere: the light dying at the start / end of a jumpscare
+const blackout = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, fog: false }));
+blackout.renderOrder = 1001; blackout.visible = false; camera.add(blackout);
 
 const panel = makeTextPanel(1.3, 0.8);
 panel.mesh.visible = false;
@@ -165,7 +169,7 @@ const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
 const DESCENT_TIME = 4.6;
 const DOOR_FACE_Z = -1.105;   // outer face of the closed doors: nothing outside may cross it
-const visBox = new THREE.Box3();
+const visBox = new THREE.Box3(), _cv = new THREE.Vector3();
 /** Shortest signed angle from a to b, always in [-PI, PI] (JS % keeps the sign, which made people spin the long way). */
 /** Re-parent keeping the world transform, but store the result as a pure yaw. Object3D.attach() decomposes
  *  yaws past 90 deg into Euler (PI, y', PI); code that then only edits rotation.y walks people backwards. */
@@ -293,11 +297,11 @@ const game = {
     if (this.scare) { disposeObject(this.scare.v.inst.object); this.scare = null; }
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     if (this.corridor) this.corridor.group.position.y = 0;
-    this.halfway = false; this.fearPulse = 0; this.doorShake = 0; this.entry = null; this.travel = 0;
+    this.halfway = false; this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
     this.autoCloseAt = null; this.paused = false; this.exploring = false;
     elev.group.position.y = 0; elev.group.rotation.z = 0;
-    elev.clearDecals(); elev.setLight(1); vignette.material.opacity = 0;
-    audio.setDread(0); audio.setMoving(false); audio.cancelLater();
+    elev.clearDecals(); elev.setLight(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
+    audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater();
     player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0);
   },
 
@@ -424,10 +428,11 @@ const game = {
     if (!inst || !inst.object) return;
     const v = {
       def, inst, rng, phase: 'approach', phaseT: 0, t: 0, z: SPAWN_Z, x: rng.range(-0.15, 0.15),
-      walkPhase: 0, lastStep: 0, active: false, entered: false, impostor,
+      walkPhase: 0, lastStep: 0, active: false, entered: false, impostor, vel: 0,
     };
     inst.object.position.set(v.x, 0, v.z);
     if (!inst.ownsTransform) inst.object.rotation.y = 0;
+    v.shown = inst.object.position.clone(); v.shownRy = inst.object.rotation.y; // continuity guard (see keepContinuous)
     this.corridor.group.add(inst.object); // rides up with this storey when the cabin leaves
     this.visitor = v;
     if (def.kind === 'human' && !impostor) this.stats.humans++;
@@ -435,6 +440,7 @@ const game = {
   },
 
   clearVisitor() {
+    if (this.presence) { this.presence = 0; audio.setPresence(0); }
     if (this.visitor && !this.visitor.entered) disposeObject(this.visitor.inst.object);
     this.visitor = null;
   },
@@ -448,6 +454,7 @@ const game = {
     camera.getWorldPosition(camWorld);
     const o = v.inst.object.position, S = this._s || (this._s = { player: new THREE.Vector3(), cam: camera });
     S.t = v.t; S.phase = v.phase; S.phaseT = v.phaseT; S.z = v.z; S.walkPhase = v.walkPhase; S.moving = v.moving;
+    S.scareT = this.scare ? this.scare.t : 0; S.scareStage = this.scare ? this.scare.stage : null; S.vel = v.vel || 0;
     S.dist = Math.hypot(o.x - camWorld.x, o.z - camWorld.z); S.player.copy(camWorld);
     return S;
   },
@@ -462,7 +469,7 @@ const game = {
   leaverInDoorway() { return this.passengers.some((p) => p.state === 'leaving' && p.z > -1.4); },
 
   pressClose() {
-    elev.pressAnim(1); setTimeout(() => elev.pressAnim(0), 150);
+    elev.pressAnim(1); audio.later(() => elev.pressAnim(0), 150);
     if (this.paused || menuOpen()) return;
     const canClose = this.state === 'open' || (this.state === 'opening' && this.floor !== 1);
     if (!canClose || this.leaverInDoorway()) { audio.buzz(); return; }
@@ -478,8 +485,9 @@ const game = {
     if (v && !v.entered) {
       if (v.def.kind === 'monster') this.stats.blocked++;
       else if (v.z > -9) this.stats.leftBehind++; // only counts if they got close enough to see you do it
+      v.slam = { t: 0, cool: 0.4, hits: 0, freeze: v.z > -3 ? 0.35 + v.rng() * 0.25 : 0.12, startZ: v.z };
+      v.vel = v.moving ? (v.moveSpeed ?? (v.inst.speed ?? 1.1)) : 0; // carries on at the pace it had
       this.callPhase(v, 'rejected');
-      v.slam = { t: 0, cool: 0.4 };
     }
   },
 
@@ -488,11 +496,11 @@ const game = {
     const inst = v.inst, o = inst.object;
     v.t += dt; v.phaseT += dt;
     const speed = inst.speed ?? 1.1;
-    v.moving = false;
+    v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
       if (this.doorT > 0.5 || v.z > -12) { // starts walking once the doors open
         v.z = Math.min(STOP_Z, v.z + speed * dt); v.moving = true;
-        if (v.z >= STOP_Z) this.callPhase(v, 'wait');
+        if (v.z >= STOP_Z) { this.callPhase(v, 'wait'); v.vel = 0; }
       }
     } else if (v.phase === 'wait') {
       if (v.phaseT > (inst.waitTime ?? 2.5) && this.state === 'open') this.callPhase(v, 'enter');
@@ -503,9 +511,10 @@ const game = {
         if (v.z >= ENTER_Z) this.boardPassenger(v);
       }
     }
+    if (v.phase === 'rejected') this.updateRejected(v, dt); // moves v.z before the root is placed (no one-frame lag)
     if (!inst.ownsTransform) { o.position.z = v.z; o.position.x = v.x; }
     if (v.moving) {
-      v.walkPhase += dt * speed * 5.2;
+      v.walkPhase += dt * Math.max(0.3, Math.abs(v.moveSpeed)) * 5.2; // legs keep up with a rush, slow down for a creep
       const stepIdx = Math.floor(v.walkPhase / Math.PI);
       if (stepIdx !== v.lastStep) {
         v.lastStep = stepIdx;
@@ -515,16 +524,46 @@ const game = {
     if (inst.h && inst.gait !== 'custom') {
       if (v.moving) walkCycle(inst.h, v.walkPhase, 1); else idlePose(inst.h, v.t);
     }
-    if (v.phase === 'rejected') this.updateRejected(v, dt);
+    if (v.phase === 'rejected') this.rejectedPose(v, dt);
     try { inst.update && inst.update(dt, this.sInfo(v)); } catch (e) { console.error(e); }
+    this.keepContinuous(v, dt);
     this.doorCollide(v);
+    v.shown.copy(o.position); v.shownRy = o.rotation.y;
     // dread rises as things get close
     const s = this.sInfo(v);
     audio.setDread(Math.max(0.1, 1 - s.dist / 12) * (v.def.kind === 'monster' ? 1 : 0.4));
+    // something is right outside the shut door (only AFTER you rejected it: it must not give the answer away)
+    const atDoor = v.phase === 'rejected' && v.def.kind === 'monster' && this.doorT < 0.5 && this.travel < 0.8;
+    const pres = atDoor ? (v.contact ? 1 : Math.max(0.35, 1 - (DOOR_FACE_Z - o.position.z) / 8)) : 0;
+    if (Math.abs(pres - (this.presence || 0)) > 0.05 || (pres === 0 && this.presence)) { this.presence = pres; audio.setPresence(pres); }
+    if (atDoor && v.contact) {
+      this.beatT = (this.beatT || 0) - dt;
+      if (this.beatT <= 0) { this.beatT = 0.85 - 0.25 * Math.min(1, v.slam.t / 6); audio.heartbeat(0.45 + 0.3 * Math.min(1, v.slam.t / 6)); }
+    }
+  },
+
+  /** Safety net against teleports: whatever moved the root this frame (the engine or the visitor's own
+   *  update), it may not jump. A visitor that writes an absolute position (e.g. "pressed to the glass at
+   *  z -1.4") is carried there at the speed the engine's own motion has right now, so it rushes instead of
+   *  snapping. The jumpscare is not covered (the engine drives it). */
+  keepContinuous(v, dt) {
+    const o = v.inst.object;
+    if (!v.shown) { v.shown = o.position.clone(); v.shownRy = o.rotation.y; return; }
+    if (this.noGuard) return; // tools/continuity.py NOGUARD=1: see the visitor's own motion, unguarded
+    const cap = v.phase === 'rejected'
+      ? Math.min(0.14, Math.max(0.7, Math.abs(v.vel || 0) * 1.25) * dt + 0.004)
+      : 0.14;
+    _cv.subVectors(o.position, v.shown);
+    const len = _cv.length();
+    if (len > cap) o.position.copy(v.shown).addScaledVector(_cv, cap / len);
+    const dr = angDiff(v.shownRy, o.rotation.y), rcap = 0.3;
+    if (Math.abs(dr) > rcap) o.rotation.y = v.shownRy + Math.sign(dr) * rcap;
   },
 
   /** Closed (or closing) doors are solid: anything crossing the door's outer face is pushed back out and
-   *  the push is kept (v.z moves too), so a body resting on the door doesn't bounce frame to frame. */
+   *  the push is kept (v.z moves too), so a body resting on the door doesn't bounce frame to frame.
+   *  While the doors are still sliding shut the push is eased over a few frames (a pose change, a raised
+   *  arm, must not knock the whole body back in one frame); once shut it is exact. */
   doorCollide(v) {
     const blocking = !(this.doorT > 0.97 && this.state !== 'closing' && this.state !== 'descending');
     const o = v.inst.object;
@@ -532,13 +571,17 @@ const game = {
     if (!blocking || o.position.z < DOOR_FACE_Z - 2.5) { v.contact = false; return false; }
     o.updateMatrixWorld(true);
     visBox.setFromObject(o);
-    const over = visBox.max.z - DOOR_FACE_Z;
+    v.front = visBox.max.z - o.position.z;
+    let over = visBox.max.z - DOOR_FACE_Z;
     if (over > 0) {
-      o.position.z -= over;
+      const push = this.doorT > 0.05 ? Math.min(over, 0.05) : over;
+      o.position.z -= push;
       // keep the engine's z in step only when it actually drives the root (a pack that sets its own z would make v.z drift away)
-      if (!v.inst.ownsTransform && Math.abs(v.z - (o.position.z + over)) < 0.01) v.z -= over;
+      if (!v.inst.ownsTransform && Math.abs(v.z - (o.position.z + push)) < 0.01) v.z -= push;
+      over -= push;
     }
     v.contact = over > -0.035;
+    v.touching = over > -0.004; // really against the glass (pushed back this frame)
     return v.contact;
   },
 
@@ -552,60 +595,115 @@ const game = {
     return 'press'; // smiler, twins, stare, floater, backknees: stand at the glass, breathe, stare, tap
   },
 
-  /** Door shut in its face. */
+  /** Accelerate / brake v.vel toward a speed that gets it `dist` metres further (no brake = it doesn't slow down). */
+  rushTo(v, dist, vmax, acc, brake, dt) {
+    const want = dist <= 0 ? 0 : brake ? Math.min(vmax, Math.sqrt(2 * brake * dist)) : vmax;
+    const dv = want - v.vel;
+    v.vel += Math.max(-(brake || acc) * 1.5 * dt, Math.min(acc * dt, dv));
+    v.z += v.vel * dt;
+  },
+
+  /** Door shut in its face: it comes at the door with its own kind of motion (always moving, never
+   *  snapping), then attacks it. Runs before the root is placed; the pose part is rejectedPose(). */
   updateRejected(v, dt) {
     const sl = v.slam; if (!sl) return;
     sl.t += dt; sl.cool -= dt;
-    if (this.doorT > 0.35 || this.travel > 0.5) return; // wait for the doors; stop once the cabin is moving away
-    const style = sl.style || (sl.style = this.attackStyle(v));
     const own = v.inst.ownsTransform;
-    const h = v.inst.h, poseArms = h && v.inst.gait !== 'custom';
-
-    if (style === 'human') {
-      // walk up, knock a few times, then give up and walk away
-      if (!sl.giveUp && sl.t > 6.5) sl.giveUp = true;
+    const style = sl.style || (sl.style = this.attackStyle(v));
+    if (v.front == null) { const o = v.inst.object; o.updateMatrixWorld(true); visBox.setFromObject(o); v.front = Math.max(0.05, Math.min(0.9, visBox.max.z - o.position.z)); }
+    const shut = this.doorT <= 0.35;
+    // distance to the glass (or, while the doors are still sliding shut, to the threshold)
+    const face = shut ? DOOR_FACE_Z - v.front : STOP_Z + 0.05;
+    const dist = face - v.z;
+    const fast = Math.abs(v.vel);
+    if (this.travel > 0.5) { v.vel = 0; return; } // the cabin has left
+    if (sl.t < sl.freeze) { // a beat of stillness: it saw the doors move
+      this.rushTo(v, 0, 0, 0, 9, dt);
+    } else if (style === 'human') {
+      if (!sl.giveUp && (sl.t > 6.5 || (sl.knocks || 0) >= 3)) sl.giveUp = sl.t;
       if (sl.giveUp) {
         if (!own) {
-          v.inst.object.rotation.y += (Math.PI - v.inst.object.rotation.y) * Math.min(1, dt * 3);
-          if (sl.t > 7.2) { v.z -= 0.8 * dt; v.moving = true; }
+          const o = v.inst.object;
+          o.rotation.y += angDiff(o.rotation.y, Math.PI) * Math.min(1, dt * 2.5);
+          if (sl.t - sl.giveUp > 0.8) v.vel = Math.max(-0.85, v.vel - 1.2 * dt); // turns round and walks away
+          else v.vel -= Math.sign(v.vel) * Math.min(Math.abs(v.vel), 3 * dt);
+          v.z += v.vel * dt;
         }
-        return;
+      } else {
+        this.rushTo(v, dist + 0.02, 1.05, 1.4, 1.6, dt); // walks up until a hand is on the glass
+        if (shut && dist < 0.32 && sl.cool <= 0) { sl.cool = 2.3 + v.rng() * 0.8; sl.knocks = (sl.knocks || 0) + 1; sl.knockT = 0; this.doorImpact(v, 'knock'); }
       }
-      if (!v.contact && !own && v.z < DOOR_FACE_Z - 0.34) { v.z += 0.6 * dt; v.moving = true; return; }
-      if (poseArms) { // knocking arm
-        const k = Math.sin(sl.t * 9) > 0.3 ? 1 : 0;
-        h.armR.shoulder.rotation.x = -1.35; h.armR.elbow.rotation.x = -0.9 - k * 0.35;
+    } else if (style === 'press') {
+      // far: it glides at you faster than its legs move; the last metre is a slow creep until its face is on the glass
+      const vmax = dist > 2.2 ? 2.4 : 0.32;
+      this.rushTo(v, dist + 0.02, vmax, 2.2, 1.8, dt);
+      v.moveSpeed = Math.min(fast, 0.55);
+      if (v.contact && shut && sl.cool <= 0) {
+        sl.cool = 1.5 + v.rng() * 1.2; sl.hits++;
+        const r = v.rng();
+        if (r < 0.2) { sl.lean = 1; this.doorImpact(v, 'thump'); } // a sudden forehead against the glass
+        else this.doorImpact(v, r < 0.5 ? 'tap' : 'breathe');
       }
-      if (sl.cool <= 0) { sl.cool = 2.3 + Math.random(); this.doorImpact(v, 'knock'); }
-      return;
+    } else if (style === 'scratch') {
+      // fast skittering scuttle: speed comes in bursts, then claws on the glass
+      const burst = 0.45 + 0.55 * Math.max(0, Math.sin(sl.t * 13.5));
+      this.rushTo(v, dist + 0.03, 3.1 * burst, 10, 5, dt);
+      if (v.contact && shut && sl.cool <= 0) {
+        sl.cool = 0.8 + v.rng() * 0.8; sl.hits++;
+        if (v.rng() < 0.22) { v.vel = 1.6; this.doorImpact(v, 'slam', 0.6); } else this.doorImpact(v, 'scratch');
+      }
+    } else {
+      // 'blood' (and default): sprint, throw itself at the glass, stagger back, gather, again
+      sl.mode = sl.mode || 'run';
+      if (sl.mode === 'run') {
+        if (!shut) this.rushTo(v, dist, 5.4, 11, 9, dt);  // can't reach the glass yet: pull up at the threshold
+        else this.rushTo(v, dist + 0.3, 5.4, 11, 0, dt);   // no braking: it means to go through
+        if (v.touching && shut) {
+          const k = Math.min(1, 0.35 + fast / 4.5);
+          this.doorImpact(v, 'slam', k); sl.hits++;
+          v.vel = -Math.min(2.6, 0.8 + fast * 0.4); sl.mode = 'recoil'; sl.cool = 0.45 + v.rng() * 0.8;
+        }
+      } else if (sl.mode === 'recoil') {
+        v.vel = Math.min(0, v.vel + 7 * dt); v.z += v.vel * dt;
+        if (v.vel >= 0) sl.mode = 'gather';
+      } else { // gather: heaving, staring, then the next run (from wherever it staggered to)
+        this.rushTo(v, 0, 0, 0, 6, dt);
+        if (sl.cool <= 0) sl.mode = 'run';
+      }
     }
-    if (style === 'press') {
-      // creep up until the face almost touches the glass, then stay there breathing and staring
-      if (!own && !v.contact) { v.z += 0.35 * dt; v.moving = true; }
-      if (v.contact && sl.cool <= 0) {
-        sl.cool = 1.6 + Math.random() * 1.2;
-        this.doorImpact(v, Math.random() < 0.35 ? 'tap' : 'breathe');
-      }
-      return;
-    }
-    if (style === 'scratch') {
-      if (!own && !v.contact) { v.z += 1.4 * dt; v.moving = true; }
-      if (poseArms) { // claws up on the glass, raking down
-        const r = Math.sin(sl.t * 5);
-        h.armL.shoulder.rotation.x = -2.0 + r * 0.25; h.armR.shoulder.rotation.x = -2.0 - r * 0.25;
-        h.armL.elbow.rotation.x = -0.5; h.armR.elbow.rotation.x = -0.5;
-      }
-      if (v.contact && sl.cool <= 0) { sl.cool = 0.9 + Math.random() * 0.8; this.doorImpact(v, 'scratch'); }
-      return;
-    }
-    // 'blood' (and default): throw itself at the door, back off, again
-    if (own) { if (sl.cool <= 0) { sl.cool = 1.4; this.doorImpact(v, 'slam'); } return; }
-    if (sl.cool > 0) { v.z -= 0.35 * dt; return; }
-    v.z += 3.2 * dt;
-    if (poseArms) { h.armL.shoulder.rotation.x = h.armR.shoulder.rotation.x = -1.7; }
-    if (v.contact) { this.doorImpact(v, 'slam'); sl.cool = 0.6 + Math.random() * 0.9; }
+    if (!own) v.z = Math.min(v.z, DOOR_FACE_Z - 0.05); // the root itself can never be past the glass
+    v.moving = Math.abs(v.vel) > 0.06;
+    if (style !== 'press') v.moveSpeed = Math.abs(v.vel);
   },
 
+  /** Arms / body for the door attack, after the walk cycle (only for engine-posed humanoids). */
+  rejectedPose(v, dt) {
+    const sl = v.slam, h = v.inst.h; if (!sl || !h || v.inst.gait === 'custom' || !h.armL || !h.armR) return;
+    const near = v.inst.object.position.z > DOOR_FACE_Z - v.front - 0.5 && this.doorT < 0.5;
+    sl.armK = (sl.armK || 0) + ((near ? 1 : 0) - (sl.armK || 0)) * Math.min(1, dt * 6);
+    const k = sl.armK; if (k < 0.01) return;
+    const mix = (j, ax, val) => { j.rotation[ax] += (val - j.rotation[ax]) * k; };
+    if (sl.style === 'human') {
+      if (sl.giveUp) return;
+      sl.knockT = (sl.knockT ?? 9) + dt;
+      const kn = sl.knockT < 0.66 ? Math.max(0, Math.sin(sl.knockT / 0.22 * Math.PI * 2)) : 0; // three raps
+      mix(h.armR.shoulder, 'x', -1.3); mix(h.armR.elbow, 'x', -0.95 - kn * 0.3);
+    } else if (sl.style === 'scratch') { // claws up on the glass, raking down
+      const r = Math.sin(sl.t * 5);
+      mix(h.armL.shoulder, 'x', -2.0 + r * 0.25); mix(h.armR.shoulder, 'x', -2.0 - r * 0.25);
+      mix(h.armL.elbow, 'x', -0.5); mix(h.armR.elbow, 'x', -0.5);
+      if (h.head) mix(h.head, 'z', Math.sin(sl.t * 2.1) * 0.35);
+    } else if (sl.style === 'press') {
+      sl.lean = Math.max(0, (sl.lean || 0) - dt * 1.5);
+      mix(h.armL.shoulder, 'x', -1.15); mix(h.armR.shoulder, 'x', -1.2);
+      mix(h.armL.elbow, 'x', -0.35); mix(h.armR.elbow, 'x', -0.3);
+      if (h.head) mix(h.head, 'x', 0.1 + sl.lean * 0.25);
+    } else { // blood: arms thrown forward, head down like a battering ram while it runs
+      const run = sl.mode === 'run' ? 1 : 0.4;
+      mix(h.armL.shoulder, 'x', -1.75 * run); mix(h.armR.shoulder, 'x', -1.6 * run);
+      if (h.torso) mix(h.torso, 'x', 0.25 * run);
+    }
+  },
   /** Where on the glass this visitor touches (head height, its x). */
   contactPoint(v) {
     const p = new THREE.Vector3();
@@ -613,28 +711,44 @@ const game = {
     return p;
   },
 
-  doorImpact(v, kind) {
+  /** Something hits the door from outside. k: 0..1 strength. The doors buckle inward (a damped spring,
+   *  no random per-frame jitter: that reads as glitching in a headset), steel + glass are heard, heavy hits
+   *  make the cabin light stutter. Monsters get onPhase('slam', s) with s.impact = kind, s.impactK = k. */
+  doorImpact(v, kind, k = 1) {
     const c = this.contactPoint(v);
     const p = new THREE.Vector3(c.x, c.y, DOOR_FACE_Z);
     const bleeds = this.attackStyle(v) === 'blood';
+    const side = c.x < 0 ? -1 : 1;
+    const punch = (amt) => { this.doorPunch = Math.max(this.doorPunch || 0, amt); this.doorPunchSide = side; this.doorShake = Math.max(this.doorShake || 0, amt * 1.2); };
     if (kind === 'slam') {
-      audio.bang(p); this.doorShake = 0.4; this.fearPulse = 1;
-      if (bleeds && (!v.bled || Math.random() < 0.5)) { v.bled = true; elev.addDecal('blood', c.x, c.y - 0.05); }
-      if (Math.random() < 0.4) elev.setLight(0.3);
+      audio.doorHit ? audio.doorHit(p, k) : audio.bang(p);
+      punch(0.35 + 0.65 * k); this.fearPulse = 1;
+      if (bleeds && (!v.bled || v.rng() < 0.5)) { v.bled = true; elev.addDecal('blood', c.x, c.y - 0.05); }
+      if (k > 0.55) this.flicker(0.25 + k * 0.45, k); // heavy hit: the light stutters
+    } else if (kind === 'thump') { // forehead / palm against the glass
+      audio.glassThump ? audio.glassThump(p) : audio.knock(p, 1);
+      punch(0.25); this.fearPulse = 0.8;
+      elev.addDecal('smudge', c.x, c.y - 0.02);
+      if (v.rng() < 0.5) this.flicker(0.18, 0.4);
     } else if (kind === 'scratch') {
       audio.scrape ? audio.scrape(p) : audio.crack(p);
-      this.doorShake = 0.12; this.fearPulse = 0.7;
-      if (Math.random() < 0.7) elev.addDecal('scratch', c.x, c.y - 0.1);
+      punch(0.12); this.fearPulse = 0.7;
+      if (v.rng() < 0.7) elev.addDecal('scratch', c.x, c.y - 0.1);
     } else if (kind === 'breathe') {
       audio.breath(p); elev.addDecal('fog', c.x, c.y - 0.04);
     } else if (kind === 'tap') {
-      audio.knock(p, 1); this.doorShake = 0.05;
-      if (Math.random() < 0.5) elev.addDecal('smudge', c.x, c.y);
+      audio.knock(p, 1); punch(0.05);
+      if (v.rng() < 0.5) elev.addDecal('smudge', c.x, c.y);
     } else if (kind === 'knock') {
-      audio.knock(p, 3); this.doorShake = 0.06;
+      audio.knock(p, 3); punch(0.06);
     }
-    try { v.inst.onPhase && v.inst.onPhase('slam', this.sInfo(v)); } catch (e) { /* optional hook */ }
+    const s = this.sInfo(v); s.impact = kind; s.impactK = k;
+    try { v.inst.onPhase && v.inst.onPhase('slam', s); } catch (e) { /* optional hook */ }
+    s.impact = null; s.impactK = 0;
   },
+
+  /** Cabin light stutters for `dur` s (k: how dark it gets). Driven in update(); jumpscare/descent own the light. */
+  flicker(dur, k = 1) { this.flickerT = Math.max(this.flickerT || 0, dur); this.flickerK = Math.max(this.flickerK || 0, k); },
 
   boardPassenger(v) {
     v.entered = true;
@@ -1066,51 +1180,93 @@ const game = {
     this.jumpscare();
   },
 
+  /** It got in. Timeline (s): 0-0.07 the light dies; 0.07-0.29 it LUNGES from where it is to your face
+   *  (fast ease-out), scream + sub hit; 0.29-0.52 freeze-frame (everything holds, harsh light);
+   *  0.52-1.4 it shakes in your face, light strobes; 1.4 black; 1.75 game over.
+   *  VR comfort: the camera is never moved or rotated; the monster (and a few mm of cabin rattle) move.
+   *  Visitors get onPhase('jumpscare') at the start and can read s.scareT / s.scareStage
+   *  ('cut' | 'lunge' | 'freeze' | 'shake' | 'black') in update() to add their own beat. */
   jumpscare() {
     const v = this.visitor;
     this.setState('jumpscare');
     v.entered = true;
     attachUpright(scene, v.inst.object);
+    const o = v.inst.object;
+    this.scare = { v, t: 0, stage: 'cut', from: o.position.clone(), fromRy: o.rotation.y, last: o.position.clone() };
     this.callPhase(v, 'jumpscare');
-    audio.screech();
-    audio.setDread(1);
-    this.scare = { v, t: 0 };
+    elev.setLight(0.0); audio.lightPop();
+    audio.setDread(1); audio.setPresence && audio.setPresence(1);
+    this.flickerT = 0;
   },
 
   updateJumpscare(dt) {
     const sc = this.scare; if (!sc) return;
     sc.t += dt;
-    const o = sc.v.inst.object;
+    const t = sc.t, o = sc.v.inst.object, h = sc.v.inst.h;
+    const T_CUT = 0.07, T_HIT = 0.29, T_FREEZE = 0.52, T_BLACK = 1.4, T_END = 1.75;
+    const stage = t < T_CUT ? 'cut' : t < T_HIT ? 'lunge' : t < T_FREEZE ? 'freeze' : t < T_BLACK ? 'shake' : 'black';
+    const entering = stage !== sc.stage; sc.stage = stage;
+    if (entering && stage === 'lunge') { audio.scream ? audio.scream(1.45) : audio.screech(); }
+    if (entering && stage === 'freeze') { this.fearPulse = 1; }
+    if (entering && stage === 'black') { audio.lightPop(); }
+    // where its face ends up: in front of the camera at eye level, kept inside the cabin
     camera.getWorldPosition(camWorld);
     camera.getWorldQuaternion(_fq);
-    const fwd = _fv.set(0, 0, -1).applyQuaternion(_fq); fwd.y = 0; fwd.normalize();
-    let dist = Math.max(0.5, 1.1 - sc.t * 2.5);
-    // keep it inside the cabin even if the player is facing a wall
+    const fwd = _fv.set(0, 0, -1).applyQuaternion(_fq); fwd.y = 0;
+    if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1); fwd.normalize();
+    let dist = stage === 'shake' ? 0.44 - Math.min(1, (t - T_FREEZE) / 0.8) * 0.06 : 0.44;
     for (let i = 0; i < 12; i++) {
       const x = camWorld.x + fwd.x * dist, z = camWorld.z + fwd.z * dist;
       if (Math.abs(x) <= 0.8 && z >= -0.95 && z <= 0.88) break;
       dist = Math.max(0.3, dist - 0.08);
     }
-    o.position.copy(camWorld).addScaledVector(fwd, dist);
-    o.position.y = 0;
-    o.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
-    o.updateMatrixWorld(true);
-    // put its head at eye level
-    let headY = 1.55;
-    if (sc.v.inst.h) { const hp = new THREE.Vector3(); sc.v.inst.h.head.getWorldPosition(hp); headY = hp.y + 0.12; }
-    o.position.y = camWorld.y - headY + (Math.random() - 0.5) * 0.03;
-    o.position.x += (Math.random() - 0.5) * 0.03;
-    if (sc.v.inst.h) { sc.v.inst.h.head.rotation.z = (Math.random() - 0.5) * 0.3; }
-    try { sc.v.inst.update && sc.v.inst.update(dt, this.sInfo(sc.v)); } catch (e) { /* ignore */ }
-    vignette.material.opacity = Math.min(0.3, sc.t * 1.5) * (0.6 + Math.random() * 0.4);
-    elev.setLight(sc.t > 1.3 ? 0.15 : (Math.random() < 0.3 ? 0.55 : 1.3));
-    if (sc.t > 1.6) {
+    const yawEnd = Math.atan2(-fwd.x, -fwd.z);
+    if (stage !== 'freeze') {
+      // end pose: measure the head height with the root on the floor
+      o.position.set(camWorld.x + fwd.x * dist, 0, camWorld.z + fwd.z * dist);
+      o.rotation.set(0, yawEnd, 0);
+      o.updateMatrixWorld(true);
+      let headY = 1.55;
+      if (h && h.head) { h.head.getWorldPosition(_cv); headY = _cv.y + 0.12; }
+      o.position.y = camWorld.y - headY;
+      if (stage === 'cut' || stage === 'lunge') {
+        const u = stage === 'cut' ? 0 : (t - T_CUT) / (T_HIT - T_CUT);
+        const e = 1 - Math.pow(1 - u, 4); // explosive start, lands hard
+        _cv.copy(o.position);
+        o.position.lerpVectors(sc.from, _cv, e);
+        o.position.y += Math.sin(u * Math.PI) * 0.08; // a slight leap
+        o.rotation.y = sc.fromRy + angDiff(sc.fromRy, yawEnd) * Math.min(1, e * 1.3);
+      } else { // shake: violent, small, fast (the monster moves, never the camera)
+        const k = stage === 'shake' ? 1 - Math.min(1, (t - T_FREEZE) / 1.2) * 0.5 : 0.3;
+        o.position.x += (Math.random() - 0.5) * 0.05 * k; o.position.y += (Math.random() - 0.5) * 0.04 * k;
+        o.rotation.y += (Math.random() - 0.5) * 0.08 * k;
+        if (h && h.head) h.head.rotation.z = (Math.random() - 0.5) * 0.45 * k;
+      }
+      const S = this.sInfo(sc.v);
+      try { sc.v.inst.update && sc.v.inst.update(dt, S); } catch (e) { /* ignore */ }
+      sc.last.copy(o.position);
+    } else {
+      o.position.copy(sc.last); // freeze-frame: hold exactly, no update, no jitter
+    }
+    // light, vignette, blackout, cabin rattle
+    if (stage === 'cut') { elev.setLight(0); blackout.material.opacity = 0.55; }
+    else if (stage === 'lunge') { elev.setLight(1.9); blackout.material.opacity = 0; }
+    else if (stage === 'freeze') elev.setLight(2.1);
+    else if (stage === 'shake') elev.setLight(Math.sin(t * 47) > 0.1 ? 1.6 : (Math.random() < 0.5 ? 0.12 : 0.6));
+    else { elev.setLight(0.02); blackout.material.opacity = Math.min(1, (t - T_BLACK) / 0.25); }
+    blackout.visible = blackout.material.opacity > 0.001;
+    vignette.material.opacity = stage === 'freeze' ? 0.32 : stage === 'shake' ? 0.18 + Math.random() * 0.14 : stage === 'lunge' ? 0.12 : 0;
+    const rattle = stage === 'lunge' || stage === 'shake' ? 0.005 : 0;
+    elev.group.position.x = rattle ? Math.sin(t * 83) * rattle : 0;
+    elev.group.position.y = rattle ? Math.sin(t * 71) * rattle * 0.6 : 0;
+    if (t > T_END) {
       disposeObject(o);
-      vignette.material.opacity = 0;
+      vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
+      elev.group.position.set(0, 0, 0);
       elev.setLight(0.05);
       this.scare = null;
       this.setState('gameover');
-      audio.setDread(0.3);
+      audio.setDread(0.3); audio.setPresence && audio.setPresence(0);
       const d = sc.v.def;
       this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: d.hint || 'It was not human.', stats: { ...this.stats } });
     }
@@ -1150,12 +1306,26 @@ const game = {
     elev.updateDecals(dt);
     nightCard.update(dt);
     this.fearPulse = Math.max(0, (this.fearPulse || 0) - dt * 0.4);
-    if (this.doorShake > 0) {
-      this.doorShake = Math.max(0, this.doorShake - dt);
-      const a = this.doorShake * 0.02;
-      elev.doorL.position.x += (Math.random() - 0.5) * a; elev.doorR.position.x += (Math.random() - 0.5) * a;
-      elev.doorL.position.z = elev.doorR.position.z = -1.065 + Math.random() * a * 0.5;
-    } else elev.doorL.position.z = elev.doorR.position.z = -1.065;
+    // doors: a hit buckles them inward and they ring back (damped spring). Rattle is a smooth sine, not noise.
+    this.doorShake = Math.max(0, (this.doorShake || 0) - dt * 1.6);
+    this.doorPunch = Math.max(0, (this.doorPunch || 0) - dt * 2.2);
+    this.doorRing = (this.doorRing || 0) + dt;
+    if (this.doorShake > 0 || this.doorPunch > 0) {
+      const ring = Math.sin(this.doorRing * 2 * Math.PI * 17), pk = this.doorPunch * this.doorPunch;
+      const near = this.doorPunchSide || 1;
+      elev.doorL.position.z = -1.065 + pk * (near < 0 ? 0.045 : 0.025) * (0.6 + 0.4 * ring) + ring * this.doorShake * 0.004;
+      elev.doorR.position.z = -1.065 + pk * (near > 0 ? 0.045 : 0.025) * (0.6 + 0.4 * ring) - ring * this.doorShake * 0.004;
+      elev.doorL.position.x += ring * this.doorShake * 0.006; elev.doorR.position.x -= ring * this.doorShake * 0.006;
+      elev.doorL.rotation.y = pk * 0.03 * near; elev.doorR.rotation.y = pk * 0.03 * near;
+    } else { elev.doorL.position.z = elev.doorR.position.z = -1.065; elev.doorL.rotation.y = elev.doorR.rotation.y = 0; this.doorRing = 0; }
+    if (this.flickerT > 0 && !['jumpscare', 'gameover', 'descending'].includes(this.state)) {
+      this.flickerT -= dt;
+      if (this.flickerT <= 0) { this.flickerK = 0; elev.setLight(1); }
+      else { // stutter: mostly dark with brief buzzing returns
+        const on = Math.sin(this.t * 61) > 0.35 || Math.sin(this.t * 23.7) > 0.8;
+        elev.setLight(on ? 0.85 : 1 - this.flickerK * 0.92);
+      }
+    }
 
     switch (this.state) {
       case 'descending': this.updateDescent(); break;
@@ -1184,8 +1354,11 @@ const game = {
           if (this.visitor && !this.visitor.entered) {
             // rejected visitor stays pressed to the glass until the cabin leaves
           }
-          const angry = this.visitor && this.visitor.phase === 'rejected' && this.visitor.def.kind === 'monster';
-          if (this.stateT > (angry ? 3.2 : 1.8)) this.descend();
+          const vv = this.visitor;
+          const angry = vv && vv.phase === 'rejected' && vv.def.kind === 'monster';
+          // a rejected monster gets to reach the glass and hit it a couple of times before the cabin leaves
+          const done = !angry || (this.stateT > 3.2 && (vv.slam && (vv.slam.hits >= 2 || (vv.contact && vv.slam.t > 4.5)))) || this.stateT > 7.5;
+          if (this.stateT > 1.8 && done) this.descend();
         }
         break;
       case 'jumpscare': this.updateJumpscare(dt); break;
@@ -1399,7 +1572,7 @@ if (DEBUG) {
     /** Jump straight to a floor with a given visitor id and simulate t seconds. */
     setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0 } = {}) {
       ui.style.display = 'none';
-      panel.mesh.visible = false; elev.setLight(1); vignette.material.opacity = 0;
+      panel.mesh.visible = false; elev.setLight(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false; elev.group.position.set(0, 0, 0);
       if (game.scare) game.scare.v.inst.object.removeFromParent(); game.scare = null;
       for (const q of game.passengers) q.inst.object.removeFromParent();
       if (game.nextCorridor) { game.nextCorridor.dispose(); game.nextCorridor = null; }

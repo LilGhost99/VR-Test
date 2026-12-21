@@ -23,6 +23,7 @@ export class Audio {
     this.ready = true;
     this._startHum();
     this._startDrone();
+    this._startPresence();
   }
 
   _makeNoise(sec) {
@@ -124,6 +125,32 @@ export class Audio {
     this.droneGain.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) * 0.18, this.now, 0.6);
   }
 
+  /** "Something is right outside": a low beating throb + a dry airy hiss on top of the drone. 0..1. */
+  _startPresence() {
+    const c = this.ctx;
+    this.presGain = c.createGain(); this.presGain.gain.value = 0; this.presGain.connect(this.master);
+    const trem = c.createGain(); trem.gain.value = 0.5; trem.connect(this.presGain);
+    const lfo = c.createOscillator(); lfo.frequency.value = 1.35; // slow pulse, a bit under a resting heartbeat
+    const lg = c.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(trem.gain); lfo.start();
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = 38; o.connect(trem); o.start();
+    const o2 = c.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 41.5;
+    const g2 = c.createGain(); g2.gain.value = 0.35; o2.connect(g2); g2.connect(trem); o2.start();
+    const n = c.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
+    const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1700; nf.Q.value = 0.7;
+    const ng = c.createGain(); ng.gain.value = 0.05; n.connect(nf); nf.connect(ng); ng.connect(this.presGain); n.start();
+  }
+  setPresence(v) {
+    if (!this.ready) return;
+    this.presGain.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) * 0.55, this.now, v > (this._pres || 0) ? 0.25 : 1.2);
+    this._pres = v;
+  }
+  /** Two close thuds; volume 0..1. */
+  heartbeat(vol = 0.6) {
+    if (!this.ready) return; const o = this._plain(vol), t = this.now;
+    this._tone(o, t, 0.16, { f: 62, f2: 40, a: 0.008, vol: 0.9 });
+    this._tone(o, t + 0.24, 0.14, { f: 55, f2: 36, a: 0.008, vol: 0.6 });
+  }
+
   // ---------- one shots ----------
   ding() {
     if (!this.ready) return; const t = this.now, o = this._plain(0.5);
@@ -190,6 +217,59 @@ export class Audio {
     this._noise(o, t, 1.6, { type: 'bandpass', f: 1800, f2: 900, q: 1, a: 0.01, vol: 1 });
     for (let i = 0; i < 4; i++) this._tone(o, t, 1.5, { type: 'sawtooth', f: 400 + i * 37, f2: 180 + i * 20, vol: 0.25, a: 0.01 });
     this._noise(o, t, 0.6, { f: 120, vol: 1 });
+  }
+  /** Body against the steel-framed glass door. k 0..1: low boom of the steel, the panel ringing, the glass
+   *  rattling in its frame (a burst of tiny ticks), and for big hits a sub thump you feel. */
+  doorHit(p, k = 1) {
+    if (!this.ready) return; const t = this.now, o = this._out(p, 1.1 + k * 0.9);
+    this._noise(o, t, 0.35 + k * 0.3, { f: 180 + k * 120, f2: 90, a: 0.002, vol: 1 });
+    this._tone(o, t, 0.5 + k * 0.4, { f: 70 + k * 20, f2: 34, a: 0.002, vol: 0.55 });
+    for (const [f, d] of [[420, 0.9], [910, 0.7], [1530, 0.55], [2380, 0.4]]) this._noise(o, t + 0.004, d * (0.5 + k * 0.6), { type: 'bandpass', f: f * (0.95 + Math.random() * 0.1), q: 14, a: 0.003, vol: 0.55 * k + 0.2 });
+    const n = 5 + Math.round(k * 7);
+    for (let i = 0; i < n; i++) this._noise(o, t + 0.03 + i * (0.018 + Math.random() * 0.03), 0.03, { type: 'highpass', f: 3500 + Math.random() * 2500, a: 0.001, vol: 0.45 * (1 - i / n) + 0.1 });
+    if (k > 0.6) { const s = this._plain(0.7 * k); this._tone(s, t, 0.45, { f: 46, f2: 28, a: 0.004, vol: 0.9 }); }
+  }
+  /** Flesh against glass: a dull thud with a squeak as skin drags. */
+  glassThump(p) {
+    if (!this.ready) return; const t = this.now, o = this._out(p, 1.2);
+    this._noise(o, t, 0.22, { f: 260, f2: 120, a: 0.003, vol: 1 });
+    this._tone(o, t, 0.2, { f: 95, f2: 60, a: 0.003, vol: 0.4 });
+    this._tone(o, t + 0.12, 0.35, { type: 'triangle', f: 1400, f2: 900, a: 0.03, vol: 0.05 });
+    for (let i = 0; i < 3; i++) this._noise(o, t + 0.02 + i * 0.03, 0.025, { type: 'highpass', f: 4200, a: 0.001, vol: 0.3 });
+  }
+  /** The jumpscare: a sub-bass hit + a ripped, distorted multi-voice scream with a falling pitch and a
+   *  screeching high layer. Non-positional (it is in your face). */
+  scream(dur = 1.5) {
+    if (!this.ready) return; const c = this.ctx, t = this.now;
+    const out = this._plain(0.85, dur + 1);
+    const sh = c.createWaveShaper(); // hard clipping: rough throat
+    const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 4); }
+    sh.curve = curve; const pre = c.createGain(); pre.gain.value = 0.9; pre.connect(sh);
+    const post = c.createGain(); post.gain.value = 0.45; sh.connect(post); post.connect(out);
+    const vib = c.createOscillator(); vib.frequency.value = 23; const vg = c.createGain(); vg.gain.value = 40; vib.connect(vg); vib.start(t); vib.stop(t + dur + 0.1);
+    for (let i = 0; i < 5; i++) {
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      const f0 = 330 + i * 71 + Math.random() * 20;
+      o.frequency.setValueAtTime(f0 * 0.7, t); o.frequency.exponentialRampToValueAtTime(f0 * 1.3, t + 0.12);
+      o.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + dur);
+      vg.connect(o.detune);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = [900, 1300, 2500, 3300, 700][i]; bp.Q.value = 2.2;
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.03); g.gain.setValueAtTime(0.5, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(bp); bp.connect(g); g.connect(pre); o.start(t); o.stop(t + dur + 0.05);
+      o.onended = () => { o.disconnect(); bp.disconnect(); g.disconnect(); };
+    }
+    this._noise(pre, t, dur, { type: 'bandpass', f: 2400, f2: 1100, q: 1.2, a: 0.01, vol: 0.9 }); // breath / rasp
+    this._noise(out, t, 0.9, { type: 'highpass', f: 5000, f2: 2500, a: 0.005, vol: 0.25 });     // screech on top
+    // the hit: sub drop + a wide crack
+    this._tone(out, t, 0.7, { f: 55, f2: 24, a: 0.002, vol: 1 });
+    this._noise(out, t, 0.25, { f: 900, f2: 120, a: 0.001, vol: 1 });
+    setTimeout(() => { try { sh.disconnect(); pre.disconnect(); post.disconnect(); vg.disconnect(); } catch (e) { /* gone */ } }, (dur + 1) * 1000);
+  }
+  /** The light dies: an electrical pop and a falling buzz. */
+  lightPop() {
+    if (!this.ready) return; const t = this.now, o = this._plain(0.6);
+    this._noise(o, t, 0.06, { type: 'highpass', f: 2500, a: 0.001, vol: 1 });
+    this._tone(o, t, 0.4, { type: 'square', f: 120, f2: 50, a: 0.002, vol: 0.12 });
   }
   /** Pistol shot in a small steel box: a hard crack + low thump, a fast flutter echo and a metallic ring. */
   gunshot() {
