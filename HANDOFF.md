@@ -20,6 +20,7 @@ WebXR horror game. You ride an elevator from floor 20 down to 1. On each floor t
 - `src/main.js` — game state machine (intro/opening/open/closing/descending/jumpscare/win/gameover), descent animation, door collision + attack styles, passengers (`updatePassengers`, `passengerLife`), impostors (`impostorTick`, `passengerAttack`, `wrongFace`), gun + bodies (`shoot`, `tryKick` = hit test, `shotPassenger`, `dropBody`, `updateBodies`, `grabStart/grabRay/grabMove/grabEnd`, `riseBody`, `dragOut` test helper), schedule (`buildSchedule`), input, locomotion, `disposeObject`, `window.DBG` (debug).
 - `src/elevator.js` cabin + doors + blood/scratch decals · `src/corridor.js` floor corridors (THEMES) · `src/patio.js` courtyard.
 - `src/humanoid.js` the body rig (joints/pivots; `holdInHand(side, obj, {grip:'palm'|align})`).
+- `src/style/hair.js` everything on the head (hair styles, beards, glasses, hats) in ONE vertex-coloured mesh, plus a swinging one for loose hair · `src/style/wear.js` bags, scarf, lanyard, tool belt... (`opts.wear`) in one mesh, `propMesh()` for small props.
 - `src/style/` look: `psx.js` (palette `PAL`, `mat()`, `canvasTex()`), `face.js` (32×40 pixel faces, `face.draw(fn)`, `face.human()`, `locked`/`frozen` flags), `clothes.js`. Rules in `src/style/CONTRACT.md`.
 - `src/visitors/` — `registry.js` (`monster()/human()` defs → `build(ctx)` returns `{object, h, speed, update, onPhase…}`), `kit.js`, `humans_*.js`, `monsters_*.js`.
 - `src/progress.js` nights (FNAF style): `NIGHTS` table, `featuresForNight(n)` → `game.features` ({impostors, gun, monsterBias, …}), saved in localStorage `dlii-progress` = {night, unlocked}. Winning night N unlocks N+1; game over keeps the night. `game.start({night})`. `src/nightcard.js` the "NIGHT N" title card shown in the cabin.
@@ -47,7 +48,7 @@ See `tools/README.md`. Minimum after changes: `full.py` (win, no errors), `slam.
 4. Meta Store prep: PWA manifest + service worker, package with Bubblewrap, sideload to the Quest; Josh creates the Meta developer account himself.
 
 ## Known nits (not fixed)
-- Shoe textures are painted as a side view but mapped heel-to-toe (laces end up under the sole). Fixing = remap/repaint.
+- **People**: every face has traits drawn from `opts.seed` + `opts.faceOpts` (`faceTraits` in face.js). `drawHumanFace()` called inside `face.draw()` uses that person's traits, so monsters that repaint a human face keep their host's brows, beard and lips: never pass traits by hand there. `faceLife()` in kit.js blinks / glances and stops when `face.frozen` or `face.locked`. `hairStyle: 'bald'` gives the old coarse head that the masks in monsters_nightmare.js are fitted to: don't use it for ordinary people (use 'balding' / 'buzz'). Check with `tools/people.py` and `tools/monstershots.py`.
 - By contract `armR` is on +X = the character's anatomical LEFT, so `holdInHand('R')` puts objects in the left hand. Monster packs depend on it.
 - Every gunshot makes humans flinch but not impostors (a warning shot reveals one, costing the spare bullet). Remove the `fearPulse 0.35` line in `shoot()` if unwanted.
 - Monsters never teleport: when rejected they move to the glass (engine rush in `updateRejected`, or their own capped motion if `ownsTransform`). `tools/continuity.py` must stay ALL PASS. Packs with `ownsTransform` count as touching the door within 0.14 m.
