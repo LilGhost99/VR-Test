@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { monster } from './registry.js';
 import {
+  winFaceX,
   DOOR, lerp, clamp01, smooth, damp, hash, twitch, makeMover, makePoser, makeMaw, makeGlints,
   makeLongFingers, vmerge, vcMat, COL, doorRush, doorState, noticePush,
 } from './sfx_body.js';
@@ -232,7 +233,7 @@ monster({
           }
         } else if (P === 'rejected') {
           if (!door) { door = doorState(o.position.x < 0 ? -1 : 1); door.side = x0 >= 0 ? 1 : -1; slamCyc = 9; audio.growl(o.position, 1.2); }
-          doorRush(door, mv, dt, { vmax: 6.5, acc: 9, x: 0.31 });
+          doorRush(door, mv, dt, { vmax: 6.5, acc: 9, x: winFaceX(-1.8) });
           mv.apply();
           const spd = mv.speed();
           if (!door.docked) {
@@ -255,7 +256,7 @@ monster({
             for (const [a, sg] of [[h.armL, 1], [h.armR, -1]]) {
               const slap = smooth((c - 1.0) / 0.3) - smooth((c - 0.1) / 0.5);
               pose.rot(a.shoulder, 2.2 + 0.2 * slap, 0, sg * 1.45);
-              pose.rot(a.elbow, 0.9 - 0.5 * slap, 0, 0);
+              pose.rot(a.elbow, 1.5 - 0.5 * slap, 0, 0);
             }
             for (const l of [h.legL, h.legR]) { pose.rot(l.hip, 0.6, 0, 0); pose.rot(l.knee, 1.1, 0, 0); pose.rot(l.foot, -0.45, 0, 0); }
             pose.posY(h.hips, 0.74);
@@ -385,7 +386,7 @@ monster({
             audio.growl(o.position, 1.6);
             hat.updateWorldMatrix(true, false); o.attach(hat); hatFall = { v: 0.6, r: rng.range(2, 4) * (rng.chance(0.5) ? 1 : -1) };
           }
-          doorRush(door, mv, dt, { vmax: 4.8, acc: 7, x: 0.31 });
+          doorRush(door, mv, dt, { vmax: 4.8, acc: 7 });
           mv.apply();
           if (!door.docked) {
             // huge lurching strides, arms swinging dead, head bobbing on the long neck
@@ -564,7 +565,7 @@ monster({
           paint({ eyes: s.phaseT > 3 ? 'roll' : 'white', open: r > 0.8 ? 0.4 : 0 });
         } else if (P === 'rejected') {
           if (!door) { door = doorState(x0 >= 0 ? 1 : -1); audio.growl(o.position, 1.0); audio.later(() => audio.bodyScuttle(o.position, 14), 200); }
-          doorRush(door, mv, dt, { vmax: 6, acc: 16, x: 0.31 });
+          doorRush(door, mv, dt, { vmax: 6, acc: 16 });
           if (!door.docked) {
             // drops back onto all fours and scuttles at the doors
             rise = Math.max(0, rise - dt * 4);
@@ -587,7 +588,7 @@ monster({
             if (crackT < 0) { audio.bodyChatter(o.position, 0.6); crackT = 1.3; }
           }
         }
-        y = damp(y, climb * (0.22 + 0.05 * Math.sin(s.t * 9)), 8, dt);
+        y = damp(y, climb * (0.08 + 0.05 * Math.sin(s.t * 9)), 8, dt);
         o.position.y = y;
         mv.apply();
         pose.apply(dt, rate);
@@ -739,7 +740,7 @@ monster({
         } else if (P === 'rejected') {
           if (!door) { door = doorState(x0 >= 0 ? 1 : -1); audio.crack(o.position); audio.later(() => audio.crack(o.position), 120); audio.growl(o.position, 1.1); }
           unfold = Math.min(1, unfold + dt * 4); // bursts out of the jacket
-          doorRush(door, mv, dt, { vmax: 5.5, acc: 12, x: 0.3 });
+          doorRush(door, mv, dt, { vmax: 5.5, acc: 12, x: winFaceX(-1.75) });
           mv.apply();
           if (!door.docked) {
             wp += dt * Math.max(mv.speed(), 1) * 4.5;

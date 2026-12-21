@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { monster } from './registry.js';
+import { WIN, winFaceX } from '../elevator.js';
 import './sfx_subtle.js';
 
 const css = (hex) => '#' + hex.toString(16).padStart(6, '0');
@@ -16,8 +17,8 @@ const INK = '#15160f', BONE = '#e6e2d0', SOCKET = '#3a2f26', OXBLOOD = '#5e1c16'
 const VEIN = '#3e2630', BRUISE = '#4a3a3a', SICK = '#b9a650';
 const H_INK = 0x15160f, H_BONE = 0xd9d2b4, H_OX = 0x5e1c16, H_GUM = 0x7a2a22, H_NAIL = 0x3a3428;
 
-const DOOR_Z = -1.105;   // outer face of the closed doors (main.js DOOR_FACE_Z)
-const WIN_X = 0.285;     // door windows: centred on each panel, y 1.15..1.85, 0.22 wide
+const DOOR_Z = WIN.outerZ;   // outer face of the closed doors (main.js DOOR_FACE_Z)
+const WIN_X = winFaceX(-1.45);     // a face behind the glass at x = ±WIN_X looks centred in that door's window
 // mouth / eyes in head-group space (face canvas 32x40 mapped over the skull front, head shape scaled 1.1)
 const MOUTH_Y = 0.064, MOUTH_Z = 0.087, EYE_Y = 0.141, EYE_X = 0.041, EYE_Z = 0.104;
 
@@ -177,11 +178,12 @@ function rig(outer, inner) {
   };
   return d;
 }
-/** Arms flat on the glass at face height. */
+/** Elbows bent, palms flat on the glass either side of the face (short reach: the face gets close too). */
 function handsOnGlass(h, k, spread = 0.3, lift = 0) {
-  h.armL.shoulder.rotation.x = h.armR.shoulder.rotation.x = (-1.75 - lift) * k;
+  h.armL.shoulder.rotation.x = h.armR.shoulder.rotation.x = (-0.6 - lift) * k;
   h.armL.shoulder.rotation.z = -spread * k; h.armR.shoulder.rotation.z = spread * k;
-  h.armL.elbow.rotation.x = h.armR.elbow.rotation.x = -0.9 * k;
+  h.armL.elbow.rotation.x = h.armR.elbow.rotation.x = -2.1 * k;
+  h.armL.elbow.rotation.z = 0.15 * k; h.armR.elbow.rotation.z = -0.15 * k;
 }
 /** Neutral pose every frame (each phase then poses what it needs: no leftovers from an earlier phase). */
 function resetPose(h) {
@@ -278,7 +280,7 @@ monster({
           h.torso.rotation.x = (0.06 - pull * 0.2) * k;
           h.head.rotation.x = (-0.05 - pull * 0.15 + (rng() - 0.5) * 0.03) * k;
           h.head.rotation.z = Math.sin(s.t * 1.3) * 0.18 * k;
-          handsOnGlass(h, k, 0.42, 0.1);
+          handsOnGlass(h, k, 0.15, 0.1);
           const rk = A.rake < 0.7 ? Math.sin(A.rake / 0.7 * Math.PI) * k : 0; // claws dragged down the glass
           h.armL.shoulder.rotation.x += rk * 0.5; h.armR.shoulder.rotation.x += rk * 0.45;
           clawL.set(Math.min(1, A.jaw * 2)); clawR.set(Math.min(1, A.jaw * 2));
@@ -384,7 +386,7 @@ monster({
           const tilt = 1.35 * smooth(0.5, 4.5, A.hum) + Math.sin(A.hum * 0.9) * 0.05;
           const kn = A.knock < 0.45 ? Math.max(0, Math.sin(A.knock / 0.45 * Math.PI * 3)) : 0; // three identical taps
           both((h, tw) => {
-            handsOnGlass(h, k, 0.22, 0.05);
+            handsOnGlass(h, k, 0.08, 0.05);
             h.armL.elbow.rotation.x -= kn * 0.35 * k; h.armR.elbow.rotation.x -= kn * 0.35 * k;
             h.head.rotation.y = 0;
             h.head.rotation.z = h === a ? tilt : -tilt;
@@ -502,19 +504,19 @@ monster({
           A.cyc += dt; const c = A.cyc % 2.8;
           h.root.position.y = damp(h.root.position.y, 0, 12, dt);
           let bend;
-          if (c < 1.1) bend = 1 - 0.38 * smooth(0, 1.1, c);           // rising slowly: only the eyes show
-          else if (c < 1.6) bend = 0.62 + Math.sin(c * 30) * 0.005;   // frozen, staring
-          else if (c < 1.75) bend = 0.62 - 0.62 * smooth(1.6, 1.75, c); // springs up
-          else bend = smooth(1.85, 2.8, c);                            // slides down, raking the glass
+          if (c < 1.1) bend = 1.4 - 0.2 * smooth(0, 1.1, c);           // rising slowly: only the eyes show
+          else if (c < 1.6) bend = 1.2 + Math.sin(c * 30) * 0.005;   // frozen, staring
+          else if (c < 1.75) bend = 1.2 - 1.2 * smooth(1.6, 1.75, c); // springs up
+          else bend = 1.4 * smooth(1.85, 2.8, c);                            // slides down, raking the glass
           if (c >= 1.75 && c - dt < 1.75) audio.subtleHeadbutt(outer.position);
-          A.bend += clamp(bend - A.bend, -5 * dt, 5 * dt); bend = A.bend; // rate-limited: no snaps
+          A.bend += clamp(bend - A.bend, -7 * dt, 7 * dt); bend = A.bend; // rate-limited: no snaps
           A.k = Math.min(1, A.k + dt * 2.5); const k = smooth(0, 1, A.k);
           h.hips.position.y = reversed(bend);
           h.torso.rotation.x = 0.15 + bend * 0.35; h.head.rotation.x = -0.15 - bend * 0.35;
           h.head.rotation.z = c < 1.6 ? Math.round(Math.sin(A.cyc * 2) * 2) * 0.12 : 0; // bird tilts
           for (const [arm, sd] of [[h.armL, -1], [h.armR, 1]]) {
-            arm.shoulder.rotation.x = (-1.9 + bend * 0.6 + (c > 1.75 ? smooth(1.75, 2.8, c) : A.cyc > 2.8 ? 1 - smooth(0, 0.7, c) : 0) * 0.9) * k;
-            arm.shoulder.rotation.z = sd * 0.35 * k; arm.elbow.rotation.x = -0.7 * k;
+            arm.shoulder.rotation.x = (-1.1 + bend * 0.35 + (c > 1.75 ? smooth(1.75, 2.8, c) : A.cyc > 2.8 ? 1 - smooth(0, 0.7, c) : 0) * 0.9) * k;
+            arm.shoulder.rotation.z = sd * 0.35 * k; arm.elbow.rotation.x = -1.4 * k;
           }
           clawL.set(1); clawR.set(1);
           maw.set(c > 1.6 && c < 2.4 ? 0.55 : 0);
@@ -599,9 +601,9 @@ monster({
         R.tick(dt, s);
         if (s.phase === 'jumpscare') {
           // its body swings up and over its own head: the face hangs upside down in front of you, jaw dropping
-          const t = scareT(s, dt), th = Math.PI * smooth(0.05, 0.4, t);
+          const t = scareT(s, dt), th = Math.PI * smooth(0.04, 0.28, t); // upside down by the time the engine freezes the frame
           R.slide(dt, null, 3); h.root.rotation.y = damp(h.root.rotation.y, 0, 10, dt);
-          roll(th, hc + h.root.position.y);
+          roll(th, hc); // about the centre of the head, so the face stays at your eye level all the way round
           draw(t > 0.25 ? 'scream' : 'rolled');
           maw.set(smooth(0.25, 0.45, t) * (0.9 + 0.1 * Math.sin(t * 35)));
           glint.visible = true; clawL.set(1); clawR.set(1);
@@ -619,7 +621,7 @@ monster({
           if (!R.at && flip === 0) {
             h.armL.shoulder.rotation.z = -1.25 * up; h.armR.shoulder.rotation.z = 1.25 * up;
             h.armL.elbow.rotation.x = h.armR.elbow.rotation.x = -0.15;
-            h.root.position.y = damp(h.root.position.y, 0.38, 3, dt);
+            h.root.position.y = damp(h.root.position.y, 0.22, 3, dt);
             h.head.rotation.x = 0.55 * up; h.head.rotation.z = 0.2 * up;
             h.root.rotation.y = damp(h.root.rotation.y, 0, 4, dt);
             R.measure();
@@ -629,7 +631,7 @@ monster({
           flip = Math.min(1, flip + dt / 1.3);
           const th = Math.PI * smooth(0, 1, flip);
           const lift = h.root.position.y;
-          roll(th, (1.45 - lift + hc) / 2); // pivot so the upside-down head ends at the window (y ~1.45)
+          roll(th, (WIN.cy + 0.15 - lift + hc) / 2); // pivot so the upside-down head ends in the middle of the window
           swing += dt;
           h.root.rotation.y = Math.sin(swing * 0.8) * 0.22 * flip; // slowly turning on an invisible rope
           h.head.rotation.x = 0.55 * (1 - flip) - 0.1 * flip; h.head.rotation.z = 0.2 * (1 - flip);
@@ -637,7 +639,7 @@ monster({
           A.tap += dt;
           const tp = A.tap < 0.5 ? Math.max(0, Math.sin(A.tap / 0.5 * Math.PI * 4)) : 0;
           h.armL.shoulder.rotation.z = -1.25 * (1 - flip) - 0.25 * flip; h.armR.shoulder.rotation.z = 1.25 * (1 - flip) + 0.25 * flip;
-          h.armL.shoulder.rotation.x = -0.5 * flip - tp * 0.25; h.armR.shoulder.rotation.x = -0.5 * flip - tp * 0.2;
+          h.armL.shoulder.rotation.x = -0.25 * flip - tp * 0.25; h.armR.shoulder.rotation.x = -0.25 * flip - tp * 0.2;
           clawL.set(flip); clawR.set(flip);
           maw.set(smooth(0.7, 1, flip) * (0.55 + 0.25 * Math.sin(swing * 1.7)));
           if (flip >= 1) draw('scream');
@@ -764,7 +766,7 @@ monster({
           A.rollT -= dt;
           if (A.rollT <= 0) { A.rollT = 0.9 + rng() * 0.7; A.roll = clamp(A.roll + (rng() < 0.5 ? -1 : 1) * 0.3, -0.9, 0.9); audio.subtleTick(outer.position, 3); }
           A.k = Math.min(1, A.k + dt * 2); const k = smooth(0, 1, A.k);
-          for (const [arm, sd] of [[h.armL, -1], [h.armR, 1]]) { arm.shoulder.rotation.x = 0.85 * k; arm.shoulder.rotation.z = sd * (0.07 + 0.23 * k); arm.elbow.rotation.x = -0.08 * (1 - k); }
+          for (const [arm, sd] of [[h.armL, -1], [h.armR, 1]]) { arm.shoulder.rotation.x = 0.55 * k; arm.shoulder.rotation.z = sd * (0.07 + 0.23 * k); arm.elbow.rotation.x = -0.08 * (1 - k); }
           A.tapT += dt;
           lock(s);
           h.head.rotation.z = damp(h.head.rotation.z, A.roll, 35, dt);

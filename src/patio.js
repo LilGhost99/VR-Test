@@ -468,9 +468,14 @@ export function buildPatio(rng, opts = {}) {
   const owned = bakeStatic(g);
   headM.dispose(); // only its clones are in use
 
+  // the facades and trees are taller than a storey: while the cabin is still sinking past floor 2 they would stand
+  // in that floor's corridor, in plain view of the door windows (updateDescent shows them once the slab hides the change)
+  const tall = g.children.filter((o) => new THREE.Box3().setFromObject(o).max.y > COR.storey + 0.05);
+
   let t = 0, flickT = 1, blinkT = 3;
   return {
     group: g, theme, lightSpecs, height: vh,
+    setTall(on) { for (const o of tall) o.visible = on; },
     update(dt) {
       t += dt;
       const a = rainGeo.attributes.position.array;

@@ -362,6 +362,7 @@ const game = {
     if (this.nextCorridor) this.nextCorridor.dispose();
     this.nextCorridor = this.makeCorridorFor(this.floor - 1);
     this.nextCorridor.group.position.y = -COR.storey;
+    if (this.nextCorridor.setTall) this.nextCorridor.setTall(false);
     this.travel = 0;
   },
 
@@ -378,7 +379,10 @@ const game = {
     const speed = Math.sin(Math.PI * u);
     this.travel = s;
     if (this.corridor) this.corridor.group.position.y = s;
-    if (this.nextCorridor) this.nextCorridor.group.position.y = s - COR.storey;
+    if (this.nextCorridor) {
+      this.nextCorridor.group.position.y = s - COR.storey;
+      if (this.nextCorridor.setTall) this.nextCorridor.setTall(s > COR.storey * 0.5); // courtyard: see patio.js
+    }
     // rattling cabin, stronger at full speed
     // smooth low-frequency sway (per-frame random noise reads as glitching in a headset)
     elev.group.position.y = (Math.sin(this.t * 9.1) * 0.0012 + Math.sin(this.t * 3.7) * 0.0008) * (0.25 + speed);
@@ -705,10 +709,19 @@ const game = {
       if (h.torso) mix(h.torso, 'x', 0.25 * run);
     }
   },
+  /** World position of the visitor's face (skull centre, also when the head hangs upside down). `inst.face` = a head
+   *  other than h.head to show (the Rider's own). Returns false when there is no head to measure. */
+  faceCentre(v, out, dy = 0) {
+    const f = v.inst.face, h = v.inst.h;
+    if (f) { f.localToWorld(out.set(0, dy, 0)); return true; }
+    if (!h || !h.head) return false;
+    h.head.localToWorld(out.set(0, 0.12 + dy, 0)); return true;
+  },
   /** Where on the glass this visitor touches (head height, its x). */
-  contactPoint(v) {
+  contactPoint(v, dy = 0) {
     const p = new THREE.Vector3();
-    if (v.inst.h) v.inst.h.head.getWorldPosition(p); else { v.inst.object.getWorldPosition(p); p.y = 1.5; }
+    if (!this.faceCentre(v, p, dy)) { v.inst.object.getWorldPosition(p); p.y = 1.5; }
+    const k = Math.min(1, (0.3 - DOOR_FACE_Z) / (0.3 - p.z)); p.x *= k; p.y = 1.6 + (p.y - 1.6) * k; // the spot on the glass where the player sees that face
     return p;
   },
 
@@ -736,7 +749,7 @@ const game = {
       punch(0.12); this.fearPulse = 0.7;
       if (v.rng() < 0.7) elev.addDecal('scratch', c.x, c.y - 0.1);
     } else if (kind === 'breathe') {
-      audio.breath(p); elev.addDecal('fog', c.x, c.y - 0.04);
+      const m = this.contactPoint(v, -0.07); audio.breath(p); elev.addDecal('fog', m.x, m.y); // on the mouth
     } else if (kind === 'tap') {
       audio.knock(p, 1); punch(0.05);
       if (v.rng() < 0.5) elev.addDecal('smudge', c.x, c.y);
@@ -1228,7 +1241,14 @@ const game = {
       o.rotation.set(0, yawEnd, 0);
       o.updateMatrixWorld(true);
       let headY = 1.55;
-      if (h && h.head) { h.head.getWorldPosition(_cv); headY = _cv.y + 0.12; }
+      if (this.faceCentre(sc.v, _cv)) {
+        headY = _cv.y;
+        // a pose that leans or cranes must not carry the face out of view or through the camera: keep its centre
+        // at most 5 cm off to the side and at least 30 cm in front of your eyes
+        const dx = _cv.x - camWorld.x, dz = _cv.z - camWorld.z, ahead = dx * fwd.x + dz * fwd.z, side = -dx * fwd.z + dz * fwd.x;
+        const da = Math.max(0, 0.3 - ahead), ds = Math.max(-0.05, Math.min(0.05, side)) - side;
+        o.position.x += fwd.x * da - fwd.z * ds; o.position.z += fwd.z * da + fwd.x * ds;
+      }
       o.position.y = camWorld.y - headY;
       if (stage === 'cut' || stage === 'lunge') {
         const u = stage === 'cut' ? 0 : (t - T_CUT) / (T_HIT - T_CUT);

@@ -36,6 +36,7 @@ and stops the render loop so the game is stepped by hand (`DBG.game.update(1/60)
 | `nights.py` | Nights: night 1 has no impostors/gun, a win unlocks + saves night 2, night 2 has 1 impostor + gun; card/win/menu screenshots | `ALL PASS` |
 | `continuity.py` | Every monster + 3 humans, CLOSE pressed far away (z -15), mid-approach (z -8) and while waiting: max frame-to-frame jump of the root. `NOGUARD=1` turns off the engine's anti-teleport guard to show jumps a visitor's own code makes | `ALL PASS` (no jump > 0.15 m / 0.5 rad) |
 | `doorshots.py` | `python3 doorshots.py PREFIX id...`: door attack, a far rejection coming at the door, and the jumpscare strip (`out/PREFIX_js_strip_<id>.png`) | images in `out/` |
+| `winshots.py` | `python3 winshots.py PREFIX [ids...]`: what the player sees through the door windows while each monster attacks (seeded; env `T` = seconds after CLOSE, `SZ` = frame size) | faces centred in a window, strips `out/PREFIX_<id>.png` |
 | `err.py` | Loads the page and reports console errors | `[]` |
 | `shot.py` | Generic screenshots: `python3 shot.py PREFIX '[{"id":"salaryman","t":2}]'` | |
 | `preview.py` | Character preview page: `python3 preview.py out/a.png 'n=5&seed=3&view=front'` (views: front/back/side/face/backface/hands/grip) | |
