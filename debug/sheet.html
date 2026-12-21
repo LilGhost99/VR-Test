@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><title>People contact sheet</title><style>html,body{margin:0;background:#000}canvas{display:block}</style>
-<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body><script type="module">
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body><script>addEventListener('error', () => { window.FAIL = 1; window.INFO = 'FAILED'; });</script><script type="module">
 // Contact sheet: one cell per person and view.
 // ?ids=a,b (default: every human) | ?n=12&seed=1 (random outfits) | &views=front,q,side,back,face,faceq,faceside,faceback,hand,shoe &cell=150 &cols=11 &seed=7
 import * as THREE from 'three';

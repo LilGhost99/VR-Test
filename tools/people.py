@@ -8,7 +8,7 @@ async def main():
         pg = await b.new_page(viewport={'width': 1700, 'height': 1000})
         pg.on('pageerror', lambda e: print('PAGEERROR', e))
         pg.on('console', lambda m: print('CONSOLE', m.text[:300]) if m.type=='error' and '404' not in m.text else None)
-        await pg.goto(f'http://localhost:{PORT}/debug/sheet.html?' + sys.argv[2]); await pg.wait_for_function('window.DONE', timeout=60000)
+        await pg.goto(f'http://localhost:{PORT}/debug/sheet.html?' + sys.argv[2]); await pg.wait_for_function('window.DONE || window.FAIL', timeout=60000)
         el = await pg.query_selector('canvas'); await el.screenshot(path=sys.argv[1])
         print(await pg.evaluate('JSON.stringify(INFO)'))
         await b.close()

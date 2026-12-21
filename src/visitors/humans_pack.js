@@ -127,6 +127,7 @@ human({
     const wood = 0x5a3c26, T = ctx.THREE;
     h.holdInHand('R', propMesh([[new T.CylinderGeometry(0.013, 0.01, 0.82, 6), wood, 0, -0.33, 0.03], [[0.026, 0.026, 0.12], 0x6e4a2e, 0, 0.08, 0.035], [new T.CylinderGeometry(0.014, 0.014, 0.03, 6), 0x2a2622, 0, -0.735, 0.03]]));
     const fc = faceCtl(ctx, h, null, { glances: 0.6 });
+    let breathT = 0;
     return {
       object: h.root, h, speed: 0.6, waitTime: 3.4,
       update(dt, s) {
@@ -169,6 +170,7 @@ human({
       g.fillStyle = cutDk; g.fillRect(w / 2 + 5, 6, 2, 1); g.fillRect(w / 2 + 9, 22, 1, 2);
       g.fillStyle = bruise; g.fillRect(6, 21, 4, 2);
     }, { mood: 'worried', glances: 2.5 });
+    let glance = rng.range(1, 2.5), back = 0, breathT = 0;
     return {
       object: h.root, h, speed: 1.45, waitTime: 1.8,
       update(dt, s) {

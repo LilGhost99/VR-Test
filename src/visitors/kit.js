@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeHumanoid, walkCycle, idlePose, drawHumanFace } from '../humanoid.js';
 import { mat, flat, canvasTex, PAL } from '../psx.js';
 import { audio } from '../audio.js';
+import { propMesh } from '../style/wear.js';
 
 // Warm stylised skin range built around PAL.skin (#c28a5e / light #d49d72 / shadow #6b442d), pale to deep.
 const SKINS = [0xc28a5e, 0xd49d72, 0xb47e55, 0xdcae88, 0xc99470, 0x9a6844, 0x7e5236, 0xa87250, 0xd0a07c, 0x64402c, 0x8a5a3a, 0xe0b894];
@@ -155,15 +156,10 @@ export function makeCtx(rng) {
 /** Simple prop helpers */
 export function briefcase(color = 0x3e2a1c) {
   // handle at the origin (it sits in the fist), case hanging below it, long side running front-to-back
-  const g = new THREE.Group();
-  const m = mat({ color });
-  const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.08), m); b.position.y = -0.155; g.add(b);
-  const dark = mat({ color: 0x2a1c12 });
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.022), dark); g.add(bar);
-  for (const x of [-0.05, 0.05]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.03, 0.02), dark); post.position.set(x, -0.022, 0); g.add(post); }
-  const latch = mat({ color: 0x8a7a4a, metal: true });
-  for (const x of [-0.1, 0.1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.018, 0.084), latch); l.position.set(x, -0.05, 0); g.add(l); }
-  return g;
+  const dark = 0x2a1c12, brass = 0x8a7a4a, seam = new THREE.Color(color).multiplyScalar(0.75).getHex();
+  return propMesh([[[0.34, 0.24, 0.08], color, 0, -0.155, 0], [[0.346, 0.012, 0.086], seam, 0, -0.095, 0], [[0.11, 0.018, 0.022], dark],
+    ...[-0.05, 0.05].map((x) => [[0.016, 0.03, 0.02], dark, x, -0.022, 0]), ...[-0.1, 0.1].map((x) => [[0.03, 0.022, 0.088], brass, x, -0.09, 0]),
+    ...[-1, 1].flatMap((s) => [[[0.03, 0.03, 0.084], seam, s * 0.157, -0.262, 0], [[0.03, 0.03, 0.084], seam, s * 0.157, -0.048, 0]])]);
 }
 export function shoulderBag(color = 0x4a3c2e) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.08), mat({ color }));
