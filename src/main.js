@@ -1576,9 +1576,10 @@ const game = {
           }
           const vv = this.visitor;
           const angry = vv && vv.phase === 'rejected' && vv.def.kind === 'monster';
-          // a rejected monster gets to reach the glass and hit it a couple of times before the cabin leaves
-          const done = !angry || (this.stateT > 3.2 && (vv.slam && (vv.slam.hits >= 2 || (vv.contact && vv.slam.t > 4.5)))) || this.stateT > 7.5;
-          if (this.stateT > 1.8 && done) this.descend();
+          // the cabin answers the button at once: one hit on the glass is enough, and it never waits for a monster that
+          // is still down the hall (it keeps attacking while the floor slides away)
+          const wait = !angry ? 1.6 : vv.slam && vv.slam.hits ? 2.1 : 2.8;
+          if (this.stateT > wait) this.descend();
         }
         break;
       case 'jumpscare': this.updateJumpscare(dt); break;
