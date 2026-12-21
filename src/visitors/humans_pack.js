@@ -302,12 +302,11 @@ human({
       shirt: 0x4a4a44, jacket: 0x3e3e38, pants: 0x2c2f2c, shoes: 0xa8a492, height: 1.0 };
     const h = ctx.makeHumanoid(o);
     const phone = new ctx.THREE.Group();
-    phone.add(part(ctx, ctx.mat({ color: 0x22231e }), 0.075, 0.13, 0.012, 0, -0.04, 0.03));
+    phone.add(part(ctx, ctx.mat({ color: 0x22231e }), 0.075, 0.13, 0.012, 0, -0.02, 0.006));
     const SCREEN = 0xb8c4a6; // dim greenish-white, not cold blue
-    const screen = part(ctx, ctx.flat({ color: SCREEN }), 0.065, 0.115, 0.002, 0, -0.04, 0.037);
+    const screen = part(ctx, ctx.flat({ color: SCREEN }), 0.065, 0.115, 0.002, 0, -0.02, 0.0125);
     phone.add(screen);
-    phone.rotation.x = 1.25;
-    h.holdInHand('R', phone, { align: 'arm' }); // held up to look at, not hanging
+    h.holdInHand('R', phone, { grip: 'palm' }); // lying on the open palm, screen toward his face
     // screen glow on the lower face: stepped bands of greenish pixels, strongest at the chin (no gradient)
     const glow = ['rgba(190,204,166,0.42)', 'rgba(190,204,166,0.28)', 'rgba(190,204,166,0.16)'];
     const fc = faceCtl(ctx, h, o, (g, w, hh) => {
@@ -322,7 +321,7 @@ human({
       object: h.root, h, speed: 0.9, waitTime: 3.0,
       update(dt, s) {
         fc.update(dt);
-        h.armR.shoulder.rotation.x = -0.55; h.armR.elbow.rotation.x = -1.15; h.armR.shoulder.rotation.z = -0.3;
+        h.armR.shoulder.rotation.x = -0.35; h.armR.elbow.rotation.x = -1.75; h.armR.shoulder.rotation.z = -0.12; // phone up at chest height, screen toward the face
         let down = 0.42;
         if (s.phase === 'wait') { lookUp = (s.phaseT % 2.6) < 0.7 ? 1 : 0; down = lookUp ? -0.02 : 0.42; } // glances up, then back down
         h.head.rotation.x += (down - h.head.rotation.x) * Math.min(1, dt * 7);

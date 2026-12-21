@@ -362,11 +362,23 @@ export function makeHumanoid(opts = {}) {
     /**
      * Put a prop in a hand ('L'|'R'). The hand closes into a fist and the prop hangs from a grip point at
      * the centre of that fist, turned with the hand (so a briefcase handle runs front-to-back through it).
-     * Author props with their handle at the origin. opts.align = 'arm' keeps the forearm's frame instead
-     * (e.g. a phone held up to look at).
+     * Author props with their handle at the origin. opts.align = 'arm' keeps the forearm's frame instead;
+     * opts.grip = 'palm' rests a flat object on an open, upturned palm (a phone being looked at).
      */
     holdInHand(side, obj, opts = {}) {
       const arm = side === 'L' ? armL : armR, sn = side === 'L' ? -1 : 1;
+      if (opts.grip === 'palm') {
+        // flat object resting on an open palm turned up (phone, note): no fist, the hand faces the forearm's
+        // +Z (up when the forearm is raised). Author the object lying flat in X/Y with its top face toward +Z.
+        arm.hand.rotation.y = 0;
+        if (!arm.gripPalm) {
+          const a = new THREE.Group();
+          a.position.copy(arm.hand.position).add(new THREE.Vector3(0, -0.035, 0.02).multiplyScalar(arm.hand.scale.x));
+          arm.elbow.add(a); arm.gripPalm = a;
+        }
+        arm.gripPalm.add(obj);
+        return obj;
+      }
       if (!arm.gripping) { arm.hand.geometry = fistGeo(sn); arm.gripping = true; }
       const key = opts.align === 'arm' ? 'gripArm' : 'grip';
       if (!arm[key]) {
