@@ -3,24 +3,31 @@ import { monster } from './registry.js';
 
 const css = (hex) => '#' + hex.toString(16).padStart(6, '0');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// unified palette (psx.js PAL family): no pure black / white
+const INK = '#15160f', BONE = '#e6e2d0', SOCKET = '#3a2f26', OXBLOOD = '#5e1c16', OXDARK = '#3a120e', LIP = '#4a2a24';
 
-/** Repaint a humanoid face: normal human face + overlay fn(g,w,h). */
+/** Repaint a humanoid face: normal human face + overlay fn(g,w,h) in pixel blocks on the 32x40 grid. */
 function paint(ctx, h, skinCss, o, overlay) {
   h.face.draw((g, w, hh) => {
     ctx.drawHumanFace(g, w, hh, { skinCss, ...o });
     if (overlay) overlay(g, w, hh);
   });
 }
-/** Wide-open screaming mouth used for jumpscares. */
+/** Wide-open screaming mouth used for jumpscares: ink void, oxblood gums. */
 function scream(g, w, hh, k = 1) {
-  const mw = 10 + 8 * k, mh = 6 + 10 * k;
-  g.fillStyle = '#120202'; g.fillRect(w / 2 - mw / 2, 26 - mh / 4, mw, mh);
-  g.fillStyle = '#3a0505'; g.fillRect(w / 2 - mw / 2 + 2, 26 - mh / 4 + 2, mw - 4, 2);
+  const mw = 2 * Math.round((10 + 8 * k) / 2), mh = Math.round(6 + 10 * k);
+  const x0 = w / 2 - mw / 2, y0 = 26 - Math.round(mh / 4);
+  g.fillStyle = OXDARK; g.fillRect(x0 - 1, y0 - 1, mw + 2, mh + 2);
+  g.fillStyle = INK; g.fillRect(x0, y0, mw, mh);
+  g.fillStyle = OXBLOOD; g.fillRect(x0 + 2, y0 + 1, mw - 4, 2); g.fillRect(x0 + 2, y0 + mh - 3, mw - 4, 2);
 }
+/** Empty black holes where the eyes should be (k 0..1 grows them). */
 function voidEyes(g, w, k) {
-  g.fillStyle = '#000';
   const s = 4 + Math.round(k * 2);
-  g.fillRect(w / 2 - 6 - s / 2 - 1, 17 - s / 2 + 1, s + 1, s); g.fillRect(w / 2 + 6 - s / 2, 17 - s / 2 + 1, s + 1, s);
+  for (const cx of [w / 2 - 6, w / 2 + 6]) {
+    g.fillStyle = SOCKET; g.fillRect(cx - Math.ceil(s / 2) - 1, 16 - Math.floor(s / 2), s + 2, s + 2);
+    g.fillStyle = INK; g.fillRect(cx - Math.ceil(s / 2), 17 - Math.floor(s / 2), s, s);
+  }
 }
 
 // ---------------------------------------------------------------- Hollow
@@ -41,8 +48,9 @@ monster({
       paint(ctx, h, skin, {}, (g, w) => {
         if (eyes > 0) voidEyes(g, w, eyes / 3);
         if (tear > 0) { // dark blood tears running down
-          g.fillStyle = '#4a0606';
+          g.fillStyle = OXBLOOD;
           g.fillRect(w / 2 - 7, 20, 1, tear); g.fillRect(w / 2 + 6, 20, 1, Math.max(0, tear - 3));
+          if (tear > 2) { g.fillStyle = OXDARK; g.fillRect(w / 2 - 7, 20 + tear - 1, 1, 1); if (tear > 5) g.fillRect(w / 2 + 6, 20 + tear - 4, 1, 1); }
         }
         if (mouth) scream(g, w, 40, 1);
       });
@@ -95,7 +103,7 @@ monster({
           screaming = true;
           // one lunges at your face, the other peers over its shoulder
           a.root.position.set(0, 0, 0); b.root.position.set(0.32, 0, -0.35);
-          both((h) => paint(ctx, h, skin, { irisCss: '#000' }, (g, w) => { voidEyes(g, w, 0.5); scream(g, w, 40, 1); }));
+          both((h) => paint(ctx, h, skin, { irisCss: INK }, (g, w) => { voidEyes(g, w, 0.5); scream(g, w, 40, 1); }));
         }
       },
       onPhase(p) {
@@ -200,11 +208,14 @@ monster({
     let face = -1, bodyYaw = 0;
     const draw = (k) => {
       if (k === face) return; face = k;
-      paint(ctx, h, skin, { irisCss: '#000' }, (g, w) => {
-        // eyes too wide open (no lids, never blinks)
-        g.fillStyle = '#e8e0d6'; g.fillRect(w / 2 - 9, 15, 6, 5); g.fillRect(w / 2 + 3, 15, 6, 5);
-        g.fillStyle = '#000'; g.fillRect(w / 2 - 7, 16, 2, 2); g.fillRect(w / 2 + 5, 16, 2, 2);
-        if (k === 1) { g.fillStyle = '#6d3a34'; g.fillRect(w / 2 - 6, 29, 12, 1); g.fillRect(w / 2 - 7, 28, 1, 1); g.fillRect(w / 2 + 6, 28, 1, 1); }
+      paint(ctx, h, skin, { irisCss: INK }, (g, w) => {
+        // eyes too wide open (no lids, never blinks): bone whites ringed by a dark rim so they read at the door
+        for (const cx of [w / 2 - 6, w / 2 + 6]) {
+          g.fillStyle = SOCKET; g.fillRect(cx - 4, 14, 8, 7);
+          g.fillStyle = BONE; g.fillRect(cx - 3, 15, 6, 5);
+          g.fillStyle = INK; g.fillRect(cx - 1, 16, 2, 2);
+        }
+        if (k === 1) { g.fillStyle = LIP; g.fillRect(w / 2 - 6, 29, 12, 1); g.fillRect(w / 2 - 7, 28, 1, 1); g.fillRect(w / 2 + 6, 28, 1, 1); }
         if (k === 2) scream(g, w, 40, 1);
       });
     };

@@ -111,42 +111,39 @@ export function buildElevator() {
   // ---- marks left on the outside of the door windows (they stay for the whole ride) ----
   // kinds: 'blood' handprint whose drips run down over time, 'scratch' claw marks in the glass,
   //        'fog' breath on the glass that fades, 'smudge' greasy face/hand print.
+  // all door marks are deliberate pixel blocks at low res (oxblood blood, bone-grey scratches, breath)
+  const px = (x, c, list) => { x.fillStyle = c; for (const [a, b, w, h] of list) x.fillRect(a, b, w, h); };
+  const OX = 'rgba(94,28,22,0.95)', OXD = 'rgba(62,18,14,0.95)', OXL = 'rgba(122,44,32,0.9)';
   const TEXS = {
-    blood: [0, 1, 2].map((k) => canvasTex(32, 40, (x) => {
-      x.clearRect(0, 0, 32, 40);
-      x.fillStyle = 'rgba(105,6,6,0.92)';
-      x.beginPath(); x.ellipse(16, 27, 8, 9, 0, 0, 7); x.fill();
-      const fx = [9, 13.5, 18, 22.5], fl = [10, 13, 12, 9];
-      fx.forEach((f, i) => { x.fillRect(f - 1.6 + (k - 1) * i * 0.3, 20 - fl[i], 3.2, fl[i] + 2); });
-      x.save(); x.translate(8, 28); x.rotate(-0.9); x.fillRect(-1.5, -8, 3.2, 9); x.restore();
-      if (k === 2) { x.fillStyle = 'rgba(90,5,5,0.5)'; x.fillRect(6, 4, 20, 34); }
+    blood: [0, 1, 2].map((k) => canvasTex(16, 20, (x) => {
+      x.clearRect(0, 0, 16, 20);
+      px(x, OX, [[4, 11, 8, 7], [3, 13, 10, 4], [5, 18, 6, 1]]);                           // palm
+      px(x, OX, [[4 + k % 2, 5, 2, 6], [6, 3, 2, 8], [9, 4 - (k === 1 ? 1 : 0), 2, 7], [11, 6, 2, 5]]); // fingers
+      px(x, OX, [[1, 11, 3, 2], [2, 10, 2, 2]]);                                            // thumb
+      px(x, OXD, [[5, 15, 6, 2], [7, 12, 2, 2]]); px(x, OXL, [[5, 11, 2, 1], [9, 12, 1, 1]]);
+      if (k === 2) px(x, 'rgba(94,28,22,0.45)', [[3, 2, 10, 17]]);                          // smeared
     })),
-    drip: canvasTex(8, 64, (x) => {
-      x.clearRect(0, 0, 8, 64);
-      const gr = x.createLinearGradient(0, 0, 0, 64);
-      gr.addColorStop(0, 'rgba(100,5,5,0.9)'); gr.addColorStop(0.85, 'rgba(80,4,4,0.75)'); gr.addColorStop(1, 'rgba(80,4,4,0)');
-      x.fillStyle = gr; x.fillRect(3, 0, 2, 60); x.fillRect(2, 56, 4, 4); // drop at the end
+    drip: canvasTex(4, 32, (x) => {
+      x.clearRect(0, 0, 4, 32);
+      px(x, OX, [[1, 0, 2, 26]]); px(x, OXD, [[1, 26, 2, 2], [0, 28, 4, 3]]); px(x, OXL, [[1, 4, 1, 8]]);
     }),
-    scratch: [0, 1].map((k) => canvasTex(48, 48, (x) => {
-      x.clearRect(0, 0, 48, 48);
-      x.strokeStyle = 'rgba(230,235,240,0.75)'; x.lineWidth = 1.2;
-      for (let i = 0; i < 4; i++) {
-        x.beginPath(); x.moveTo(8 + i * 8 + k * 3, 4 + i * 2);
-        x.quadraticCurveTo(14 + i * 8, 24, 10 + i * 8 - k * 6, 44 - i); x.stroke();
+    scratch: [0, 1].map((k) => canvasTex(24, 24, (x) => {
+      x.clearRect(0, 0, 24, 24);
+      for (let i = 0; i < 4; i++) for (let y = 2 + i; y < 22 - i; y++) {
+        const cx = 4 + i * 4 + Math.round(Math.sin((y + k * 5) * 0.25) * 1.5);
+        x.fillStyle = y % 5 === 0 ? 'rgba(230,226,208,0.85)' : 'rgba(200,204,188,0.6)'; x.fillRect(cx, y, 1, 1);
+        if (y < 6 + i) { x.fillStyle = 'rgba(230,226,208,0.35)'; x.fillRect(cx + 1, y, 1, 1); }
       }
-      x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 3;
-      for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(8 + i * 8 + k * 3, 4 + i * 2); x.lineTo(9 + i * 8, 14); x.stroke(); }
     })),
-    fog: canvasTex(32, 32, (x) => {
-      const gr = x.createRadialGradient(16, 16, 1, 16, 16, 15);
-      gr.addColorStop(0, 'rgba(220,225,230,0.55)'); gr.addColorStop(1, 'rgba(220,225,230,0)');
-      x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+    fog: canvasTex(16, 16, (x) => {
+      x.clearRect(0, 0, 16, 16);
+      px(x, 'rgba(206,212,196,0.22)', [[3, 3, 10, 10], [2, 5, 12, 6], [5, 2, 6, 12]]);
+      px(x, 'rgba(216,222,206,0.3)', [[5, 5, 6, 6], [4, 6, 8, 4]]);
     }),
-    smudge: canvasTex(32, 40, (x) => {
-      x.clearRect(0, 0, 32, 40);
-      x.fillStyle = 'rgba(200,190,170,0.28)';
-      x.beginPath(); x.ellipse(16, 20, 11, 15, 0, 0, 7); x.fill();
-      x.fillStyle = 'rgba(160,150,130,0.25)'; x.fillRect(9, 14, 4, 3); x.fillRect(19, 14, 4, 3); x.fillRect(12, 28, 8, 3);
+    smudge: canvasTex(16, 20, (x) => {
+      x.clearRect(0, 0, 16, 20);
+      px(x, 'rgba(188,180,156,0.25)', [[3, 3, 10, 14], [2, 5, 12, 10], [4, 2, 8, 16]]);
+      px(x, 'rgba(150,142,120,0.3)', [[4, 7, 2, 1], [10, 7, 2, 1], [6, 13, 4, 1]]);
     }),
   };
   const decalGeo = new THREE.PlaneGeometry(1, 1);

@@ -1,27 +1,28 @@
 // Player hands: a modeled PS2-style hand on each controller (fingers follow trigger / grip),
 // or skinned joint boxes when Quest hand tracking is on. Exposes fingertip positions for poking buttons.
 import * as THREE from 'three';
-import { mat, canvasTex, noiseFill, makeRng } from './psx.js';
+import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
-const SKIN = 0xc29a7e;
+const SKIN = PAL.skin;
 
-function skinTex() {
-  return canvasTex(16, 16, (g, w, h) => {
-    noiseFill(g, w, h, SKIN, 10, makeRng(5));
-    g.fillStyle = 'rgba(90,50,35,0.25)'; g.fillRect(0, 0, w, 2); g.fillRect(0, h - 3, w, 3); // knuckle / crease shading
+function skinTex() { // painted pixel blocks: lit top, shadowed knuckle creases
+  return canvasTex(8, 8, (g) => {
+    g.fillStyle = css(PAL.skin); g.fillRect(0, 0, 8, 8);
+    g.fillStyle = css(PAL.skinLight); g.fillRect(0, 0, 8, 3);
+    g.fillStyle = css(PAL.skinShadow); g.fillRect(0, 7, 8, 1); g.fillRect(2, 4, 1, 1); g.fillRect(5, 4, 1, 1);
   });
 }
-function sleeveTex() {
-  return canvasTex(16, 16, (g, w, h) => {
-    noiseFill(g, w, h, 0x2c3444, 14, makeRng(8));
-    g.fillStyle = 'rgba(0,0,0,0.35)'; for (let y = 2; y < h; y += 3) g.fillRect(0, y, w, 1); // ribbed cuff
+function sleeveTex() { // olive work-shirt cuff, ribbed
+  return canvasTex(8, 8, (g) => {
+    g.fillStyle = css(PAL.olive); g.fillRect(0, 0, 8, 8);
+    g.fillStyle = '#3a4836'; for (let y = 1; y < 8; y += 2) g.fillRect(0, y, 8, 1);
   });
 }
 
 let M = null;
 function mats() {
-  if (!M) M = { skin: mat({ map: skinTex() }), nail: mat({ color: 0xd9b8a4 }), sleeve: mat({ map: sleeveTex() }) };
+  if (!M) M = { skin: mat({ map: skinTex() }), nail: mat({ color: PAL.skinLight }), sleeve: mat({ map: sleeveTex() }) };
   return M;
 }
 function box(m, w, h, d, x, y, z) { const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b; }

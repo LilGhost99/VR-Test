@@ -6,13 +6,15 @@ import * as KIT from './kit.js';
 /** Humans blink: repaint the face with closed lids for ~0.12 s every 2-5 s (only when it changes). */
 export function makeBlinker(h, rng) {
   let t = rng.range(1, 4), closed = false;
+  // eyelids = the wearer's own skin, a step darker (solid pixels, no alpha / pure black)
+  const lid = '#' + h.mats.skin.color.clone().multiplyScalar(0.72).getHexString();
   return (dt) => {
     t -= dt;
     if (t > 0) return;
     closed = !closed;
     h.face.human();
     if (closed) {
-      h.face.draw((g, w) => { g.fillStyle = 'rgba(120,80,55,0.95)'; g.fillRect(w / 2 - 9, 16, 7, 3); g.fillRect(w / 2 + 2, 16, 7, 3); });
+      h.face.draw((g, w) => { g.fillStyle = lid; g.fillRect(w / 2 - 8, 16, 5, 3); g.fillRect(w / 2 + 3, 16, 5, 3); });
       t = 0.12;
     } else t = rng.range(2, 5);
   };
@@ -23,18 +25,19 @@ human({
   name: 'Commuter',
   build(ctx) {
     const { rng } = ctx;
-    const h = ctx.makeHumanoid(ctx.outfit(rng));
+    // a third of commuters are office workers on their way home (the reference look, varied shirts/ties)
+    const office = KIT.OFFICE_OUTFIT && rng.chance(0.35);
+    const look = office
+      ? ctx.outfit(rng, { ...KIT.OFFICE_OUTFIT, shirt: rng.pick([KIT.OFFICE_OUTFIT.shirt, 0x9aa08a, 0xa89a84]),
+        tie: rng.pick([KIT.OFFICE_OUTFIT.tie, 0x5a3a30, 0x3a4048, false]), jacket: false, skirt: false })
+      : ctx.outfit(rng);
+    const h = ctx.makeHumanoid(look);
     if (rng.chance(0.5)) h.torso.add(shoulderBag());
-    let blinkT = rng.range(1, 4), closed = false;
+    const blink = makeBlinker(h, rng);
     return {
       object: h.root, h, speed: rng.range(0.95, 1.25),
       update(dt, s) {
-        blinkT -= dt;
-        if (blinkT < 0) { // humans blink
-          closed = !closed;
-          if (closed) { h.face.human(); h.face.draw((g, w) => { g.fillStyle = 'rgba(70,40,30,0.9)'; g.fillRect(w / 2 - 9, 16, 18, 3); }); blinkT = 0.12; }
-          else { h.face.human(); blinkT = rng.range(2, 5); }
-        }
+        blink(dt); // humans blink
         if (s.phase === 'wait') { h.head.rotation.y = Math.sin(s.phaseT * 0.8) * 0.15; }
       },
     };
@@ -70,17 +73,11 @@ human({
   build(ctx) {
     const { rng } = ctx;
     const h = ctx.makeHumanoid({ seed: 77, height: 1.0, width: 1.02, ...REFERENCE_OUTFIT });
-    let blinkT = rng.range(1, 3), closed = false;
+    const blink = makeBlinker(h, rng);
     return {
       object: h.root, h, speed: 1.25,
       update(dt, s) {
-        blinkT -= dt;
-        if (blinkT < 0) {
-          closed = !closed;
-          h.face.human();
-          if (closed) { h.face.draw((g, w) => { g.fillStyle = 'rgba(150,110,90,1)'; g.fillRect(w / 2 - 9, 16, 7, 3); g.fillRect(w / 2 + 2, 16, 7, 3); }); blinkT = 0.12; }
-          else blinkT = rng.range(2, 4.5);
-        }
+        blink(dt);
         // hands in fists, slouching, looks around bored at the door
         h.armL.elbow.rotation.x = Math.min(h.armL.elbow.rotation.x, -0.2);
         if (s.phase === 'wait') { h.head.rotation.y = Math.sin(s.phaseT * 1.3) * 0.35; h.torso.rotation.x = 0.05; }

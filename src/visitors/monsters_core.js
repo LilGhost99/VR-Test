@@ -9,22 +9,27 @@ monster({
   hint: 'Its smile kept growing past its face.',
   build(ctx) {
     const { rng } = ctx;
-    const h = ctx.makeHumanoid(ctx.outfit(rng));
+    const o = ctx.outfit(rng);
+    const h = ctx.makeHumanoid(o);
+    const skinCss = '#' + o.skin.toString(16).padStart(6, '0'); // same tone as the body: no seam at the face
+    const INK = '#15160f', BONE = '#e6e2d0', TEETH = '#d6cfb4', GUM = '#3a120e';
     const paint = (k) => h.face.draw((g, w, hh) => {
-      ctx.drawHumanFace(g, w, hh, { skinCss: '#b89a86', irisCss: '#000' });
-      // eyes never blink and pupils are tiny
-      g.fillStyle = '#e8e0d6'; g.fillRect(w / 2 - 8, 16, 5, 3); g.fillRect(w / 2 + 3, 16, 5, 3);
-      g.fillStyle = '#000'; g.fillRect(w / 2 - 6, 17, 1, 1); g.fillRect(w / 2 + 5, 17, 1, 1);
-      // smile: k 0..1 -> from normal to ear-to-ear with teeth
-      const mw = 8 + k * 26, my = 29, mh = 1 + k * 6;
-      g.fillStyle = '#2a0808'; g.fillRect(w / 2 - mw / 2, my - mh / 2, mw, mh);
+      ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: INK });
+      // eyes never blink and pupils are pin-pricks
+      for (const cx of [w / 2 - 6, w / 2 + 6]) { g.fillStyle = BONE; g.fillRect(cx - 2, 16, 5, 3); g.fillStyle = INK; g.fillRect(cx, 17, 1, 1); }
+      // smile: k 0..1 -> from normal to ear-to-ear with teeth (whole pixels only)
+      const mw = 2 * Math.round((8 + k * 26) / 2), mh = 1 + Math.round(k * 6), my = 29;
+      const x0 = w / 2 - mw / 2, y0 = my - Math.floor(mh / 2);
+      g.fillStyle = GUM; g.fillRect(x0 - 1, y0 - 1, mw + 2, mh + 2);
+      g.fillStyle = INK; g.fillRect(x0, y0, mw, mh);
       if (k > 0.3) {
-        g.fillStyle = '#d8d0b0';
-        for (let x = w / 2 - mw / 2 + 1; x < w / 2 + mw / 2 - 1; x += 2) { g.fillRect(x, my - mh / 2, 1, 2); g.fillRect(x, my + mh / 2 - 2, 1, 2); }
+        g.fillStyle = TEETH;
+        for (let x = x0 + 1; x < x0 + mw - 1; x += 2) { g.fillRect(x, y0, 1, 2); g.fillRect(x, y0 + mh - 2, 1, 2); }
       }
       // corners curl upward
-      g.fillStyle = '#2a0808';
-      g.fillRect(w / 2 - mw / 2 - 1, my - mh / 2 - 2 * k, 2, 2); g.fillRect(w / 2 + mw / 2 - 1, my - mh / 2 - 2 * k, 2, 2);
+      const up = Math.round(2 * k);
+      g.fillStyle = INK;
+      g.fillRect(x0 - 1, y0 - up, 2, 2); g.fillRect(x0 + mw - 1, y0 - up, 2, 2);
     });
     paint(0);
     let last = -1;

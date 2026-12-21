@@ -3,8 +3,17 @@
 import * as THREE from 'three';
 import { monster } from './registry.js';
 import { briefcase } from './kit.js';
+import { PAL, css, finishTex } from '../psx.js';
+
+// pack palette: matte, desaturated, no pure black/white (ink / bone are the extremes)
+const OX = 0x4a1712, OX_DK = 0x2e0f0c, OX_LT = 0x6b231b;      // oxblood blood, dried / fresh
+const AGED_BONE = 0xc9c0a2;                                      // the butcher's mask, old teeth
+const PALE = 0xa8ab98, PALE_LT = 0xbcbfac, PALE_DK = 0x7d8070;   // the rider's grey-olive pallor
+const INK = css(PAL.ink), BONE = css(PAL.bone);
+const rgbaOf = (hex, a) => `rgba(${(hex >> 16) & 255},${(hex >> 8) & 255},${hex & 255},${a})`;
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+BOX.userData.shared = true;
 function box(m, w, h, d, x = 0, y = 0, z = 0) {
   const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b;
 }
@@ -22,13 +31,13 @@ function headShape(ux, uy, uz, out) {
 }
 const isFaceDir = (c) => c.z > 0.5 && c.y < 0.66 && c.y > -0.97 && Math.abs(c.x) < 0.8;
 const GEO = new Map();
-function cached(k, fn) { if (!GEO.has(k)) GEO.set(k, fn()); return GEO.get(k); }
+function cached(k, fn) { if (!GEO.has(k)) { const g = fn(); g.userData.shared = true; GEO.set(k, g); } return GEO.get(k); }
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3();
 /** Triangles of the skull surface whose direction passes pred(); centred at the skull centre.
  *  planar: UVs map the 64x80 face canvas exactly like style/face.js. */
 function headPart(key, pred, { scale = 1, push = 0, planar = false } = {}) {
   return cached('hp:' + key, () => {
-    const src = new THREE.SphereGeometry(1, 14, 11).toNonIndexed();
+    const src = new THREE.SphereGeometry(1, 10, 8).toNonIndexed(); // coarse: flat shading shows the facets
     const P = src.attributes.position, UV = src.attributes.uv;
     const pos = [], uvs = [], nrm = [];
     for (let i = 0; i < P.count; i += 3) {
@@ -55,7 +64,7 @@ function headPart(key, pred, { scale = 1, push = 0, planar = false } = {}) {
   });
 }
 /** Tapered 8-sided limb hanging down from its origin: radius rTop at 0, rBot at -len. */
-function limbGeo(rTop, rBot, len, sides = 8) {
+function limbGeo(rTop, rBot, len, sides = 6) {
   return cached(`limb:${rTop}:${rBot}:${len}:${sides}`, () => {
     const g = new THREE.CylinderGeometry(rTop, rBot, len, sides, 1); g.translate(0, -len / 2, 0); return g;
   });
@@ -65,17 +74,18 @@ const coneGeo = () => cached('cone', () => new THREE.ConeGeometry(1, 1, 5));
 function mesh(geo, m, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) {
   const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o;
 }
-/** 64x80 face canvas painted in the same 32x40 logical space monsters use. */
+/** Native 32x40 painted face canvas (big crisp pixels), same logical space as style/face.js. */
 function hiFace() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 80;
-  const g = c.getContext('2d');
-  const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  const c = document.createElement('canvas'); c.width = 32; c.height = 40;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const tex = finishTex(new THREE.CanvasTexture(c));
   return {
     c, g, tex,
-    draw(fn) { g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; fn(g, 32, 40); g.setTransform(1, 0, 0, 1, 0, 0); tex.needsUpdate = true; },
+    draw(fn) { g.imageSmoothingEnabled = false; fn(g, 32, 40); tex.needsUpdate = true; },
   };
 }
+/** Fill a rect snapped to whole pixels (no soft anti-aliased edges on a 32x40 canvas). */
+function px(g, color, x, y, w = 1, h = 1) { g.fillStyle = color; g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); }
 // During the jumpscare the engine puts the ROOT ~0.3 m in front of the camera. Hunched or leaning
 // bodies push the head past that; slide the body back so `node` ends up where the root was.
 function centerOnCamera(root, node, extra = 0) {
@@ -106,14 +116,13 @@ monster({
   hint: 'There was a seam down the middle of his face.',
   build(ctx) {
     const { rng, audio } = ctx;
-    const skin = 0xb59a88, skinCss = '#b59a88';
+    const skin = 0xb58866, skinCss = css(skin); // tired, a little grey under the warm skin
     const h = ctx.makeHumanoid(ctx.outfit(rng, {
-      skin, top: 'dress-shirt', shirt: 0xcfcac0, print: 'none', jacket: 0x2d2c30, jacketStyle: 'plain',
-      pantsStyle: 'slacks', pants: 0x2d2c30, shoeStyle: 'dress', shoes: 0x141210, skirt: false,
+      skin, top: 'dress-shirt', shirt: PAL.beige, print: 'none', tie: OX, jacket: PAL.charcoal, jacketStyle: 'plain',
+      pantsStyle: 'slacks', pants: PAL.charcoal, shoeStyle: 'dress', shoes: PAL.shoeBrown, skirt: false,
       hairStyle: 'bald', height: 1.02, width: 1.0,
     }));
-    const tie = box(ctx.mat({ color: 0x3a1414 }), 0.04, 0.3, 0.012, 0, 0.42, 0.112); h.torso.add(tie);
-    h.holdInHand('R', briefcase(0x2a1c12));
+    h.holdInHand('R', briefcase(0x3a2a1c));
     h.skull.visible = false; h.face.mesh.visible = false; // we build a head that can split in two
 
     // painted face shared by both halves (same 64x80 layout as the human faces)
@@ -122,26 +131,44 @@ monster({
     function paintFace(seam) { // seam 0..1
       const q = Math.round(seam * 10); if (q === lastSeam) return; lastSeam = q;
       F.draw((g, w, hh) => {
-        ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: '#0c0806', age: 0.5 });
-        g.fillStyle = 'rgba(40,20,20,0.35)'; g.fillRect(w / 2 - 9, 19, 6, 2); g.fillRect(w / 2 + 3, 19, 6, 2); // eye bags
+        ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: INK, age: 0.5 });
+        px(g, rgbaOf(PAL.skinShadow, 0.55), w / 2 - 9, 19, 6, 2); px(g, rgbaOf(PAL.skinShadow, 0.55), w / 2 + 3, 19, 6, 2); // eye bags
         if (seam > 0) {
-          g.fillStyle = `rgba(90,10,10,${0.35 + seam * 0.65})`;
-          g.fillRect(w / 2 - 0.5, 0, 1 + (seam > 0.5 ? 0.5 : 0), hh);
-          if (seam > 0.3) for (let y = 2; y < hh; y += 5) g.fillRect(w / 2 - 0.5 + ((y / 5) % 2 ? 1 : -1), y, 0.5, 2 + seam * 3);
+          // the seam: a hard oxblood pixel line down the middle, stitched stair-steps once it starts to give
+          const c = rgbaOf(seam > 0.5 ? OX_DK : OX, 0.45 + seam * 0.55);
+          px(g, c, w / 2, 0, seam > 0.5 ? 2 : 1, hh);
+          if (seam > 0.3) for (let y = 2; y < hh; y += 5) px(g, rgbaOf(OX, 0.9), w / 2 + ((y / 5) % 2 ? 2 : -1), y, 1, 2 + Math.round(seam * 2));
+          if (seam > 0.6) { px(g, rgbaOf(OX_DK, 0.9), w / 2 - 1, 29, 4, 1); px(g, rgbaOf(OX, 0.8), w / 2 + 1, 30, 1, 4); } // weeping at the lip
         }
       });
     }
     paintFace(0);
     const skinM = ctx.mat({ color: skin });
-    const hairM = ctx.mat({ map: ctx.canvasTex(16, 16, (g, w, hh) => {
-      g.fillStyle = '#1a1512'; g.fillRect(0, 0, w, hh);
-      for (let i = 0; i < 30; i++) { g.fillStyle = 'rgba(80,70,60,0.35)'; g.fillRect(rng.int(0, w), rng.int(0, hh), 1, rng.int(1, 3)); }
+    const hairM = ctx.mat({ map: ctx.canvasTex(16, 16, (g, w, hh) => { // receding dark hair: painted strand blocks
+      g.fillStyle = '#2a231c'; g.fillRect(0, 0, w, hh);
+      for (let x = 0; x < w; x += 2) px(g, rng.chance(0.5) ? '#3a3026' : '#1f1a15', x, rng.int(0, 6), 1, rng.int(4, 10));
     }) });
     const faceM = ctx.mat({ map: F.tex });
-    const fleshM = ctx.flat({ color: 0x5a0a0a, side: THREE.DoubleSide });
-    const gumM = ctx.mat({ color: 0x8a1c1c, emissive: 0x2a0000 });
-    const toothM = ctx.mat({ color: 0xd8cfae, emissive: 0x201c10 });
-    const voidM = ctx.flat({ color: 0x0a0000 });
+    // the inside of his head: hand-painted pixel blocks in oxblood / ink / bone, high contrast so it pops in VR
+    const fleshTex = ctx.canvasTex(16, 16, (g, w, hh) => {
+      g.fillStyle = css(OX); g.fillRect(0, 0, w, hh);
+      for (let i = 0; i < 9; i++) px(g, css(rng.chance(0.5) ? OX_LT : OX_DK), rng.int(0, w - 3), rng.int(0, hh - 3), rng.int(2, 4), rng.int(1, 3));
+      px(g, css(0xa86a50), 0, 0, w, 1); px(g, css(OX_DK), 0, hh - 1, w, 1); // fat line at the rim, dark core
+      for (let i = 0; i < 4; i++) px(g, rgbaOf(PAL.bone, 0.6), rng.int(1, w - 2), rng.int(2, hh - 3), 1, 1);   // bone chips
+    });
+    const fleshM = ctx.flat({ map: fleshTex, side: THREE.DoubleSide });
+    const gumTex = ctx.canvasTex(16, 8, (g, w, hh) => {
+      g.fillStyle = css(OX_LT); g.fillRect(0, 0, w, hh);
+      for (let x = 0; x < w; x += 2) px(g, css(OX_DK), x, hh - 2 - (x % 4 ? 1 : 0), 1, 3); // dark pockets between teeth
+      px(g, css(0x8a3a2c), 0, 0, w, 1);
+    });
+    const gumM = ctx.mat({ map: gumTex, emissive: 0x1e0806 });
+    const toothM = ctx.mat({ color: 0xd6cfb4, emissive: 0x1a1810 });
+    const throatTex = ctx.canvasTex(16, 16, (g, w, hh) => { // concentric stepped rings into the dark
+      const ring = [OX_LT, OX, OX_DK, PAL.ink];
+      ring.forEach((c, i) => px(g, css(c), i * 2, i * 2, w - i * 4, hh - i * 4));
+    });
+    const voidM = ctx.flat({ map: throatTex });
 
     const halves = [];
     for (const side of [-1, 1]) {
@@ -226,35 +253,39 @@ monster({
   build(ctx) {
     const { rng, audio } = ctx;
     const h = ctx.makeHumanoid({
-      seed: rng.int(1, 9999), skin: 0x8f7f72, top: 'sweater', shirt: 0x3c3e36, print: 'none',
-      pantsStyle: 'slacks', pants: 0x26231e, shoeStyle: 'boot', shoes: 0x120f0c,
+      seed: rng.int(1, 9999), skin: 0x7d6650, top: 'sweater', shirt: 0x3c3e36, print: 'none',
+      pantsStyle: 'slacks', pants: PAL.charcoal, shoeStyle: 'boot', shoes: 0x2a2118,
       hairStyle: 'bald', height: 1.25, width: 1.42,
-      face: (g, w, hh) => { g.fillStyle = '#3a2620'; g.fillRect(0, 0, w, hh); }, // what's under the mask
+      face: (g, w, hh) => { g.fillStyle = '#2b211a'; g.fillRect(0, 0, w, hh); }, // what's under the mask
     });
+    // the mask covers the face: hide anything that sticks out of it (the faceted prism nose, ears are under the hood)
+    for (const c of h.face.mesh.children) c.visible = false;
     // dirty burlap hood over the skull, leaving the face for the mask
-    const hoodM = ctx.mat({ map: ctx.canvasTex(32, 32, (g, w, hh) => {
-      g.fillStyle = '#3a3226'; g.fillRect(0, 0, w, hh);
-      for (let y = 0; y < hh; y += 2) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, y, w, 1); }
-      for (let x = 0; x < w; x += 3) { g.fillStyle = 'rgba(90,80,60,0.25)'; g.fillRect(x, 0, 1, hh); }
-      for (let i = 0; i < 10; i++) { g.fillStyle = 'rgba(70,5,5,0.6)'; g.fillRect(rng.int(0, w), rng.int(0, hh), rng.int(1, 4), rng.int(1, 5)); }
+    const hoodM = ctx.mat({ map: ctx.canvasTex(32, 32, (g, w, hh) => { // burlap: woven blocks, darker seams, old blood
+      g.fillStyle = '#4a4232'; g.fillRect(0, 0, w, hh);
+      for (let y = 0; y < hh; y += 2) for (let x = (y / 2) % 2 ? 1 : 0; x < w; x += 2) px(g, '#564d3a', x, y, 1, 1); // weave
+      for (let y = 0; y < hh; y += 8) px(g, '#353025', 0, y, w, 1);                                                   // seams
+      for (let i = 0; i < 6; i++) { const x = rng.int(0, w - 4), y = rng.int(0, hh - 5); px(g, css(OX), x, y, 3, 2); px(g, css(OX_DK), x + 1, y + 1, 2, 3); }
     }) });
     const headC = new THREE.Group(); headC.position.y = 0.12; h.head.add(headC);
     headC.add(new THREE.Mesh(headPart('bu-hood', (c) => !(c.z > 0.42 && c.y < 0.7 && c.y > -0.92), { scale: 1.04, push: 0.006 }), hoodM));
     // curved hockey-style mask shell that sits proud of the face
     const maskTex = hiFace();
-    maskTex.draw((g, w, hh) => {
-      g.fillStyle = '#d6d0bc'; g.fillRect(0, 0, w, hh);
-      g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, hh - 10, w, 10); g.fillRect(0, 0, 3, hh); g.fillRect(w - 3, 0, 3, hh);
-      g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(9, 4, 14, 3); // forehead sheen
-      g.fillStyle = '#000';
-      g.fillRect(8, 15, 6, 3.5); g.fillRect(w - 14, 15, 6, 3.5);           // eye slits
-      g.fillStyle = '#7a0000'; g.fillRect(10.5, 16, 1, 1); g.fillRect(w - 11.5, 16, 1, 1); // something looks back
-      g.fillStyle = '#111';
-      for (const [x, y] of [[16, 9], [13, 24], [19, 24], [16, 28], [11, 31], [21, 31], [14, 34], [18, 34], [16, 21]]) g.fillRect(x - 0.75, y, 1.5, 1.5);
-      g.fillStyle = '#8a1010'; // red chevrons like a goalie mask
-      g.fillRect(6, 8, 5, 1); g.fillRect(w - 11, 8, 5, 1); g.fillRect(7, 9, 3, 1); g.fillRect(w - 10, 9, 3, 1);
-      g.fillStyle = 'rgba(110,10,10,0.7)'; g.fillRect(20, 17, 1.5, 14); g.fillRect(9, 27, 2.5, 6); g.fillRect(21, 31, 1, 6); // blood
-      g.fillStyle = 'rgba(40,30,20,0.4)'; g.fillRect(4, 22, 2, 2); g.fillRect(25, 12, 2, 1); // scuffs
+    maskTex.draw((g, w, hh) => { // aged bone hockey mask: baked shading, pixel cracks, ink holes, oxblood
+      g.fillStyle = css(AGED_BONE); g.fillRect(0, 0, w, hh);
+      px(g, css(0xb3aa8c), 0, 0, 3, hh); px(g, css(0xb3aa8c), w - 3, 0, 3, hh);   // sides turn away from the light
+      px(g, css(0xa39a7c), 0, hh - 8, w, 8); px(g, css(0x948b6e), 0, hh - 4, w, 4); // stepped shadow under the chin
+      px(g, css(0xd9d2b8), 9, 4, 14, 2); px(g, css(0xd9d2b8), 11, 6, 10, 1);       // painted forehead light
+      px(g, INK, 8, 15, 6, 3); px(g, INK, w - 14, 15, 6, 3);                      // eye slits
+      px(g, css(OX_LT), 10, 16, 1, 1); px(g, css(OX_LT), w - 11, 16, 1, 1);         // something looks back
+      for (const [x, y] of [[16, 9], [13, 24], [19, 24], [16, 28], [11, 31], [21, 31], [14, 34], [18, 34], [16, 21]]) px(g, css(0x2b2620), x - 1, y, 2, 2);
+      px(g, css(OX), 6, 8, 5, 1); px(g, css(OX), w - 11, 8, 5, 1); px(g, css(OX), 7, 9, 3, 1); px(g, css(OX), w - 10, 9, 3, 1); // chevrons
+      // cracks: stepped 1-px brown lines
+      const crack = (pts) => { for (const [x, y, l, down] of pts) px(g, css(0x6a5f48), x, y, down ? 1 : l, down ? l : 1); };
+      crack([[4, 5, 3, 0], [6, 6, 3, 1], [7, 9, 2, 0], [8, 10, 2, 1], [25, 22, 3, 1], [24, 25, 2, 0], [23, 26, 3, 1]]);
+      // dried blood runs: dark core, lighter edge
+      for (const [x, y, l] of [[20, 17, 13], [9, 27, 6], [21, 31, 6]]) { px(g, css(OX), x, y, 2, l); px(g, css(OX_DK), x, y + 1, 1, l - 1); }
+      px(g, css(0x8f8668), 4, 22, 2, 2); px(g, css(0x8f8668), 25, 12, 2, 1);        // scuffs
     });
     const maskM = ctx.mat({ map: maskTex.tex, side: THREE.DoubleSide });
     headC.add(new THREE.Mesh(headPart('bu-mask', (c) => c.z > 0.38 && c.y < 0.78 && c.y > -0.88 && Math.abs(c.x) < 0.86, { push: 0.014, planar: true }), maskM));
@@ -265,13 +296,19 @@ monster({
       const st = mesh(strapGeo, strapM, 0, y, -0.004, HW + 0.007, HD * 1.06, 0.1); st.rotation.x = -Math.PI / 2; headC.add(st);
     }
     // stained apron
-    const apronTex = ctx.canvasTex(24, 40, (g, w, hh) => {
-      g.fillStyle = '#9b958a'; g.fillRect(0, 0, w, hh);
-      for (let i = 0; i < 40; i++) {
-        g.fillStyle = rng.chance(0.7) ? 'rgba(90,5,5,0.7)' : 'rgba(40,0,0,0.8)';
-        const x = rng.int(0, w), y = rng.int(0, hh); g.fillRect(x, y, rng.int(1, 4), rng.int(1, 6));
+    const apronTex = ctx.canvasTex(24, 40, (g, w, hh) => { // dirty canvas apron soaked in old oxblood
+      g.fillStyle = '#8a8672'; g.fillRect(0, 0, w, hh);
+      px(g, '#767260', 0, 0, 2, hh); px(g, '#767260', w - 2, 0, 2, hh);                 // folds at the sides
+      for (let y = 6; y < hh; y += 9) px(g, '#7c7865', 0, y, w, 1);                         // creases
+      for (let i = 0; i < 9; i++) { // splatter clusters: dried core + fresher rim, stepped edges
+        const x = rng.int(1, w - 6), y = rng.int(2, hh - 8), sw = rng.int(3, 6), sh = rng.int(2, 5);
+        px(g, css(OX), x, y, sw, sh); px(g, css(OX_DK), x + 1, y + 1, Math.max(1, sw - 2), Math.max(1, sh - 1));
+        if (rng.chance(0.6)) px(g, css(OX), x + rng.int(0, sw - 1), y + sh, 1, rng.int(2, 6));   // a drip
       }
-      g.fillStyle = 'rgba(70,0,0,0.85)'; for (let x = 2; x < w; x += 4) g.fillRect(x, hh - rng.int(6, 16), 2, 16);
+      px(g, css(OX), 0, hh - 4, w, 4); px(g, css(OX_DK), 0, hh - 2, w, 2);              // soaked hem
+      for (let x = rng.int(0, 2); x < w; x += rng.int(2, 5)) {                            // uneven wicking up from it
+        const l = rng.int(3, 12), bw = rng.int(1, 2); px(g, css(OX), x, hh - 4 - l, bw, l); if (l > 5) px(g, css(OX_DK), x, hh - 4 - l + 3, 1, l - 3);
+      }
     });
     const apronM = ctx.mat({ map: apronTex, side: THREE.DoubleSide });
     // apron wraps the front of the body (open arcs of a cylinder, squashed to the torso's oval)
@@ -282,12 +319,13 @@ monster({
     h.torso.add(mesh(sphereGeo(10, 6), h.mats.shirt, 0, 0.56, -0.05, 0.17, 0.1, 0.11));
     // cleaver in right hand, blade towards the floor
     const cleaver = new THREE.Group();
-    cleaver.add(box(ctx.mat({ color: 0x2b1a10 }), 0.03, 0.12, 0.03, 0, -0.03, 0));
-    const bladeTex = ctx.canvasTex(16, 24, (g, w, hh) => {
-      g.fillStyle = '#7a7d80'; g.fillRect(0, 0, w, hh);
-      g.fillStyle = '#b8bcc0'; g.fillRect(0, hh - 3, w, 3);
-      for (let i = 0; i < 14; i++) { g.fillStyle = 'rgba(100,0,0,0.75)'; g.fillRect(rng.int(0, w), rng.int(0, hh), rng.int(1, 3), rng.int(1, 4)); }
-      g.fillStyle = '#111'; g.fillRect(3, 3, 2, 2);
+    cleaver.add(box(ctx.mat({ color: 0x3a2618 }), 0.03, 0.12, 0.03, 0, -0.03, 0));
+    const bladeTex = ctx.canvasTex(16, 24, (g, w, hh) => { // dull greenish steel, honed edge, rust and blood blocks
+      g.fillStyle = css(PAL.steel); g.fillRect(0, 0, w, hh);
+      for (let x = 0; x < w; x += 3) px(g, '#686d64', x, 0, 1, hh - 3);
+      px(g, '#a9ad9f', 0, hh - 3, w, 2); px(g, '#8a8f82', 0, hh - 1, w, 1);                // honed edge
+      for (let i = 0; i < 6; i++) { const x = rng.int(0, w - 3), y = rng.int(4, hh - 4); px(g, css(OX), x, y, rng.int(2, 3), rng.int(1, 3)); }
+      px(g, css(PAL.rust), 0, 0, w, 2); px(g, INK, 3, 3, 2, 2);                           // rusty spine, rivet
     });
     const blade = box(ctx.mat({ map: bladeTex, side: THREE.DoubleSide }), 0.012, 0.28, 0.14, 0, -0.22, 0.05);
     cleaver.add(blade);
@@ -301,10 +339,10 @@ monster({
       const c = audio.ctx, t = c.currentTime;
       const src = c.createBufferSource(); src.buffer = audio.noiseBuf; src.loop = true;
       const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 8;
-      f.frequency.setValueAtTime(2600 + Math.random() * 900, t); f.frequency.linearRampToValueAtTime(1700, t + 0.5);
+      f.frequency.setValueAtTime(2600 + rng() * 900, t); f.frequency.linearRampToValueAtTime(1700, t + 0.5);
       const g = c.createGain(); g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.5, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-      src.connect(f); f.connect(g); g.connect(out); src.start(t, Math.random()); src.stop(t + 0.6);
+      src.connect(f); f.connect(g); g.connect(out); src.start(t, rng()); src.stop(t + 0.6);
     };
     return {
       object: h.root, h, speed: 0.62, waitTime: 1.8,
@@ -355,27 +393,27 @@ monster({
   build(ctx) {
     const { rng, audio } = ctx;
     const o = ctx.outfit(rng, {
-      skin: 0xcfae98, hair: 0x15100d, hairStyle: rng.pick(['bob', 'long']), shirt: 0xd9d3c6, jacket: 0x4a3328,
-      skirt: 0x3a2a2a, pants: 0x3a2a2a, height: 0.95,
+      skin: 0xc99a74, hair: 0x241a14, hairStyle: rng.pick(['bob', 'long']), top: 'dress-shirt', print: 'none', shirt: PAL.beige, jacket: 0x4a3a2c,
+      skirt: 0x3a3630, pants: 0x3a3630, height: 0.95,
     });
     const h = ctx.makeHumanoid(o);
-    const skinCss = '#cfae98';
+    const skinCss = css(0xc99a74);
     let lastK = -1;
     function paint(k) { // 0 normal .. 1 eyes rolled back, jaw hanging
       const q = Math.round(k * 8); if (q === lastK) return; lastK = q;
       const kk = q / 8;
       h.face.draw((g, w, hh) => {
-        ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: '#140c08', mouthCss: '#7a3a36' });
+        ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: INK, mouthCss: css(0x6a3a2e), female: true });
         if (kk > 0) {
-          // pupils roll up out of sight
-          g.fillStyle = '#ece6dc'; g.fillRect(w / 2 - 8, 16, 5, 3); g.fillRect(w / 2 + 3, 16, 5, 3);
-          if (kk < 0.5) { g.fillStyle = '#140c08'; g.fillRect(w / 2 - 7, 16, 2, 1); g.fillRect(w / 2 + 4, 16, 2, 1); }
-          g.fillStyle = 'rgba(150,40,40,0.8)'; g.fillRect(w / 2 - 8, 18, 1, 1); g.fillRect(w / 2 + 7, 18, 1, 1);
+          // pupils roll up out of sight: bone whites with an ink sliver, oxblood veins
+          px(g, css(0xd9d4c0), w / 2 - 8, 16, 5, 3); px(g, css(0xd9d4c0), w / 2 + 3, 16, 5, 3);
+          if (kk < 0.5) { px(g, INK, w / 2 - 7, 16, 2, 1); px(g, INK, w / 2 + 4, 16, 2, 1); }
+          px(g, css(0x8a3a2c), w / 2 - 8, 18, 1, 1); px(g, css(0x8a3a2c), w / 2 + 7, 18, 1, 1);
           // jaw hangs open
-          const mh = 1 + kk * 9;
-          g.fillStyle = '#1a0505'; g.fillRect(w / 2 - 3, 28, 6, mh);
-          g.fillStyle = '#d8d0b0'; g.fillRect(w / 2 - 3, 28, 6, 1);
-          g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, w, 6);
+          const mh = Math.round(1 + kk * 9);
+          px(g, css(0x24100c), w / 2 - 3, 28, 6, mh);
+          px(g, css(0xd6cfb4), w / 2 - 3, 28, 6, 1);
+          px(g, rgbaOf(PAL.skinShadow, 0.5), 0, 0, w, 6); // the light falls off as the head turns over
         }
       });
     }
@@ -404,7 +442,7 @@ monster({
             tilt = Math.min(Math.PI, snap + roll) + Math.sin(s.t * 31) * 0.02;
             stretch = 1 + Math.min(1.8, crackT * 0.7);
             k = Math.min(1, crackT * 0.9);
-            if (Math.random() < dt * 1.2) audio.crack(h.root.position);
+            if (rng() < dt * 1.2) audio.crack(h.root.position);
           }
         }
         if (s.phase === 'jumpscare') { tilt = Math.PI; stretch = 2.8; k = 1; }
@@ -447,23 +485,24 @@ monster({
   hint: 'Look at the shoulders. Something was riding on its back.',
   build(ctx) {
     const { rng, audio } = ctx;
-    const o = ctx.outfit(rng, { hairStyle: rng.pick(['short', 'bob']), jacket: rng.pick([0x2b2f38, 0x3c3c3a, 0x55483a]), skirt: false });
+    const o = ctx.outfit(rng, { hairStyle: rng.pick(['short', 'bob']), jacket: rng.pick([0x3a3d36, 0x3c3c3a, 0x4d4436]), skirt: false });
     const h = ctx.makeHumanoid(o);
-    const skinCss = '#' + o.skin.toString(16).padStart(6, '0');
+    const skinCss = css(o.skin);
     // the host: exhausted, staring through you
     h.face.draw((g, w, hh) => {
-      ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: '#0b0806' });
-      g.fillStyle = 'rgba(30,10,30,0.45)'; g.fillRect(w / 2 - 9, 19, 6, 3); g.fillRect(w / 2 + 3, 19, 6, 3);
-      g.fillStyle = '#4a2a28'; g.fillRect(w / 2 - 3, 29, 6, 2);
+      ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: INK });
+      px(g, rgbaOf(PAL.skinShadow, 0.7), w / 2 - 9, 19, 6, 3); px(g, rgbaOf(PAL.skinShadow, 0.7), w / 2 + 3, 19, 6, 3);
+      px(g, css(0x4a2a24), w / 2 - 3, 29, 6, 2);
     });
-    const paleTex = ctx.canvasTex(32, 32, (g, w, hh) => {
-      g.fillStyle = '#c8c4bc'; g.fillRect(0, 0, w, hh);
-      for (let i = 0; i < 60; i++) { g.fillStyle = rng.chance(0.5) ? 'rgba(120,110,130,0.18)' : 'rgba(255,255,255,0.12)'; g.fillRect(rng.int(0, w), rng.int(0, hh), rng.int(1, 3), 1); }
-      for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(90,90,120,0.3)'; g.fillRect(rng.int(0, w), 0, 1, hh); } // veins
+    const paleTex = ctx.canvasTex(32, 32, (g, w, hh) => { // grey-olive pallor: lit blocks, shadow blocks, stepped veins
+      g.fillStyle = css(PALE); g.fillRect(0, 0, w, hh);
+      for (let i = 0; i < 10; i++) px(g, css(rng.chance(0.5) ? PALE_LT : 0x969985), rng.int(0, w - 4), rng.int(0, hh - 3), rng.int(2, 5), rng.int(1, 3));
+      px(g, css(0x8a8d7c), 0, hh - 4, w, 4);                                                    // underside in shadow
+      for (let i = 0; i < 5; i++) { let x = rng.int(0, w - 1); for (let y = 0; y < hh; y += 3) { px(g, css(0x707a74), x, y, 1, 3); x += rng.int(-1, 1); } } // veins
     });
     const paleM = ctx.mat({ map: paleTex });
-    const paleDark = ctx.mat({ color: 0x9a958c });
-    const nailM = ctx.mat({ color: 0x3a3028 });
+    const paleDark = ctx.mat({ color: PALE_DK });
+    const nailM = ctx.mat({ color: 0x2c2a20 });
     const rider = new THREE.Group(); h.torso.add(rider);
     // emaciated body hunched behind the host + knobbly spine
     rider.add(mesh(sphereGeo(10, 8), paleM, 0, 0.44, -0.21, 0.14, 0.26, 0.085));
@@ -474,19 +513,18 @@ monster({
     let lastK = -1;
     function paintRider(k) {
       const q = Math.round(k * 6); if (q === lastK) return; lastK = q; const kk = q / 6;
-      F.draw((g, w, hh) => {
-        const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#d2cec6'); gr.addColorStop(1, '#a8a49c');
-        g.fillStyle = gr; g.fillRect(0, 0, w, hh);
-        g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(0, 0, 3, hh); g.fillRect(w - 3, 0, 3, hh);
-        g.fillStyle = 'rgba(60,50,70,0.35)'; g.fillRect(w / 2 - 11, 11, 9, 10); g.fillRect(w / 2 + 2, 11, 9, 10); // sunken sockets
-        g.fillStyle = '#000';
-        const ew = 5 + kk * 2;
-        g.fillRect(w / 2 - 3 - ew, 13, ew, 5 + kk * 2); g.fillRect(w / 2 + 3, 13, ew, 5 + kk * 2);
-        g.fillStyle = '#fff'; g.fillRect(w / 2 - 6, 14, 1, 1); g.fillRect(w / 2 + 6, 14, 1, 1);
-        g.fillStyle = 'rgba(60,40,40,0.5)'; g.fillRect(w / 2 - 1, 21, 2, 4); // nose slits
-        const mh = 2 + kk * 12;
-        g.fillStyle = '#0d0000'; g.fillRect(w / 2 - 3 - kk * 4, 27, 6 + kk * 8, mh);
-        if (kk > 0.3) { g.fillStyle = '#d8d0b0'; for (let x = w / 2 - 3 - kk * 4; x < w / 2 + 3 + kk * 4; x += 1.5) { g.fillRect(x, 27, 1, 2); g.fillRect(x, 27 + mh - 2, 1, 2); } }
+      F.draw((g, w, hh) => { // stepped bands of pallor (no gradient), ink eyes with a bone glint, oxblood-ink maw
+        px(g, css(PALE_LT), 0, 0, w, 14); px(g, css(PALE), 0, 14, w, 14); px(g, css(0x969985), 0, 28, w, 12);
+        px(g, css(PALE_DK), 0, 0, 3, hh); px(g, css(PALE_DK), w - 3, 0, 3, hh);
+        px(g, css(0x6f7364), w / 2 - 11, 11, 9, 10); px(g, css(0x6f7364), w / 2 + 2, 11, 9, 10);   // sunken sockets
+        const ew = Math.round(5 + kk * 2), eh = Math.round(5 + kk * 2);
+        px(g, INK, w / 2 - 3 - ew, 13, ew, eh); px(g, INK, w / 2 + 3, 13, ew, eh);
+        px(g, BONE, w / 2 - 6, 14, 1, 1); px(g, BONE, w / 2 + 6, 14, 1, 1);
+        px(g, css(0x5e5f50), w / 2 - 1, 21, 1, 4); px(g, css(0x5e5f50), w / 2 + 1, 21, 1, 4);    // nose slits
+        const mh = Math.round(2 + kk * 12), mw = Math.round(6 + kk * 8), mx = Math.round(w / 2 - mw / 2);
+        px(g, css(0x1e0d0a), mx, 27, mw, mh);
+        if (mh > 4) px(g, css(OX_DK), mx + 1, 29, mw - 2, mh - 4);                                   // the dark of the throat
+        if (kk > 0.3) for (let x = mx; x < mx + mw; x += 2) { px(g, css(0xd6cfb4), x, 27, 1, 2); px(g, css(0xd6cfb4), x, 27 + mh - 2, 1, 2); }
       });
     }
     paintRider(0);
@@ -495,7 +533,7 @@ monster({
     const rFace = new THREE.Mesh(headPart('ri-face', isFaceDir, { push: 0.0015, planar: true }), ctx.mat({ map: F.tex }));
     rSkull.add(rFace);
     // thin, wet black hair: a shell over the crown + strands hanging down the back and sides
-    const hairM = ctx.mat({ color: 0x0c0a09 });
+    const hairM = ctx.mat({ color: PAL.ink });
     rSkull.add(new THREE.Mesh(headPart('ri-hair', (c) => (c.y > 0.45 && c.z < 0.75) || c.z < -0.1, { scale: 1.04, push: 0.004 }), hairM));
     for (let i = 0; i < 9; i++) {
       const a = Math.PI * (0.25 + (i / 8) * 1.5); // around the sides and back
