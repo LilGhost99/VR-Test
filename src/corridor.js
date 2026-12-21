@@ -1,12 +1,83 @@
 // Corridor outside the elevator, rebuilt for every floor. Runs from z = -1.12 to z = -1.12 - LEN.
 import * as THREE from 'three';
 import { mat, flat, TEX } from './psx.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+BOX.userData.shared = true;
 function box(m, w, h, d, x, y, z) {
   const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b;
 }
-function tiled(tex, rx, ry) { const t = tex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return t; }
+/** Per-corridor clone of a cached texture with its own repeat. Owned by the corridor (disposed with it). */
+function tiled(tex, rx, ry) { const t = tex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; t.userData.owned = true; return t; }
+
+/**
+ * Merge every static mesh under `root` that shares a material into one mesh per material (transforms baked,
+ * UVs untouched, so per-material texture repeats look identical). Meshes (or ancestors) with userData.keep stay
+ * as they are. Call before the root is moved (root must be at the identity transform).
+ * Returns an ownership snapshot for disposeOwned(): geometries + materials + owned textures created here.
+ */
+export function bakeStatic(root) {
+  root.updateMatrixWorld(true);
+  const groups = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
+    for (let a = o; a && a !== root; a = a.parent) if (a.userData.keep) return;
+    if (Array.isArray(o.material)) return;
+    if (!groups.has(o.material)) groups.set(o.material, []);
+    groups.get(o.material).push(o);
+  });
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const m = new THREE.Matrix4();
+  for (const [material, meshes] of groups) {
+    if (meshes.length < 2) continue;
+    const geos = meshes.map((o) => {
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
+      g.morphAttributes = {};
+      g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+      return g;
+    });
+    // all parts must expose the same attributes to merge; otherwise leave this material's meshes alone
+    const sig = (g) => Object.keys(g.attributes).sort().join();
+    if (geos.some((g) => sig(g) !== sig(geos[0]))) { geos.forEach((g) => g.dispose()); continue; }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.renderOrder = Math.max(...meshes.map((o) => o.renderOrder));
+    for (const o of meshes) {
+      o.removeFromParent();
+      if (!o.geometry.userData.shared && !meshes.some((q) => q !== o && q.geometry === o.geometry && q.parent)) o.geometry.dispose();
+    }
+    root.add(mesh);
+  }
+  // drop groups left empty by the merge
+  const empties = [];
+  root.traverse((o) => { if (o !== root && !o.isMesh && !o.isLine && !o.isPoints && o.children.length === 0 && o.type === 'Group') empties.push(o); });
+  empties.forEach((o) => o.removeFromParent());
+  return snapshotOwned(root);
+}
+
+/** Everything this storey created (taken right after building, so later visitors are never included). */
+export function snapshotOwned(root) {
+  const own = { geos: new Set(), mats: new Set(), texs: new Set() };
+  root.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) own.geos.add(o.geometry);
+    const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const mt of ms) {
+      own.mats.add(mt);
+      for (const k of ['map', 'emissiveMap', 'alphaMap']) if (mt[k] && mt[k].userData.owned) own.texs.add(mt[k]);
+    }
+  });
+  return own;
+}
+export function disposeOwned(own) {
+  own.geos.forEach((g) => g.dispose());
+  own.mats.forEach((mt) => mt.dispose());
+  own.texs.forEach((t) => t.dispose());
+}
 
 export const COR = { start: -1.12, len: 22, w: 2.4, h: 2.9, storey: 3.8 };
 
@@ -111,15 +182,12 @@ export function buildCorridor(theme, rng, opts = {}) {
   }
 
   // ceiling light fixtures + a few real lights (Quest budget: 3)
-  const fixM = flat({ color: T.light });
-  const lights = [];
+  const fixLive = flat({ color: T.light }), fixDead = flat({ color: 0x222222 });
+  const fixGeo = new THREE.PlaneGeometry(0.5, 0.18);
   const lightZs = [start - 1.6, start - 8, start - 15];
   for (let z = start - 1.6; z > zEnd; z -= 3.2) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.18), fixM.clone());
+    const f = new THREE.Mesh(fixGeo, rng.chance(0.25) ? fixDead : fixLive);
     f.rotation.x = Math.PI / 2; f.position.set(0, h - 0.01, z); g.add(f);
-    f.userData.dead = rng.chance(0.25);
-    if (f.userData.dead) f.material.color.setHex(0x222222);
-    lights.push({ fixture: f });
   }
   // real lights live in a shared pool in main.js (constant light count = no shader hitches)
   const lightSpecs = lightZs.map((z, i) => ({ x: 0, y: h - 0.3, z, color: T.light, base: i === 0 ? 2.4 : 1.6, k: 1 }));
@@ -131,6 +199,10 @@ export function buildCorridor(theme, rng, opts = {}) {
     g.add(box(slabM, w + 1.0, slabH, 0.3, 0, h + slabH / 2, start - 0.15));
     // closed landing doors of the floor above are not needed: the floor above is the previous corridor
   }
+  if (opts.extra) opts.extra(g);
+
+  // one mesh per material: ~40-50 draw calls -> ~15
+  const owned = bakeStatic(g);
 
   let flickT = 0;
   return {
@@ -140,22 +212,25 @@ export function buildCorridor(theme, rng, opts = {}) {
       if (flickT < 0) {
         flickT = rng.range(0.05, 0.4);
         lightSpecs[1].k = rng() < 0.12 ? rng.range(0.1, 0.6) : 1;
-        for (const l of lights) if (!l.fixture.userData.dead) l.fixture.material.color.setHex(T.light).multiplyScalar(rng() < 0.04 ? 0.3 : 1);
+        fixLive.color.setHex(T.light).multiplyScalar(rng() < 0.04 ? 0.3 : 1); // all live tubes share one material
       }
     },
     dispose() {
       g.removeFromParent();
-      g.traverse((o) => { if (o.geometry && o.geometry !== BOX) o.geometry.dispose(); });
+      disposeOwned(owned); // only what this storey created: cached textures and any visitors inside stay intact
     },
   };
 }
 
 /** Ground floor: lobby with glass doors and rainy night outside. */
 export function buildLobby(rng) {
-  const c = buildCorridor({ wall: 0x5c6066, lower: 0x2f3338, floor: 'tile', ceilH: 3.0, doorTint: 0x30343a, light: 0xbcd0ff, fog: 0x04060a, windows: true }, rng, { floor: 1 });
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.4), flat({ color: 0x6f8fbf }));
-  glass.position.set(0, 1.2, COR.start - COR.len + 0.05); c.group.add(glass);
-  const bar = flat({ color: 0x111 });
-  for (const x of [-1, 0, 1]) { const b = new THREE.Mesh(BOX, bar); b.scale.set(0.06, 2.4, 0.05); b.position.set(x, 1.2, COR.start - COR.len + 0.08); c.group.add(b); }
-  return c;
+  return buildCorridor({ wall: 0x5c6066, lower: 0x2f3338, floor: 'tile', ceilH: 3.0, doorTint: 0x30343a, light: 0xbcd0ff, fog: 0x04060a, windows: true }, rng, {
+    floor: 1,
+    extra(g) {
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.4), flat({ color: 0x6f8fbf }));
+      glass.position.set(0, 1.2, COR.start - COR.len + 0.05); g.add(glass);
+      const bar = flat({ color: 0x111 });
+      for (const x of [-1, 0, 1]) { const b = new THREE.Mesh(BOX, bar); b.scale.set(0.06, 2.4, 0.05); b.position.set(x, 1.2, COR.start - COR.len + 0.08); g.add(b); }
+    },
+  });
 }

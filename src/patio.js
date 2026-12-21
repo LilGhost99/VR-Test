@@ -2,13 +2,16 @@
 // Same interface as buildCorridor(): { group, theme, lightSpecs[3], height, update(dt), dispose() }.
 import * as THREE from 'three';
 import { mat, flat, TEX, canvasTex, noiseFill, stains, drips, makeRng } from './psx.js';
-import { COR } from './corridor.js';
+import { COR, bakeStatic, disposeOwned } from './corridor.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+BOX.userData.shared = true;
 function box(m, w, h, d, x, y, z) {
   const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b;
 }
-function tiled(tex, rx, ry) { const t = tex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return t; }
+function tiled(tex, rx, ry) { const t = tex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; t.userData.owned = true; return t; }
+/** Mark a texture created for this courtyard so dispose() frees it. */
+function own(t) { t.userData.owned = true; return t; }
 
 /** Concatenate geometries (non-indexed) with a flat vertex colour each: one mesh for many parts. */
 function mergeColored(parts) {
@@ -33,7 +36,7 @@ function bx(w, h, d, x, y, z, ry = 0) {
 
 // ---------- textures ----------
 function facadeTex(seed, cols, rows) {
-  return canvasTex(128, 256, (g, w, h) => {
+  return own(canvasTex(128, 256, (g, w, h) => {
     const rng = makeRng(seed);
     noiseFill(g, w, h, 0x3a3631, 16, rng);
     stains(g, w, h, rng, 30, '#15120f', 8);
@@ -58,10 +61,10 @@ function facadeTex(seed, cols, rows) {
         g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x + ww / 2, y, 1, hh); // mullion
       }
     }
-  });
+  }));
 }
 function pavingTex() {
-  return canvasTex(64, 64, (g, w, h) => {
+  return own(canvasTex(64, 64, (g, w, h) => {
     const rng = makeRng(41);
     noiseFill(g, w, h, 0x2c2c2e, 18, rng);
     g.fillStyle = '#121214';
@@ -69,24 +72,24 @@ function pavingTex() {
     stains(g, w, h, rng, 18, '#0a0a0c', 6);
     stains(g, w, h, rng, 10, '#6a7a90', 3); // wet glints
     g.fillStyle = 'rgba(40,60,30,0.5)'; for (let i = 0; i < 30; i++) g.fillRect((rng() * w) | 0, (rng() * h) | 0, 1, 1); // moss
-  });
+  }));
 }
 function puddleTex() {
-  return canvasTex(32, 32, (g, w, h) => {
+  return own(canvasTex(32, 32, (g, w, h) => {
     const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
     gr.addColorStop(0, 'rgba(120,150,190,0.55)'); gr.addColorStop(0.7, 'rgba(60,80,110,0.45)'); gr.addColorStop(1, 'rgba(60,80,110,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  });
+  }));
 }
 function grassTex() {
-  return canvasTex(32, 32, (g, w, h) => {
+  return own(canvasTex(32, 32, (g, w, h) => {
     const rng = makeRng(77);
     noiseFill(g, w, h, 0x1e2a18, 24, rng);
     for (let i = 0; i < 60; i++) { g.fillStyle = rng() < 0.5 ? '#2b3a20' : '#141c10'; g.fillRect((rng() * w) | 0, (rng() * h) | 0, 1, 2); }
-  });
+  }));
 }
 function clothTex(color, seed) {
-  return canvasTex(16, 16, (g, w, h) => { noiseFill(g, w, h, color, 18, makeRng(seed)); stains(g, w, h, makeRng(seed + 1), 4, '#000', 3); });
+  return own(canvasTex(16, 16, (g, w, h) => { noiseFill(g, w, h, color, 18, makeRng(seed)); stains(g, w, h, makeRng(seed + 1), 4, '#000', 3); }));
 }
 
 export function buildPatio(rng, opts = {}) {
@@ -98,17 +101,18 @@ export function buildPatio(rng, opts = {}) {
   const czc = (cz0 + cz1) / 2;
   const wallH = 10;
   const theme = { fog: 0x0a1020, light: 0xbcd0ff, sky: 0x0a1020, outdoor: true };
+  const vc = mat({ vertexColors: true }); // shared by gate, trees, benches and lamp posts -> merged into one mesh
 
   // ---------- covered passage (concrete + glass) ----------
   const concrete = mat({ map: tiled(TEX.concrete(0x55524c, 'pv'), 2, 1.5) });
   const darkFrame = mat({ color: 0x1a1c1f });
   g.add(box(mat({ map: tiled(TEX.tile(), 2, 3) }), 2.4, 0.05, 3.2, 0, -0.025, S - 1.6));
   g.add(box(mat({ map: tiled(TEX.ceiling(), 1.5, 2) }), 2.4, 0.05, 3.2, 0, vh + 0.025, S - 1.6));
+  const glassM = new THREE.MeshBasicMaterial({ color: 0x223040, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
   for (const s of [-1, 1]) {
     // low concrete wall + glass panes above (you can see the courtyard through them)
     g.add(box(concrete, 0.08, 0.9, 3.2, s * 1.24, 0.45, S - 1.6));
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(3.2, vh - 0.9),
-      new THREE.MeshBasicMaterial({ color: 0x223040, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(3.2, vh - 0.9), glassM);
     glass.rotation.y = Math.PI / 2; glass.position.set(s * 1.24, 0.9 + (vh - 0.9) / 2, S - 1.6); g.add(glass);
     for (let z = S - 0.1; z > vEnd - 0.05; z -= 1.05) g.add(box(darkFrame, 0.06, vh - 0.9, 0.06, s * 1.24, 0.9 + (vh - 0.9) / 2, z));
     // open glass exit doors at the end, swung outward
@@ -126,11 +130,11 @@ export function buildPatio(rng, opts = {}) {
   g.add(box(nearM, (w - 1.1) / 2, vh, 0.04, (0.55 + (w - 1.1) / 4), vh / 2, S));
   g.add(box(nearM, 1.1, vh - 2.1, 0.04, 0, 2.1 + (vh - 2.1) / 2, S));
   // "EXIT" sign glowing over the glass doors
-  const exitTex = canvasTex(64, 24, (x) => {
+  const exitTex = own(canvasTex(64, 24, (x) => {
     x.fillStyle = '#0a2a12'; x.fillRect(0, 0, 64, 24);
     x.fillStyle = '#4dff7a'; x.font = 'bold 15px "Courier New", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('EXIT', 32, 13);
-  });
+  }));
   const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.13), flat({ map: exitTex }));
   exitSign.position.set(0, vh - 0.22, vEnd + 0.07); exitSign.rotation.y = Math.PI; g.add(exitSign);
   const exitSign2 = exitSign.clone(); exitSign2.rotation.y = 0; exitSign2.position.z = vEnd + 0.09; g.add(exitSign2);
@@ -166,7 +170,7 @@ export function buildPatio(rng, opts = {}) {
   for (let x = -1.3; x <= 1.31; x += 0.13) gateParts.push([bx(0.025, 2.4, 0.025, x, 1.2, 0), iron]);
   gateParts.push([bx(2.7, 0.05, 0.04, 0, 0.15, 0), iron], [bx(2.7, 0.05, 0.04, 0, 2.2, 0), iron], [bx(2.7, 0.04, 0.04, 0, 1.2, 0), iron]);
   for (let x = -1.3; x <= 1.31; x += 0.13) gateParts.push([bx(0.05, 0.08, 0.05, x, 2.45, 0, 0.78), iron]); // spikes
-  const gate = new THREE.Mesh(mergeColored(gateParts), mat({ vertexColors: true }));
+  const gate = new THREE.Mesh(mergeColored(gateParts), vc);
   gate.position.set(0.25, 0, cz1 - 0.15); gate.rotation.y = 0.35; // left ajar: the way out
   g.add(gate);
   const street = mat({ map: tiled(TEX.wetConcrete(), 4, 2) });
@@ -197,7 +201,7 @@ export function buildPatio(rng, opts = {}) {
     }
     const planter = bx(1.4, 0.45, 1.4, 0, 0.225, 0); parts.push([planter, 0x4a4640]);
     const soil = bx(1.25, 0.05, 1.25, 0, 0.45, 0); parts.push([soil, 0x1a140f]);
-    const t = new THREE.Mesh(mergeColored(parts), mat({ vertexColors: true }));
+    const t = new THREE.Mesh(mergeColored(parts), vc);
     t.position.set(tx, 0, tz); t.rotation.y = rng.range(0, 6.28); g.add(t); trees.push(t);
   }
   // patch of overgrown grass in the middle
@@ -229,7 +233,7 @@ export function buildPatio(rng, opts = {}) {
   benchAt(-W / 2 + 0.55, cz0 - 7.5, Math.PI / 2);
   benchAt(W / 2 - 0.55, cz0 - 3.2, -Math.PI / 2);
   benchAt(W / 2 - 0.55, cz0 - 9.6, -Math.PI / 2);
-  g.add(new THREE.Mesh(mergeColored(benchParts), mat({ vertexColors: true })));
+  g.add(new THREE.Mesh(mergeColored(benchParts), vc));
 
   // ---------- a cat on the left bench, eyes catching the light ----------
   const cat = new THREE.Group();
@@ -237,10 +241,12 @@ export function buildPatio(rng, opts = {}) {
   cat.add(box(catM, 0.14, 0.14, 0.28, 0, 0.55, 0));
   cat.add(box(catM, 0.12, 0.11, 0.11, 0, 0.66, 0.15));
   cat.add(box(catM, 0.03, 0.05, 0.02, -0.035, 0.73, 0.16)); cat.add(box(catM, 0.03, 0.05, 0.02, 0.035, 0.73, 0.16));
-  const tail = box(catM, 0.03, 0.03, 0.26, 0, 0.5, -0.24); tail.rotation.x = 0.5; cat.add(tail);
+  const tail = box(catM, 0.03, 0.03, 0.26, 0, 0.5, -0.24); tail.rotation.x = 0.5; tail.userData.keep = true; cat.add(tail);
   const eyeM = flat({ color: 0x9cff6a });
-  const eyeL = box(eyeM, 0.022, 0.014, 0.01, -0.028, 0.675, 0.206), eyeR = box(eyeM, 0.022, 0.014, 0.01, 0.028, 0.675, 0.206);
-  cat.add(eyeL, eyeR);
+  const eyeGeo = mergeColored([[bx(0.022, 0.014, 0.01, -0.028, 0.675, 0.206), 0xffffff], [bx(0.022, 0.014, 0.01, 0.028, 0.675, 0.206), 0xffffff]]);
+  const eyeL = new THREE.Mesh(eyeGeo, eyeM), eyeR = eyeL; // both eyes in one mesh: they blink together
+  eyeL.userData.keep = true;
+  cat.add(eyeL);
   cat.position.set(-W / 2 + 0.55, 0, cz0 - 7.2); cat.rotation.y = Math.PI * 0.75; g.add(cat);
 
   // ---------- laundry line across the courtyard ----------
@@ -251,7 +257,7 @@ export function buildPatio(rng, opts = {}) {
     const cloths = [[-2.6, 0x8a2a2a, 0.5, 0.7], [-1.7, 0xb8b4a8, 0.4, 0.55], [-0.4, 0x2c3c5a, 0.6, 0.8], [1.1, 0xd8d0c0, 0.35, 0.9], [2.4, 0x3c5a34, 0.5, 0.6]];
     for (const [x, c, cw, ch] of cloths) {
       const cl = new THREE.Mesh(new THREE.PlaneGeometry(cw, ch), mat({ map: clothTex(c, (x * 10) | 0), side: THREE.DoubleSide }));
-      cl.position.set(x, y - ch / 2, z); cl.userData.phase = rng() * 6; g.add(cl); trees.push(cl);
+      cl.position.set(x, y - ch / 2, z); cl.userData.phase = rng() * 6; cl.userData.keep = true; g.add(cl); trees.push(cl);
     }
   }
 
@@ -259,18 +265,19 @@ export function buildPatio(rng, opts = {}) {
   const lampParts = [];
   const lampHeads = [];
   const headM = flat({ color: 0xffe0a8 });
+  const poolM = new THREE.MeshBasicMaterial({ color: 0xffcf80, transparent: true, opacity: 0.12, depthWrite: false });
   const lampSpots = [[-W / 2 + 0.5, cz0 - 4.8], [W / 2 - 0.5, cz0 - 11.5]];
   for (const [lx, lz] of lampSpots) {
     const post = new THREE.CylinderGeometry(0.05, 0.07, 3.2, 6); post.translate(lx, 1.6, lz); lampParts.push([post, 0x1b1c1e]);
     const dir = lx < 0 ? 1 : -1;
     lampParts.push([bx(0.5, 0.04, 0.04, lx + dir * 0.22, 3.15, lz), 0x1b1c1e]);
     const head = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.18, 7), headM.clone());
+    head.userData.keep = true; // the far one flickers on its own
     head.position.set(lx + dir * 0.45, 3.05, lz); g.add(head); lampHeads.push(head);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.4, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffcf80, transparent: true, opacity: 0.12, depthWrite: false }));
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.4, 12), poolM);
     pool.rotation.x = -Math.PI / 2; pool.position.set(lx + dir * 0.45, 0.012, lz); g.add(pool);
   }
-  g.add(new THREE.Mesh(mergeColored(lampParts), mat({ vertexColors: true })));
+  g.add(new THREE.Mesh(mergeColored(lampParts), vc));
 
   // ---------- puddles (fake reflections) ----------
   const pM = new THREE.MeshBasicMaterial({ map: puddleTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -299,6 +306,9 @@ export function buildPatio(rng, opts = {}) {
     { x: lampSpots[0][0] + 0.45, y: 2.9, z: lampSpots[0][1], color: 0xffd9a0, base: 3.0, k: 1 },
     { x: lampSpots[1][0] - 0.45, y: 2.9, z: lampSpots[1][1], color: 0xffd9a0, base: 3.0, k: 1 },
   ];
+
+  const owned = bakeStatic(g);
+  headM.dispose(); // only its clones are in use
 
   let t = 0, flickT = 1, blinkT = 3;
   return {
@@ -330,7 +340,7 @@ export function buildPatio(rng, opts = {}) {
     },
     dispose() {
       g.removeFromParent();
-      g.traverse((o) => { if (o.geometry && o.geometry !== BOX) o.geometry.dispose(); });
+      disposeOwned(owned);
     },
   };
 }

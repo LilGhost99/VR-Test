@@ -40,7 +40,7 @@ export class Audio {
   }
 
   /** Returns an input node positioned at p ({x,y,z}); null if audio off. Use for custom sounds. */
-  at(p, gain = 1) {
+  at(p, gain = 1, life = 6) {
     if (!this.ready) return null;
     const pan = this.ctx.createPanner();
     pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 1; pan.rolloffFactor = 1.2;
@@ -48,10 +48,16 @@ export class Audio {
     else pan.setPosition(p.x, p.y, p.z);
     const g = this.ctx.createGain(); g.gain.value = gain;
     g.connect(pan); pan.connect(this.master);
+    // one-shot positional emitters: tear the panner down once its sounds are over (HRTF panners are costly)
+    setTimeout(() => { try { g.disconnect(); pan.disconnect(); } catch (e) { /* already gone */ } }, life * 1000);
     return g;
   }
   _out(p, gain) { return p ? this.at(p, gain) : this._plain(gain); }
-  _plain(gain = 1) { const g = this.ctx.createGain(); g.gain.value = gain; g.connect(this.master); return g; }
+  _plain(gain = 1, life = 4) {
+    const g = this.ctx.createGain(); g.gain.value = gain; g.connect(this.master);
+    setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, life * 1000);
+    return g;
+  }
 
   _noise(out, t, dur, { type = 'lowpass', f = 800, f2 = null, q = 1, a = 0.005, vol = 1 } = {}) {
     const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
@@ -61,6 +67,7 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(fl); fl.connect(g); g.connect(out);
+    s.onended = () => { s.disconnect(); fl.disconnect(); g.disconnect(); };
     s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
   _tone(out, t, dur, { type = 'sine', f = 440, f2 = null, a = 0.01, vol = 0.3, detune = 0 } = {}) {
@@ -70,6 +77,7 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+    o.onended = () => { o.disconnect(); g.disconnect(); };
   }
 
   // ---------- ambience ----------

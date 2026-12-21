@@ -321,8 +321,9 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     else if (s.leftBehind >= 3) ending = { text: 'You can still hear them knocking. Was it worth it?', color: '#d01010' };
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
     addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.08, 0.34);
-    addButton('PLAY AGAIN', -0.22, act('restart'), { w: 0.5, x: -0.28 });
-    addButton('MAIN MENU', -0.22, act('title'), { w: 0.5, x: 0.28 });
+    addButton('WALK OUTSIDE', -0.17, act('explore'), { w: 0.6, x: 0 });
+    addButton('PLAY AGAIN', -0.32, act('restart'), { w: 0.5, x: -0.28 });
+    addButton('MAIN MENU', -0.32, act('title'), { w: 0.5, x: 0.28 });
   }
 
   function render(s) {

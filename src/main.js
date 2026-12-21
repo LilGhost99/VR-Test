@@ -17,7 +17,7 @@ const DEBUG = params.has('debug');
 let START_FLOOR = 20; // set from the menu's floors setting when a run starts
 
 // ---------------- renderer / scene ----------------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * 0.4);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
@@ -135,6 +135,19 @@ function attachUpright(parent, o) {
   parent.attach(o);
   o.rotation.set(0, yaw, 0); // our parents (scene, corridor groups) are never rotated
 }
+/** Free per-instance GPU resources of a removed character (materials + their textures). Shared geometries
+ *  are cached by humanoid.js and stay; a disposed shared texture is simply re-uploaded if used again. */
+function disposeObject(o) {
+  if (!o) return;
+  o.removeFromParent();
+  o.traverse((n) => {
+    const mats = n.material ? (Array.isArray(n.material) ? n.material : [n.material]) : [];
+    for (const m of mats) {
+      for (const k of ['map', 'emissiveMap', 'alphaMap']) if (m[k] && !m[k].userData.shared) m[k].dispose();
+      m.dispose();
+    }
+  });
+}
 function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 const camWorld = new THREE.Vector3();
 
@@ -160,7 +173,6 @@ const game = {
 
   intro() {
     this.setState('intro');
-    warmup();
     this.openMenu('title');
   },
 
@@ -174,6 +186,7 @@ const game = {
   },
 
   pause() {
+    if (this.state === 'win' && this.exploring && !menu.visible) { this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR }); return; }
     if (this.paused || ['intro', 'gameover', 'win', 'jumpscare'].includes(this.state)) return;
     this.paused = true; audio.setMoving(false); this.openMenu('pause');
   },
@@ -221,13 +234,27 @@ const game = {
     return c;
   },
 
-  start() {
-    START_FLOOR = menu.settings.floors || 20;
-    menu.hide(); this.paused = false;
-    this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0 };
-    for (const p of this.passengers) p.inst.object.removeFromParent();
+  /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
+  resetRun() {
+    for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = [];
     this.clearVisitor();
+    if (this.scare) { disposeObject(this.scare.v.inst.object); this.scare = null; }
+    if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
+    if (this.corridor) this.corridor.group.position.y = 0;
+    this.halfway = false; this.fearPulse = 0; this.doorShake = 0; this.entry = null; this.travel = 0;
+    this.autoCloseAt = null; this.paused = false; this.exploring = false;
+    elev.group.position.y = 0; elev.group.rotation.z = 0;
+    elev.clearDecals(); elev.setLight(1); vignette.material.opacity = 0;
+    audio.setDread(0); audio.setMoving(false);
+    player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0);
+  },
+
+  start() {
+    START_FLOOR = menu.settings.floors || 20;
+    menu.hide();
+    this.resetRun();
+    this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0 };
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
     this.buildSchedule();
     this.floor = START_FLOOR + 1;
@@ -235,8 +262,6 @@ const game = {
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     this.corridor = this.makeCorridorFor(this.floor);
     this.corridor.group.position.y = 0;
-    elev.clearHandprints();
-    warmup();
     panel.mesh.visible = false;
     elev.setLight(1);
     scene.fog.color.setHex(0x050505);
@@ -248,19 +273,19 @@ const game = {
   },
 
   toTitle() {
-    for (const p of this.passengers) p.inst.object.removeFromParent();
-    this.passengers = []; this.clearVisitor(); this.scare = null;
-    this.paused = false; this.doorTarget = 0; elev.setLight(1); audio.setDread(0); audio.setMoving(false);
+    this.resetRun();
+    this.doorTarget = 0; this.doorT = 0; elev.setDoor(0);
     this.intro();
   },
 
   descend() {
+    this.autoCloseAt = null;
     this.setState('descending');
     this.doorTarget = 0;
     audio.setMoving(true);
     audio.thunk();
     audio.setDread(0.1);
-    elev.setDisplay(this.floor, '▼');
+    elev.setDisplay(this.floor > START_FLOOR ? START_FLOOR : this.floor, '▼');
     // build the storey below now; it slides up into place while the old one slides away
     if (this.nextCorridor) this.nextCorridor.dispose();
     this.nextCorridor = this.makeCorridorFor(this.floor - 1);
@@ -341,7 +366,7 @@ const game = {
   },
 
   clearVisitor() {
-    if (this.visitor && !this.visitor.entered) this.visitor.inst.object.removeFromParent();
+    if (this.visitor && !this.visitor.entered) disposeObject(this.visitor.inst.object);
     this.visitor = null;
   },
 
@@ -352,16 +377,20 @@ const game = {
 
   sInfo(v) {
     camera.getWorldPosition(camWorld);
-    const o = v.inst.object.position;
-    return {
-      t: v.t, phase: v.phase, phaseT: v.phaseT, z: v.z, walkPhase: v.walkPhase, moving: v.moving,
-      dist: Math.hypot(o.x - camWorld.x, o.z - camWorld.z), player: camWorld.clone(), cam: camera,
-    };
+    const o = v.inst.object.position, S = this._s || (this._s = { player: new THREE.Vector3(), cam: camera });
+    S.t = v.t; S.phase = v.phase; S.phaseT = v.phaseT; S.z = v.z; S.walkPhase = v.walkPhase; S.moving = v.moving;
+    S.dist = Math.hypot(o.x - camWorld.x, o.z - camWorld.z); S.player.copy(camWorld);
+    return S;
   },
+
+  /** True while someone getting off is still inside the cabin or in the doorway. */
+  leaverInDoorway() { return this.passengers.some((p) => p.state === 'leaving' && p.z > -1.4); },
 
   pressClose() {
     elev.pressAnim(1); setTimeout(() => elev.pressAnim(0), 150);
-    if (this.state !== 'open') { audio.buzz(); return; }
+    if (this.paused || menuOpen()) return;
+    const canClose = this.state === 'open' || (this.state === 'opening' && this.floor !== 1);
+    if (!canClose || this.leaverInDoorway()) { audio.buzz(); return; }
     const vv = this.visitor;
     if (vv && vv.phase === 'enter' && vv.z > -1.5) { // too late: it's already in the doorway, the sensor keeps the door open
       audio.buzz(); this.doorShake = 0.25; return;
@@ -372,7 +401,8 @@ const game = {
     audio.door();
     const v = this.visitor;
     if (v && !v.entered) {
-      if (v.def.kind === 'monster') this.stats.blocked++; else this.stats.leftBehind++;
+      if (v.def.kind === 'monster') this.stats.blocked++;
+      else if (v.z > -9) this.stats.leftBehind++; // only counts if they got close enough to see you do it
       this.callPhase(v, 'rejected');
       v.slam = { t: 0, cool: 0.4 };
     }
@@ -422,12 +452,17 @@ const game = {
    *  the push is kept (v.z moves too), so a body resting on the door doesn't bounce frame to frame. */
   doorCollide(v) {
     const blocking = !(this.doorT > 0.97 && this.state !== 'closing' && this.state !== 'descending');
-    if (!blocking) { v.contact = false; return false; }
     const o = v.inst.object;
+    // early-out on the object's real position: some monsters place their own root (leaning, peeking)
+    if (!blocking || o.position.z < DOOR_FACE_Z - 2.5) { v.contact = false; return false; }
     o.updateMatrixWorld(true);
     visBox.setFromObject(o);
     const over = visBox.max.z - DOOR_FACE_Z;
-    if (over > 0) { o.position.z -= over; if (!v.inst.ownsTransform) v.z -= over; }
+    if (over > 0) {
+      o.position.z -= over;
+      // keep the engine's z in step only when it actually drives the root (a pack that sets its own z would make v.z drift away)
+      if (!v.inst.ownsTransform && Math.abs(v.z - (o.position.z + over)) < 0.01) v.z -= over;
+    }
     v.contact = over > -0.035;
     return v.contact;
   },
@@ -446,7 +481,7 @@ const game = {
   updateRejected(v, dt) {
     const sl = v.slam; if (!sl) return;
     sl.t += dt; sl.cool -= dt;
-    if (this.doorT > 0.35 || this.travel > 1.6) return; // wait for the doors; stop once we're away
+    if (this.doorT > 0.35 || this.travel > 0.5) return; // wait for the doors; stop once the cabin is moving away
     const style = sl.style || (sl.style = this.attackStyle(v));
     const own = v.inst.ownsTransform;
     const h = v.inst.h, poseArms = h && v.inst.gait !== 'custom';
@@ -537,7 +572,7 @@ const game = {
     this.callPhase(v, 'inside');
     this.visitor = null;
     // close automatically after someone boards
-    setTimeout(() => { if (this.state === 'open') { this.setState('closing'); this.doorTarget = 0; audio.door(); } }, 1400);
+    this.autoCloseAt = this.t + 1.4; // game time, so pause freezes it
   },
 
   /** Little signs of life + fear reactions for people riding with you. */
@@ -601,7 +636,10 @@ const game = {
       else if (p.state === 'leaving') {
         // out of the doors, then step aside to the wall and walk off along it (never through whoever is coming)
         const side = p.leaveSide || (p.leaveSide = (p.x < 0 ? -1 : 1));
-        if (p.z > -1.25) { tx = 0; tz = -1.35; } else if (Math.abs(p.x) < 0.75) { tx = side * 0.85; tz = p.z - 0.6; } else { tx = side * 0.85; tz = -12; }
+        const endZ = this.state === 'win' ? -6.5 - (p.spot || 0) * 0.9 : -12; // on the ground floor they stop in the courtyard
+        if (p.z > -1.25) { tx = 0; tz = -1.35; }
+        else if (Math.abs(p.x) < 0.75 && p.z > -4) { tx = side * 0.85; tz = p.z - 0.6; }
+        else { tx = this.state === 'win' && p.z < -4.5 ? side * (1.2 + (p.spot || 0) * 0.5) : side * 0.85; tz = endZ; }
       }
       else { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
@@ -645,7 +683,10 @@ const game = {
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
       // once out of the cabin they belong to that storey and ride away with it
       if (p.state === 'leaving' && p.z < -1.3 && this.corridor && o.parent !== this.corridor.group) attachUpright(this.corridor.group, o);
-      if (p.state === 'leaving' && (p.z < -10 || this.state === 'descending')) { this.passengers.splice(this.passengers.indexOf(p), 1); if (p.z < -10) o.removeFromParent(); }
+      if (p.state === 'leaving' && this.state !== 'win' && (p.z < -10 || (this.state === 'descending' && p.z < -1.3))) {
+        this.passengers.splice(this.passengers.indexOf(p), 1);
+        if (p.z < -10) disposeObject(o); // otherwise it rides away with its storey and is freed with it
+      }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera }); } catch (e) { /* ignore */ }
       if (h && p.state === 'standing') this.passengerLife(p, h, o, dt);
     }
@@ -667,9 +708,15 @@ const game = {
     sc.t += dt;
     const o = sc.v.inst.object;
     camera.getWorldPosition(camWorld);
-    const q = camera.getWorldQuaternion(new THREE.Quaternion());
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q); fwd.y = 0; fwd.normalize();
-    const dist = Math.max(0.5, 1.1 - sc.t * 2.5);
+    camera.getWorldQuaternion(_fq);
+    const fwd = _fv.set(0, 0, -1).applyQuaternion(_fq); fwd.y = 0; fwd.normalize();
+    let dist = Math.max(0.5, 1.1 - sc.t * 2.5);
+    // keep it inside the cabin even if the player is facing a wall
+    for (let i = 0; i < 12; i++) {
+      const x = camWorld.x + fwd.x * dist, z = camWorld.z + fwd.z * dist;
+      if (Math.abs(x) <= 0.8 && z >= -0.95 && z <= 0.88) break;
+      dist = Math.max(0.3, dist - 0.08);
+    }
     o.position.copy(camWorld).addScaledVector(fwd, dist);
     o.position.y = 0;
     o.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
@@ -684,7 +731,7 @@ const game = {
     vignette.material.opacity = Math.min(0.3, sc.t * 1.5) * (0.6 + Math.random() * 0.4);
     elev.setLight(sc.t > 1.3 ? 0.15 : (Math.random() < 0.3 ? 0.55 : 1.3));
     if (sc.t > 1.6) {
-      o.removeFromParent();
+      disposeObject(o);
       vignette.material.opacity = 0;
       elev.setLight(0.05);
       this.scare = null;
@@ -698,6 +745,8 @@ const game = {
   win() {
     this.setState('win');
     audio.setDread(0);
+    // everyone who rode down with you walks out into the night first
+    for (const p of this.passengers) if (p.state !== 'leaving') this.passengerLeave(p);
     this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR });
   },
 
@@ -739,8 +788,11 @@ const game = {
         }
         break;
       case 'open':
+        if (this.autoCloseAt != null && this.t >= this.autoCloseAt && !this.leaverInDoorway()) {
+          this.autoCloseAt = null; this.setState('closing'); this.doorTarget = 0; audio.door(); break;
+        }
         // empty floors and visitors who never reach the door: doors close by themselves
-        if (!this.visitor && this.stateT > 9) { this.setState('closing'); this.doorTarget = 0; audio.door(); }
+        if (!this.visitor && this.autoCloseAt == null && this.stateT > 9 && !this.leaverInDoorway()) { this.setState('closing'); this.doorTarget = 0; audio.door(); }
         break;
       case 'closing':
         if (this.doorT <= 0) {
@@ -772,42 +824,62 @@ menu.onAction = (action) => {
   if (action === 'start' || action === 'restart') game.start();
   else if (action === 'resume') { menu.hide(); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
+  else if (action === 'explore') { menu.hide(); game.exploring = true; } // walk out into the courtyard; B/Y brings the menu back
   else if (action === 'exitvr') { const sess = renderer.xr.getSession(); if (sess) sess.end(); }
 };
 
 // Build every character + corridor once and compile their shaders up front, so nothing stalls mid-game
 // the first time a new kind of character or material appears.
+function menuOpen() { return menu.visible; }
 let warmed = false;
 function warmup() {
   if (warmed) return; warmed = true;
   const tmp = new THREE.Group(); tmp.position.set(0, -60, 0); scene.add(tmp);
+  // also every material variant that only shows up mid-game: door decals, hands, the menu
+  for (const k of ['blood', 'scratch', 'fog', 'smudge']) elev.addDecal(k, 0.2, 1.5);
+  try { tmp.add(hands._build('right').root); } catch (e) { /* ignore */ }
+  const menuWasOpen = menu.visible; if (!menuWasOpen) menu.show('title');
   for (const def of [...MONSTERS, ...HUMANS]) {
     try { const inst = def.build(makeCtx(makeRng(7))); if (inst && inst.object) tmp.add(inst.object); } catch (e) { /* ignore */ }
   }
   for (const th of Object.keys(THEMES)) { const c = buildCorridor(th, makeRng(3), { floor: 5 }); tmp.add(c.group); }
   tmp.add(buildPatio(makeRng(4)).group);
   try { renderer.compile(scene, camera); } catch (e) { console.warn('warmup compile failed', e); }
+  elev.clearDecals();
+  if (!menuWasOpen) menu.hide();
+  tmp.traverse((n) => { if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose()); });
   tmp.removeFromParent();
 }
+// warm up while the page is idle on the landing screen, not when the headset session starts
+setTimeout(() => { try { warmup(); } catch (e) { console.warn(e); } }, 300);
 
 // ---------------- hover + poke ----------------
 const pokePos = new THREE.Vector3(), btnPos = new THREE.Vector3();
 let pokeCooldown = 0;
 // ---- walking around inside the cabin ----
 const CAB_LIMIT = { x: 0.78, zMin: -0.82, zMax: 0.82 };
+const _mvF = new THREE.Vector3(), _mvR = new THREE.Vector3();
 const headW = new THREE.Vector3();
 let snapReady = true, pauseHeld = false;
 function clampPlayer() {
   camera.getWorldPosition(headW);
+  if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
+    const inPassage = headW.z > -4.4;
+    const lim = headW.z > -1.0 ? 0.78 : inPassage ? 1.1 : 4.0;
+    const dx = Math.max(-lim, Math.min(lim, headW.x)) - headW.x;
+    const dz = Math.max(-17.5, Math.min(0.82, headW.z)) - headW.z;
+    player.position.x += dx; player.position.z += dz;
+    return;
+  }
   const dx = Math.max(-CAB_LIMIT.x, Math.min(CAB_LIMIT.x, headW.x)) - headW.x;
   const dz = Math.max(CAB_LIMIT.zMin, Math.min(CAB_LIMIT.zMax, headW.z)) - headW.z;
   player.position.x += dx; player.position.z += dz;
 }
 function movePlayer(ax, ay, dt) { // ax/ay: -1..1 stick (y forward = -1)
   if (Math.abs(ax) < 0.15 && Math.abs(ay) < 0.15) return;
-  const q = camera.getWorldQuaternion(new THREE.Quaternion());
-  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q); fwd.y = 0; fwd.normalize();
-  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  camera.getWorldQuaternion(_fq);
+  const fwd = _mvF.set(0, 0, -1).applyQuaternion(_fq); fwd.y = 0; fwd.normalize();
+  const right = _mvR.set(-fwd.z, 0, fwd.x);
   const sp = (menu.settings.moveSpeed || 1.2) * dt;
   player.position.addScaledVector(fwd, -ay * sp).addScaledVector(right, ax * sp);
 }
@@ -850,7 +922,7 @@ function updateInput(dt) {
     pauseHeld = pauseBtn;
     hands.update();
     for (const tip of hands.tips) {
-      if (tip && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; game.pressClose(); }
+      if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; game.pressClose(); }
     }
   }
   elev.setHover(hover);
@@ -886,9 +958,12 @@ renderer.xr.addEventListener('sessionstart', () => {
   setSnapRes(4096, 4096); // no vertex wobble in the headset (it reads as glitchy + sickness)
   ui.style.display = 'none';
   audio.init();
-  setTimeout(() => game.intro(), 200);
+  setTimeout(() => game.toTitle(), 200);
 });
-renderer.xr.addEventListener('sessionend', () => { ui.style.display = ''; setSnapRes(320, 240); });
+renderer.xr.addEventListener('sessionend', () => {
+  ui.style.display = ''; setSnapRes(320, 240);
+  game.resetRun(); game.setState('intro'); menu.hide(); // nothing keeps running behind the landing page
+});
 
 async function setupVR() {
   if (!navigator.xr) { vrBtn.textContent = 'VR NOT AVAILABLE'; vrBtn.disabled = true; return; }
@@ -904,7 +979,7 @@ async function setupVR() {
 }
 setupVR();
 flatBtn.addEventListener('click', () => {
-  ui.style.display = 'none'; audio.init(); game.intro();
+  ui.style.display = 'none'; audio.init(); game.toTitle();
 });
 
 elev.setDoor(0);
