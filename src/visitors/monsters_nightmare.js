@@ -10,6 +10,7 @@ import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { monster } from './registry.js';
 import { briefcase } from './kit.js';
 import { PAL, css, finishTex } from '../psx.js';
+import { WIN, winFaceX } from '../elevator.js';
 import './sfx_night.js';
 
 // pack palette: matte, desaturated, no pure black/white (ink / bone are the extremes)
@@ -142,8 +143,7 @@ const pulse = (t, a, b) => (t < a || t > b ? 0 : Math.sin(((t - a) / (b - a)) * 
 // ---------------------------------------------------------------------------
 // Shared motion: pose layers + a root driver with door stand-off.
 // ---------------------------------------------------------------------------
-const DOOR_Z = -1.105;           // outer face of the closed doors (main.js DOOR_FACE_Z)
-const WIN_X = 0.285;             // centres of the two door windows (x = ±0.285, y 1.15 .. 1.85)
+const DOOR_Z = WIN.outerZ;       // outer face of the closed doors (main.js DOOR_FACE_Z)
 const _box = new THREE.Box3();
 
 /** Neutral standing pose (what makeHumanoid builds), so each frame can be posed from scratch. */
@@ -224,15 +224,17 @@ function makeMover(root) {
     /** Measure how far the attack poses reach in front of the root; stand that far from the door.
      *  With `node`, also how far that part sits to the side of the root (so it can be lined up on a window). */
     measure(poseFn, n = 12, node = null, margin = 0) {
-      let r = -1, dx = 0;
+      let r = -1, dx = 0, dz = 0;
       for (let i = 0; i < n; i++) {
         poseFn(i / n); r = Math.max(r, frontReach(root));
-        if (node) { node.getWorldPosition(_a); root.getWorldPosition(_b); dx += (_a.x - _b.x) / n; }
+        if (node) { node.getWorldPosition(_a); root.getWorldPosition(_b); dx += (_a.x - _b.x) / n; dz += (_a.z - _b.z) / n; }
       }
       this.standZ = DOOR_Z - r - margin;
-      this.dx = dx;
+      this.dx = dx; this.faceZ = this.standZ + dz;
       return this.standZ;
     },
+    /** Root x that shows the measured part centred in the window on `side` (-1 | 1). */
+    winX(side) { return side * winFaceX(this.faceZ) - this.dx; },
     /** Where to stand while rejected. If the engine drives z toward the glass (newer engines expose s.vel and
      *  move s.z in 'rejected'), follow it — never closer than the measured stand-off; otherwise run to the stand-off. */
     rejectTarget(s) {
@@ -374,7 +376,7 @@ monster({
 
     let open = 0, hitch = 0, hitchT = rng.range(2, 3.5), wetT = 0, rejT = -1, jsT = 0, roared = false, dropped = null, bash = 0;
     const mv = makeMover(h.root);
-    const winX = rng.chance(0.5) ? -WIN_X : WIN_X;
+    const winSide = rng.chance(0.5) ? -1 : 1;
     function setOpen(k, t, spread = 0) {
       const e = ease(k);
       const flut = e > 0.5 ? 1 : 0;
@@ -416,7 +418,7 @@ monster({
           rejT += dt;
           // measure once the briefcase is out of his hand (it drops at 0.3 s); until then he stands frozen
           if (mv.standZ === null && dropped) { mv.measure((k) => attackPose(k, k > 0.5 ? 1 : 0), 12, maw); }
-          if (mv.standZ === null) mv.follow(dt, mv.z, 0, true); else mv.rush(dt, winX - mv.dx, mv.rejectTarget(s), 4.6, 7, 8, rejT < 0.45);
+          if (mv.standZ === null) mv.follow(dt, mv.z, 0, true); else mv.rush(dt, mv.winX(winSide), mv.rejectTarget(s), 4.6, 7, 8, rejT < 0.45);
         } else {
           hitchT -= dt;
           const holdStep = hitch > 0.5; // a dead stop when the head hitches
@@ -610,23 +612,22 @@ monster({
 
     let breathT = 1, scrapeT = 0, stopT = rng.range(3, 5), stopping = 0, rejT = -1, jsT = 0, chopHit = false, tapT = 0;
     const mv = makeMover(h.root);
-    const winX = -WIN_X + 0.03; // its huge head fills the left window; the cleaver comes down on the right one
     const scrape = (p) => audio.nightDrag(p, 0.55);
     // the chop cycle (1.25 s): slow wind-up, a fast drop onto the right window, blade stuck, wrench free
     const CHOP = 1.25;
-    // a diagonal hack across the window: up and out to the side, then down across its own face
-    function chopZ(k) { // right-arm swing in the body's frontal plane (+ = up and out)
-      if (k < 0.5) return lerp(-0.45, 2.75, ease(k / 0.5));          // raise, leaning back
-      if (k < 0.62) return lerp(2.75, -0.45, ease((k - 0.5) / 0.12));  // CHOP
-      if (k < 0.82) return -0.45 + Math.sin((k - 0.62) * 90) * 0.05;   // stuck in the door, wrenching
-      return -0.45;
+    // its elbow is held out level with the shoulder so the blade comes down inside the other window
+    function chopZ(k) { // forearm swing in the body's frontal plane, from an upper arm held out sideways (+ = up)
+      if (k < 0.45) return lerp(-1.3, 0.9, ease(k / 0.45));           // raise, leaning back
+      if (k < 0.57) return lerp(0.9, -1.3, ease((k - 0.45) / 0.12));   // CHOP
+      if (k < 0.85) return -1.3 + Math.sin((k - 0.57) * 90) * 0.05;    // stuck in the door, wrenching
+      return -1.3;
     }
     const ATT = (k) => {
-      const lean = k < 0.5 ? -ease(k / 0.5) * 0.12 : k < 0.62 ? lerp(-0.12, 0.2, ease((k - 0.5) / 0.12)) : 0.2 - ease((k - 0.62) / 0.38) * 0.2;
+      const lean = k < 0.45 ? -ease(k / 0.45) * 0.12 : k < 0.57 ? lerp(-0.12, 0.2, ease((k - 0.45) / 0.12)) : 0.2 - ease((k - 0.57) / 0.43) * 0.2;
       return {
         // it squats so the mask fills the window, peering up through it
         torso: [0.3 + lean, -0.15, 0], head: [-0.45, 0.2, 0.22],
-        rs: [-0.15, 0, chopZ(k) - 0.07], re: [-0.25, 0, 0],
+        rs: [-0.15, 0, 1.9], re: [-0.1, 0, chopZ(k)],
         ls: [-0.2, 0, -1.5], le: [-0.5, 0, 0],                   // the other hand grips the door frame
         lh: [-0.85, 0, 0], lk: [1.35, 0, 0], rh: [-0.6, 0, 0], rk: [1.1, 0, 0], hipsY: -0.2,
       };
@@ -653,7 +654,7 @@ monster({
         if (s.phase === 'rejected') {
           rejT += dt;
           if (mv.standZ === null) mv.measure(attackPose, 16, headC);
-          mv.rush(dt, winX - mv.dx, mv.rejectTarget(s), 4.0, 4.5, 6, rejT < 0.5);
+          mv.rush(dt, mv.winX(-1), mv.rejectTarget(s), 4.0, 4.5, 6, rejT < 0.5);
         } else {
           // lumbers, and every few seconds stops dead to look at you, then comes on again
           stopT -= dt;
@@ -692,9 +693,9 @@ monster({
           if (near > 0) {
             const k = ((rejT * 1) % CHOP) / CHOP;
             addPose(h, ATT(k), near);
-            const hit = k > 0.6 && k < 0.66;
+            const hit = k > 0.55 && k < 0.61;
             if (hit && !chopHit && near > 0.95) { chopHit = true; audio.nightChop(h.armR.hand.getWorldPosition(_a)); audio.bang(_a); }
-            if (k < 0.5) chopHit = false;
+            if (k < 0.45) chopHit = false;
             if (k > 0.25 && k < 0.27 && near > 0.95 && rng() < 0.5) audio.nightRoar(h.head.getWorldPosition(_a), 0.6, 1.2);
           }
           scrapeT -= dt;
@@ -780,7 +781,7 @@ monster({
     let roll = 0;
     const neckMesh = h.neck.children[0];
     const mv = makeMover(h.root);
-    const winX = rng.chance(0.5) ? -WIN_X : WIN_X;
+    const winSide = rng.chance(0.5) ? -1 : 1;
     // head offset from the neck pivot (upside down, on the stretched neck) puts the face in the window
     function neckSet(tilt, stretch, fwd = 0) {
       h.neck.rotation.z = tilt * 0.35; h.neck.rotation.x = fwd;
@@ -793,12 +794,12 @@ monster({
     }
     // the press: bent at the waist toward the glass, the long neck curling the inverted face into the window
     const ATT = (k) => ({
-      torso: [0.45, 0, 0], neck: [-0.55, 0, 0], head: [-0.2 + Math.sin(k * 6.283) * 0.05, Math.sin(k * 6.283) * 0.25, 0],
+      torso: [0.27, 0, 0], neck: [-0.4, 0, 0], head: [0.1 + Math.sin(k * 6.283) * 0.05, Math.sin(k * 6.283) * 0.25, 0],
       ls: [-0.3, 0, -1.75 + Math.sin(k * 12.566) * 0.08], le: [-0.4, 0, 0], rs: [-0.3, 0, 1.75 - Math.cos(k * 12.566) * 0.08], re: [-0.4, 0, 0],
       lh: [-0.42, 0, 0], rh: [-0.42, 0, 0], lk: [0.35, 0, 0], rk: [0.35, 0, 0], hipsY: -0.04,
     });
-    const STRETCH_AT = 2.6;
-    function attackPose(k) { restPose(h); addPose(h, ATT(k)); neckSet(Math.PI, STRETCH_AT, -0.55); }
+    const STRETCH_AT = 2.3;
+    function attackPose(k) { restPose(h); addPose(h, ATT(k)); neckSet(Math.PI, STRETCH_AT, -0.4); }
     return {
       object: h.root, h, speed: 1.0, waitTime: 4.2, gait: 'custom', ownsTransform: true,
       step() {},
@@ -830,7 +831,7 @@ monster({
           // stop-motion scuttle: bursts of speed, dead stops
           burstT -= dt;
           if (burstT < 0) { burst = burst ? 0 : 1; burstT = burst ? rng.range(0.22, 0.4) : rng.range(0.1, 0.22); if (burst && rejT > 0.9) audio.nightRatchet(h.head.getWorldPosition(_a), 2, 0.04); }
-          mv.rush(dt, winX - mv.dx, mv.rejectTarget(s), 5.2, 30, 9, rejT < 0.9 || (!burst && mv.standZ - mv.z > 0.25));
+          mv.rush(dt, mv.winX(winSide), mv.rejectTarget(s), 5.2, 30, 9, rejT < 0.9 || (!burst && mv.standZ - mv.z > 0.25));
         } else {
           // on the way: once in a while she freezes mid-stride for a beat, then carries on as if nothing happened
           stutterT -= dt;
@@ -880,7 +881,7 @@ monster({
           if (near > 0) {
             const kk = (t * 0.35) % 1;
             addPose(h, ATT(kk), near);
-            fwd = -0.55 * near;
+            fwd = -0.4 * near;
             if (near > 0.95) {
               tapT -= dt;
               if (tapT < 0) { tapT = rng.range(0.7, 1.4); if (rng.chance(0.5)) audio.nightSqueak(h.head.getWorldPosition(_a), 0.6); else audio.nightTaps(h.head.getWorldPosition(_a), 4); }
@@ -1041,7 +1042,7 @@ monster({
     // windows raking down the glass, its head craned over into one window
     const headSide = rng.chance(0.5) ? -1 : 1;
     const REACH = (a, t) => [-Math.PI / 2 - 0.45 + Math.sin(t * 9 + a.side) * 0.15, -0.2, 0.4, 0.5];
-    const RAKE = (a, k) => { const rk = Math.sin((k + (a.side > 0 ? 0.5 : 0)) * 6.283); return [-2.75 + rk * 0.2, -0.12, 0.35, 0.35 + rk * 0.25]; };
+    const RAKE = (a, k) => { const rk = Math.sin((k + (a.side > 0 ? 0.5 : 0)) * 6.283); return [-2.45 + rk * 0.18, 0.75, 1.6 - rk * 0.25, 0.1 + rk * 0.2]; };
     /** arms: blend of three poses: clinging -> reaching out -> raking the glass */
     function armsBlend(t, k, reach, near) {
       for (const a of arms) {
@@ -1058,13 +1059,13 @@ monster({
         const c = ease(rise_ - 1);
         // it slides round the host's head and hangs its face beside it, sideways, at window height
         rHead.position.set(side * 0.25 * c, lerp(HEAD_PEEK.y, 0.74, c), lerp(HEAD_PEEK.z, 0.32, c));
-        rHead.rotation.set(0.25 * c, 0, -side * 1.25 * c);
+        rHead.rotation.set(-0.4 * c, 0, -side * 0.85 * c); // looking up out of the slump, straight at you
       }
       rHead.rotation.z += Math.sin(rejT * 2.1) * 0.06 * w;
     }
     function attackPose(k) { restPose(h); attack(k, 1); armsBlend(0, k, 1, 1); riderHead(2, headSide, 1); }
     return {
-      object: h.root, h, speed: 0.9, waitTime: 3.0, gait: 'custom', ownsTransform: true,
+      object: h.root, h, face: rHead, speed: 0.9, waitTime: 3.0, gait: 'custom', ownsTransform: true,
       step() {},
       update(dt, s) {
         if (s.phase === 'jumpscare') {
@@ -1092,7 +1093,7 @@ monster({
         if (s.phase === 'rejected') {
           rejT += dt;
           if (mv.standZ === null) mv.measure(attackPose, 12, rHead);
-          mv.rush(dt, headSide * WIN_X - mv.dx, mv.rejectTarget(s), 2.8, 4, 6, rejT < 0.7);
+          mv.rush(dt, mv.winX(headSide), mv.rejectTarget(s), 2.8, 4, 6, rejT < 0.7);
         } else mv.follow(dt, s.z, 0.9 * 1.4);
         mv.apply();
         if (mv.stepped) { if (s.phase === 'rejected') audio.wetStep(h.root.position); else audio.step(h.root.position, 0.6); }
