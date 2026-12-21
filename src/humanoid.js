@@ -85,9 +85,10 @@ const torsoGeo = () => cached('torso', () => loft([
   { y: 0.16, rx: 0.152, rz: 0.102 },
   { y: 0.30, rx: 0.172, rz: 0.112, cz: 0.004 },
   { y: 0.44, rx: 0.188, rz: 0.112, cz: 0.006 },
-  { y: 0.53, rx: 0.186, rz: 0.100, cz: 0.002 },
-  { y: 0.585, rx: 0.140, rz: 0.080 },
-  { y: 0.615, rx: 0.065, rz: 0.055 },
+  { y: 0.53, rx: 0.190, rz: 0.104, cz: 0.002 },
+  { y: 0.575, rx: 0.180, rz: 0.094 },        // shoulder line (meets the deltoid caps)
+  { y: 0.615, rx: 0.120, rz: 0.080 },        // trapezius slope
+  { y: 0.655, rx: 0.068, rz: 0.066, cz: -0.004 }, // base of a thick neck
 ], { sides: 10, capTop: true }));
 
 const pelvisGeo = () => cached('pelvis', () => loft([
@@ -97,7 +98,7 @@ const pelvisGeo = () => cached('pelvis', () => loft([
 ], { sides: 10, capBottom: true }));
 
 const neckGeo = () => cached('neck', () => unitY(loft([
-  { y: -0.01, rx: 0.05, rz: 0.048 }, { y: 0.11, rx: 0.044, rz: 0.044, cz: 0.004 },
+  { y: -0.01, rx: 0.066, rz: 0.064 }, { y: 0.06, rx: 0.06, rz: 0.06 }, { y: 0.13, rx: 0.055, rz: 0.056, cz: 0.006 },
 ], { sides: 8 }), 0.04, 0.1));
 
 const upperArmGeo = () => cached('uarm', () => unitY(loft([
@@ -105,8 +106,8 @@ const upperArmGeo = () => cached('uarm', () => unitY(loft([
   { y: -0.22, rx: 0.050, rz: 0.052 },
   { y: -0.10, rx: 0.058, rz: 0.058 },
   { y: -0.03, rx: 0.056, rz: 0.056 },
-  { y: 0.015, rx: 0.046, rz: 0.048 }, // rounded deltoid cap
-  { y: 0.045, rx: 0.022, rz: 0.024 },
+  { y: 0.012, rx: 0.054, rz: 0.054 }, // rounded deltoid cap, sinks into the shoulder line
+  { y: 0.03, rx: 0.036, rz: 0.04 },
 ], { sides: 8, capTop: true }), -0.15, 0.3));
 
 const foreArmGeo = () => cached('farm', () => unitY(loft([
@@ -262,7 +263,8 @@ export function makeHumanoid(opts = {}) {
   neck.add(sized(neckGeo(), M.skin, 0.04, 0.1));
 
   const head = new THREE.Group(); head.position.y = 0.09; neck.add(head);
-  const { skull, face } = buildHead(head, M, opts);
+  const headShape = new THREE.Group(); headShape.scale.setScalar(1.1); headShape.position.y = -0.01; head.add(headShape);
+  const { skull, face } = buildHead(headShape, M, opts);
 
   function makeArm(side) {
     const shoulder = new THREE.Group(); shoulder.position.set(0.235 * side, 0.56, 0); torso.add(shoulder);

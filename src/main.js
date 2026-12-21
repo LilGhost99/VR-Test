@@ -59,8 +59,6 @@ for (let i = 0; i < 2; i++) {
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]),
     new THREE.LineBasicMaterial({ color: 0xffaa66, transparent: true, opacity: 0.5 }));
   line.scale.z = 2; c.add(line);
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffaa66 }));
-  c.add(dot);
   c.userData.line = line;
   c.addEventListener('selectstart', () => onSelect(c));
   c.addEventListener('connected', (e) => { c.userData.input = e.data; });
@@ -113,6 +111,8 @@ window.addEventListener('resize', () => {
 const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]];
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
 const DESCENT_TIME = 4.6;
+const DOOR_FACE_Z = -1.105;   // outer face of the closed doors: nothing outside may cross it
+const visBox = new THREE.Box3();
 const camWorld = new THREE.Vector3();
 
 const game = {
@@ -137,6 +137,7 @@ const game = {
 
   intro() {
     this.setState('intro');
+    warmup();
     this.showPanel([
       { text: "DON'T LET IT IN", size: 58, color: '#c21b1b', gap: 18 },
       { text: 'You are going down. 20 floors.', size: 26 },
@@ -204,6 +205,8 @@ const game = {
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     this.corridor = this.makeCorridorFor(this.floor);
     this.corridor.group.position.y = 0;
+    elev.clearHandprints();
+    warmup();
     panel.mesh.visible = false;
     elev.setLight(1);
     scene.fog.color.setHex(0x050505);
@@ -243,8 +246,10 @@ const game = {
     if (this.corridor) this.corridor.group.position.y = s;
     if (this.nextCorridor) this.nextCorridor.group.position.y = s - COR.storey;
     // rattling cabin, stronger at full speed
-    elev.group.position.y = (Math.sin(this.t * 41) * 0.0018 + (Math.random() - 0.5) * 0.0016) * (0.3 + speed);
-    elev.group.rotation.z = Math.sin(this.t * 13) * 0.0009 * speed;
+    // smooth low-frequency sway (per-frame random noise reads as glitching in a headset)
+    elev.group.position.y = (Math.sin(this.t * 9.1) * 0.0012 + Math.sin(this.t * 3.7) * 0.0008) * (0.25 + speed);
+    elev.group.rotation.z = Math.sin(this.t * 2.3) * 0.0007 * speed;
+    if (this.stateT < 0.25) elev.group.position.y -= Math.sin(this.stateT / 0.25 * Math.PI) * 0.006; // start jolt
     if (Math.random() < 0.008 * speed) elev.setLight(0.35); else elev.setLight(1);
     if (u > 0.5 && !this.halfway) { this.halfway = true; elev.setDisplay(this.floor - 1, '▼'); }
     if (u >= 1) {
@@ -259,6 +264,7 @@ const game = {
 
   arrive() {
     this.floor -= 1;
+    this.travel = 0;
     elev.setDisplay(this.floor);
     audio.setMoving(false);
     audio.ding();
@@ -319,6 +325,10 @@ const game = {
   pressClose() {
     elev.pressAnim(1); setTimeout(() => elev.pressAnim(0), 150);
     if (this.state !== 'open') { audio.buzz(); return; }
+    const vv = this.visitor;
+    if (vv && vv.phase === 'enter' && vv.z > -1.5) { // too late: it's already in the doorway, the sensor keeps the door open
+      audio.buzz(); this.doorShake = 0.25; return;
+    }
     audio.click();
     this.setState('closing');
     this.doorTarget = 0;
@@ -327,8 +337,7 @@ const game = {
     if (v && !v.entered) {
       if (v.def.kind === 'monster') this.stats.blocked++; else this.stats.leftBehind++;
       this.callPhase(v, 'rejected');
-      const near = v.z > -4;
-      if (near) setTimeout(() => (v.def.kind === 'monster' ? audio.bang(v.inst.object.position) : audio.knock(v.inst.object.position)), 1300);
+      v.slam = { t: 0, cool: 0.4, contact: false };
     }
   },
 
@@ -364,10 +373,58 @@ const game = {
     if (inst.h && inst.gait !== 'custom') {
       if (v.moving) walkCycle(inst.h, v.walkPhase, 1); else idlePose(inst.h, v.t);
     }
+    if (v.phase === 'rejected') this.updateRejected(v, dt);
     try { inst.update && inst.update(dt, this.sInfo(v)); } catch (e) { console.error(e); }
+    this.doorCollide(v);
     // dread rises as things get close
     const s = this.sInfo(v);
     audio.setDread(Math.max(0.1, 1 - s.dist / 12) * (v.def.kind === 'monster' ? 1 : 0.4));
+  },
+
+  /** Closed (or closing) doors are solid: push the whole visitor (arms, heads, props) back outside. */
+  doorCollide(v) {
+    if (this.doorT > 0.97 && this.state !== 'closing' && this.state !== 'descending') return v.contact = false;
+    const o = v.inst.object;
+    o.updateMatrixWorld(true);
+    visBox.setFromObject(o);
+    const over = visBox.max.z - DOOR_FACE_Z;
+    v.contact = over > -0.01;
+    if (over > 0) {
+      o.position.z -= over;
+      if (!v.inst.ownsTransform) v.z -= over;
+    }
+    return v.contact;
+  },
+
+  /** Door shut in its face: monsters throw themselves at the door, humans come up and knock. */
+  updateRejected(v, dt) {
+    const sl = v.slam; if (!sl) return;
+    sl.t += dt; sl.cool -= dt;
+    if (this.doorT > 0.35 || this.travel > 1.6) return; // wait for the doors; stop once we're away
+    const monster = v.def.kind === 'monster';
+    if (v.inst.ownsTransform) { // can't drive it: just make noise against the door now and then
+      if (sl.cool <= 0) { sl.cool = monster ? 1.4 : 2.5; this.doorImpact(v, monster); }
+      return;
+    }
+    if (sl.cool > 0) { v.z -= (monster ? 0.35 : 0.1) * dt; return; } // backing off before the next hit
+    v.z += (monster ? 3.2 : 0.7) * dt; v.moving = !monster;
+    if (v.contact) {
+      this.doorImpact(v, monster);
+      sl.cool = monster ? 0.6 + Math.random() * 0.9 : 2.2 + Math.random();
+    }
+  },
+
+  doorImpact(v, monster) {
+    const p = v.inst.object.getWorldPosition(new THREE.Vector3());
+    p.z = DOOR_FACE_Z;
+    if (monster) {
+      audio.bang(p); this.doorShake = 0.4;
+      if (Math.random() < 0.45) elev.addHandprint();
+      if (Math.random() < 0.5) elev.setLight(0.3);
+      try { v.inst.onPhase && v.inst.onPhase('slam', this.sInfo(v)); } catch (e) { /* optional hook */ }
+    } else {
+      audio.knock(p, 3); this.doorShake = 0.08;
+    }
   },
 
   boardPassenger(v) {
@@ -507,6 +564,12 @@ const game = {
     if (this.doorT < this.doorTarget) this.doorT = Math.min(this.doorTarget, this.doorT + ds);
     else if (this.doorT > this.doorTarget) this.doorT = Math.max(this.doorTarget, this.doorT - ds);
     elev.setDoor(this.doorT);
+    if (this.doorShake > 0) {
+      this.doorShake = Math.max(0, this.doorShake - dt);
+      const a = this.doorShake * 0.02;
+      elev.doorL.position.x += (Math.random() - 0.5) * a; elev.doorR.position.x += (Math.random() - 0.5) * a;
+      elev.doorL.position.z = elev.doorR.position.z = -1.065 + Math.random() * a * 0.5;
+    } else elev.doorL.position.z = elev.doorR.position.z = -1.065;
 
     switch (this.state) {
       case 'descending': this.updateDescent(); break;
@@ -525,7 +588,8 @@ const game = {
           if (this.visitor && !this.visitor.entered) {
             // rejected visitor stays pressed to the glass until the cabin leaves
           }
-          if (this.stateT > 1.8) this.descend();
+          const angry = this.visitor && this.visitor.phase === 'rejected' && this.visitor.def.kind === 'monster';
+          if (this.stateT > (angry ? 3.2 : 1.8)) this.descend();
         }
         break;
       case 'jumpscare': this.updateJumpscare(dt); break;
@@ -543,6 +607,21 @@ const game = {
 };
 window.GAME = game;
 
+// Build every character + corridor once and compile their shaders up front, so nothing stalls mid-game
+// the first time a new kind of character or material appears.
+let warmed = false;
+function warmup() {
+  if (warmed) return; warmed = true;
+  const tmp = new THREE.Group(); tmp.position.set(0, -60, 0); scene.add(tmp);
+  for (const def of [...MONSTERS, ...HUMANS]) {
+    try { const inst = def.build(makeCtx(makeRng(7))); if (inst && inst.object) tmp.add(inst.object); } catch (e) { /* ignore */ }
+  }
+  for (const th of Object.keys(THEMES)) { const c = buildCorridor(th, makeRng(3), { floor: 5 }); tmp.add(c.group); }
+  tmp.add(buildLobby(makeRng(4)).group);
+  try { renderer.compile(scene, camera); } catch (e) { console.warn('warmup compile failed', e); }
+  tmp.removeFromParent();
+}
+
 // ---------------- hover + poke ----------------
 const pokePos = new THREE.Vector3(), btnPos = new THREE.Vector3();
 let pokeCooldown = 0;
@@ -553,9 +632,11 @@ function updateInput(dt) {
     elev.closeHit.getWorldPosition(btnPos);
     for (const c of controllers) {
       rayFrom(c);
-      const h = hitsClose();
-      hover ||= h;
-      c.userData.line.material.opacity = h ? 1 : 0.35;
+      const hit = raycaster.intersectObject(elev.closeHit, false)[0];
+      hover ||= !!hit;
+      // faint short pointer normally; a full beam only when it's on the CLOSE button
+      c.userData.line.scale.z = hit ? hit.distance : 0.25;
+      c.userData.line.material.opacity = hit ? 0.9 : 0.12;
     }
     hands.update();
     for (const tip of hands.tips) {
@@ -639,6 +720,6 @@ if (DEBUG) {
     look(y, p) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); renderer.render(scene, camera); },
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
-    game, scene, camera, renderer,
+    game, scene, camera, renderer, THREE,
   };
 }

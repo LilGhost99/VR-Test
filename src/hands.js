@@ -54,26 +54,33 @@ function buildHand(side) {
     fingers.push({ knuckle, mid, tip });
   }
   const thumbBase = new THREE.Group(); thumbBase.position.set(-0.006 * s, 0.035, -0.005); hand.add(thumbBase);
-  thumbBase.rotation.set(0.5, -0.5 * s, 0);
+  thumbBase.rotation.set(0.35, 0.35 * s, 0);
   thumbBase.add(box(m.skin, 0.022, 0.02, 0.04, 0, 0, -0.02));
   const thumbTip = new THREE.Group(); thumbTip.position.z = -0.04; thumbBase.add(thumbTip);
   thumbTip.add(box(m.skin, 0.019, 0.018, 0.03, 0, 0, -0.015));
 
-  // place the handshake hand around the controller grip: handle runs through the curled fist
-  hand.rotation.x = -0.75;
-  hand.position.set(0.02 * s, -0.01, 0.045);
+  // WebXR grip space: -Z runs along the held handle toward the thumb, +X is the back of the right hand,
+  // +Y points toward the forearm. In the handshake frame the handle runs along +Y (thumb on top) and the
+  // forearm along +Z, so rotate -90 deg about X. Origin = centre of the curled fingers (where the handle is).
+  // Attached to the TARGET-RAY space instead of the grip: its -Z is exactly where the user points and +Y is
+  // up, so a handshake hand (index along -Z, thumb up, back of the right hand to the right) can't come out
+  // flipped. Offset so the wrist sits behind / below the ray origin, roughly where the real hand is.
+  root.rotation.x = 0.35; // wrist dips a little below the pointing line
+  hand.position.set(0.012 * s, -0.035, 0.085);
 
   return {
     root, fingers, thumbBase, indexTip: fingers[0].tip,
     pose(trigger, squeeze, thumbDown) {
       // curl = rotation toward the palm (around Y); index follows trigger, rest follow grip
+      // positive rotation about Y swings -Z toward -X: the palm side of a right hand (mirrored for left)
       const c = (f, k) => {
-        f.knuckle.rotation.y = -s * k * 1.35;
-        f.mid.rotation.y = -s * k * 1.5;
+        f.knuckle.rotation.y = s * k * 1.3;
+        f.mid.rotation.y = s * k * 1.45;
       };
-      c(fingers[0], trigger * 0.9);
-      for (let i = 1; i < 4; i++) c(fingers[i], 0.25 + squeeze * 0.75);
-      thumbBase.rotation.y = -0.5 * s - (thumbDown ? 0.6 * s : 0);
+      c(fingers[0], 0.15 + trigger * 0.8);
+      for (let i = 1; i < 4; i++) c(fingers[i], 0.35 + squeeze * 0.65);
+      thumbBase.rotation.y = 0.35 * s + (thumbDown ? 0.45 * s : 0);
+      thumbBase.rotation.x = thumbDown ? 0.15 : 0.35;
     },
   };
 }
@@ -89,7 +96,7 @@ const JOINTS = [
 export function createHands(renderer, parent) {
   const slots = [];
   for (let i = 0; i < 2; i++) {
-    const grip = renderer.xr.getControllerGrip(i);
+    const grip = renderer.xr.getController(i); // target-ray space (see buildHand)
     parent.add(grip);
     const xrHand = renderer.xr.getHand(i);
     parent.add(xrHand);

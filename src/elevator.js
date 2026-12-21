@@ -148,8 +148,37 @@ export function buildElevator() {
   const light = new THREE.PointLight(0xffe8c8, 3.2, 6, 1.6);
   light.position.set(0, h - 0.2, 0.1); g.add(light);
 
+  // ---- bloody handprints left on the outside of the doors (they stay for the whole ride) ----
+  const printTex = [0, 1, 2].map((k) => canvasTex(32, 40, (x) => {
+    x.clearRect(0, 0, 32, 40);
+    x.fillStyle = 'rgba(95,8,8,0.9)';
+    // palm + fingers
+    x.beginPath(); x.ellipse(16, 27, 8, 9, 0, 0, 7); x.fill();
+    const fx = [9, 13.5, 18, 22.5], fl = [10, 13, 12, 9];
+    fx.forEach((f, i) => { x.fillRect(f - 1.6 + (k - 1) * i * 0.3, 20 - fl[i], 3.2, fl[i] + 2); });
+    x.save(); x.translate(8, 28); x.rotate(-0.9); x.fillRect(-1.5, -8, 3.2, 9); x.restore(); // thumb
+    // smears dripping down
+    x.fillStyle = 'rgba(80,5,5,0.7)';
+    for (let i = 0; i < 5; i++) x.fillRect(9 + Math.random() * 14, 30, 1.5, 4 + Math.random() * 10);
+    if (k === 2) { x.fillStyle = 'rgba(80,5,5,0.5)'; x.fillRect(6, 4, 20, 34); } // smeared print
+  }));
+  const printGeo = new THREE.PlaneGeometry(0.11, 0.14);
+  const prints = [];
+  function addHandprint() {
+    const panelObj = Math.random() < 0.5 ? doorL : doorR;
+    const m = new THREE.Mesh(printGeo, new THREE.MeshBasicMaterial({
+      map: printTex[Math.floor(Math.random() * 3)], transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    }));
+    m.position.set((Math.random() - 0.5) * 0.2, 1.2 + Math.random() * 0.6, -0.024);
+    m.rotation.set(0, Math.PI, (Math.random() - 0.5) * 0.8);
+    panelObj.add(m); prints.push(m);
+    if (prints.length > 10) prints.shift().removeFromParent();
+  }
+  function clearHandprints() { while (prints.length) prints.pop().removeFromParent(); }
+
   return {
-    group: g, doorL, doorR, closeBtn, closeHit, closeMat, light, lightPanel, setDisplay,
+    group: g, doorL, doorR, addHandprint, clearHandprints, closeBtn, closeHit, closeMat, light, lightPanel, setDisplay,
     /** t: 0 closed .. 1 open */
     setDoor(t) {
       const e = t * t * (3 - 2 * t);
