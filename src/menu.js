@@ -1,6 +1,7 @@
 // In-world menu that works in VR (laser pointer) and on flat screens (mouse).
 import * as THREE from 'three';
 import { loadProgress } from './progress.js';
+import { DEV, dev, visitorList, visitorName, LENGTHS } from './dev.js';
 
 /**
  * createMenu({ scene, camera, audio, renderer }) -> menu
@@ -251,6 +252,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       addButton('SETTINGS', y, () => nav(() => render('settings'))); y -= 0.125;
     }
     if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
+    if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.3, h: 0.075 });
     addText([{ text: `Floors: ${settings.floors}   ·   ${prog.unlocked > 1 ? `Nights survived: ${prog.unlocked - 1}   ·   ` : ''}Headphones recommended`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
   }
 
@@ -305,6 +307,27 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('RESUME', y, act('resume')); y -= 0.13;
     addButton('RESTART', y, act('restart')); y -= 0.13;
     addButton('MAIN MENU', y, act('title'));
+    if (DEV) addButton('DEV', -0.3, () => nav(() => render('dev')), { w: 0.3, h: 0.075 });
+  }
+
+  let devFrom = 'title';
+  function buildDev() {
+    addBackground(1.0);
+    addTitle('DEV MODE', 0.4, 0.08, '#d23a1a');
+    const row = (label, sub, x, y, fn, w = 0.5) => addButton(label, y, () => nav(() => { fn(); render('dev'); }), { w, h: 0.105, x, sub: `< ${sub} >` });
+    const cycle = (key, list) => () => { dev[key] = list[(list.indexOf(dev[key]) + 1) % list.length]; };
+    const vis = visitorList(), move = (d) => () => { dev.visitor = vis[(vis.indexOf(dev.visitor) + d + vis.length) % vis.length]; };
+    addButton('<', 0.27, () => nav(() => { move(-1)(); render('dev'); }), { w: 0.13, h: 0.105, x: -0.465 });
+    addButton('>', 0.27, () => nav(() => { move(1)(); render('dev'); }), { w: 0.13, h: 0.105, x: 0.465 });
+    addButton('VISITOR', 0.27, () => nav(() => { dev.visitor = null; render('dev'); }), { w: 0.76, h: 0.105, sub: visitorName(dev.visitor) });
+    row('NIGHT', dev.night, -0.28, 0.14, cycle('night', [1, 2, 3, 4]));
+    row('LENGTH', LENGTHS[dev.length], 0.28, 0.14, cycle('length', [20, 5, 2]));
+    row('POWER CUTS', { normal: 'NORMAL', all: 'EVERY FLOOR', none: 'NEVER' }[dev.dark], -0.28, 0.01, cycle('dark', ['normal', 'all', 'none']));
+    row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.01, cycle('impostor', ['normal', 'first', 'none']));
+    row("CAN'T DIE", dev.immortal ? 'ON' : 'OFF', -0.28, -0.12, cycle('immortal', [true, false]));
+    row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, -0.12, cycle('ammo', [true, false]));
+    addButton('START TEST', -0.26, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.115 });
+    addButton('BACK', -0.385, () => nav(() => render(devFrom)), { w: 0.3, h: 0.08 });
   }
 
   function statsLines(s = {}) {
@@ -361,8 +384,9 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
 
   function render(s) {
     clear();
+    if (s === 'dev' && screen !== 'dev') devFrom = screen;
     screen = s;
-    ({ title: buildTitle, howto: buildHowTo, settings: buildSettings, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
+    ({ title: buildTitle, howto: buildHowTo, settings: buildSettings, dev: buildDev, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
   }
 
   const _v = new THREE.Vector3();

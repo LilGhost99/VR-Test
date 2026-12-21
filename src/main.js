@@ -17,6 +17,7 @@ import { buildPistol } from './gun.js';
 import { makeRagdoll, ZONE } from './ragdoll.js';
 import { createFlashlight, makeReact, applyReact, undoReact, scheduleOutages, OUTAGE, sfx as lightSfx } from './flashlight.js';
 import { createHaptics } from './haptics.js';
+import { DEV, devFeatures, devSchedule } from './dev.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -296,6 +297,7 @@ const game = {
     const nImp = Math.min(cand.length, this.features.impostors || 0); // per night (progress.js)
     for (let i = 0; i < nImp; i++) { const e = cand.splice(Math.floor(rng() * cand.length), 1)[0]; e.impostor = true; }
     if (this.features.flashlight) scheduleOutages(this.schedule, this.seed); // floors where the power dies (own random stream)
+    if (this.devRun) devSchedule(this.schedule, this.devRun, rng);
   },
 
   makeCorridorFor(floor) {
@@ -329,11 +331,13 @@ const game = {
 
   /** opts.night: play that night (tests / menu); otherwise the saved current night. */
   start(opts = {}) {
-    START_FLOOR = menu.settings.floors || 20;
+    const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // ?dev menu (dev.js)
+    START_FLOOR = dv ? dv.length : menu.settings.floors || 20;
     menu.hide();
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
     this.features = featuresForNight(this.night);
-    setCurrentNight(this.night); // only sticks for unlocked nights
+    if (dv) devFeatures(this.features, dv);
+    else setCurrentNight(this.night); // only sticks for unlocked nights
     this.resetRun();
     this.applyFeatures();
     this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0, impostors: 0, kicked: 0 };
@@ -1130,7 +1134,8 @@ const game = {
     if (!this.gunOn() || this.paused || menuOpen()) return null;
     if (['intro', 'gameover', 'jumpscare'].includes(this.state)) return null;
     if (this.ammo <= 0) { audio.dryClick(); gun.dry(); haptics.play('dry', 'right'); return 'empty'; }
-    this.ammo--; gun.setAmmo(this.ammo);
+    if (!(this.devRun && this.devRun.ammo)) this.ammo--;
+    gun.setAmmo(this.ammo);
     gun.fire(); audio.gunshot(); haptics.play('shot', 'right');
     // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
     if (this.state !== 'descending') { this.cabin(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') this.cabin(1); }, 60); }
@@ -1366,14 +1371,14 @@ const game = {
    *  Visitors get onPhase('jumpscare') at the start and can read s.scareT / s.scareStage
    *  ('cut' | 'lunge' | 'freeze' | 'shake' | 'black') in update() to add their own beat. */
   jumpscare() {
-    const v = this.visitor;
+    const v = this.visitor, prev = { state: this.state, stateT: this.stateT };
     this.setState('jumpscare');
     if (v.react) undoReact(v.react);
     if (this.outage) elev.light.color.copy(CAB_COLOR); // the scare lights are the normal ones, the hall behind stays dark
     v.entered = true;
     attachUpright(scene, v.inst.object);
     const o = v.inst.object;
-    this.scare = { v, t: 0, stage: 'cut', from: o.position.clone(), fromRy: o.rotation.y, last: o.position.clone() };
+    this.scare = { v, prev, t: 0, stage: 'cut', from: o.position.clone(), fromRy: o.rotation.y, last: o.position.clone() };
     this.callPhase(v, 'jumpscare');
     elev.setLight(0.0); audio.lightPop(); haptics.scare('cut');
     audio.setDread(1); audio.setPresence && audio.setPresence(1);
@@ -1453,6 +1458,7 @@ const game = {
       vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
       elev.group.position.set(0, 0, 0);
       this.scare = null;
+      if (this.devRun && this.devRun.immortal) { this.surviveScare(sc); return; }
       this.setState('gameover');
       const tip = this.lightTip(sc.v);
       this.endOutage(); flash.set(false, true);
@@ -1463,9 +1469,20 @@ const game = {
     }
   },
 
+  /** Dev mode "can't die": the scare plays, then the ride goes on from where it was. */
+  surviveScare(sc) {
+    if (this.visitor === sc.v) this.visitor = null;
+    this.fearPulse = 0; this.cabin(1);
+    audio.setDread(0.1); audio.setPresence && audio.setPresence(0);
+    this.autoCloseAt = null;
+    if (sc.prev.state === 'descending') { this.setState('descending'); this.stateT = sc.prev.stateT; audio.setMoving(true); }
+    else if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; }
+    else { this.setState('closing'); this.doorTarget = 0; audio.door(); }
+  },
+
   win() {
     this.setState('win');
-    completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
+    if (!this.devRun) completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
     audio.setDread(0);
     // everyone who rode down with you walks out into the night first
     for (const p of this.passengers) if (p.state !== 'leaving') this.passengerLeave(p);
@@ -1589,8 +1606,8 @@ const menu = createMenu({ scene, camera, audio, renderer });
 menu.onAction = (action, value) => {
   audio.click();
   if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
-  else if (action === 'restart') game.start({ night: game.night }); // try again = same night
-  else if (action === 'nextnight') game.start({ night: game.night + 1 });
+  else if (action === 'restart') game.start({ night: game.night, dev: game.devRun }); // try again = same night
+  else if (action === 'nextnight') game.start({ night: game.night + 1, dev: game.devRun });
   else if (action === 'resume') { menu.hide(); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
   else if (action === 'explore') { menu.hide(); game.exploring = true; } // walk out into the courtyard; B/Y brings the menu back
@@ -1605,7 +1622,7 @@ function warmup() {
   if (warmed) return; warmed = true;
   warmPass();
   // night 4 is next (or unlocked): also build the shader variants with the flashlight's extra light now, while idle
-  if (loadProgress().unlocked >= 3 && !flash.enabled) { flash.setEnabled(true); warmFlash(); flash.setEnabled(false); }
+  if ((DEV || loadProgress().unlocked >= 3) && !flash.enabled) { flash.setEnabled(true); warmFlash(); flash.setEnabled(false); }
 }
 // one hidden material per shader variant, kept alive so three.js doesn't throw the compiled program away
 let flashWarm = false; const keepAlive = [];
