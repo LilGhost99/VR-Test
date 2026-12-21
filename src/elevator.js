@@ -39,10 +39,11 @@ export function buildElevator() {
   g.add(box(wallM, sideW, h, 0.06, -(doorW / 2 + sideW / 2), h / 2, fz));
   g.add(box(wallM, sideW, h, 0.06, (doorW / 2 + sideW / 2), h / 2, fz));
   g.add(box(wallM, doorW, h - doorH, 0.06, 0, doorH + (h - doorH) / 2, fz));
-  // door frame trim
-  g.add(box(trimM, 0.05, doorH, 0.1, -doorW / 2 - 0.025, doorH / 2, fz));
-  g.add(box(trimM, 0.05, doorH, 0.1, doorW / 2 + 0.025, doorH / 2, fz));
-  g.add(box(trimM, doorW + 0.1, 0.05, 0.1, 0, doorH + 0.025, fz));
+  // door frame trim: it stands proud of the wall on every side (inset into the opening, in front of the wall
+  // face, below the header) so no face is coplanar with the wall -> no flicker when you look at the frame up close
+  g.add(box(trimM, 0.07, doorH + 0.02, 0.12, -doorW / 2 - 0.015, doorH / 2 - 0.01, fz + 0.005));
+  g.add(box(trimM, 0.07, doorH + 0.02, 0.12, doorW / 2 + 0.015, doorH / 2 - 0.01, fz + 0.005));
+  g.add(box(trimM, doorW + 0.16, 0.07, 0.12, 0, doorH + 0.015, fz + 0.005));
   // threshold
   g.add(box(mat({ color: 0x3a3a3a }), doorW, 0.02, 0.2, 0, 0.0, fz - 0.05));
 
@@ -72,8 +73,8 @@ export function buildElevator() {
   g.add(doorL, doorR);
   // hide the slid-open door panels behind a pocket wall on the outside
   const pocketM = mat({ color: 0x141414 });
-  g.add(box(pocketM, sideW + 0.1, h, 0.02, -(doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.11));
-  g.add(box(pocketM, sideW + 0.1, h, 0.02, (doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.11));
+  g.add(box(pocketM, sideW + 0.1, h, 0.006, -(doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.093));
+  g.add(box(pocketM, sideW + 0.1, h, 0.006, (doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.093));
 
   // ---- control panel (src/cabin/panel.js) + signage (src/cabin/signs.js) ----
   const ctrlPanel = buildPanel();
