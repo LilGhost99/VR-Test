@@ -222,7 +222,9 @@ export function buildPanel() {
 
   // backing frame (proud of the wall) + faceplate with its own thickness: two stepped layers of relief
   cp.add(box(frameM, PW + 0.024, PH + 0.024, BACK_T, 0, PY, BACK_T / 2));
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(PW, PH, FACE_T), [sideM, sideM, sideM, sideM, faceM, sideM]);
+  const plateGeo = new THREE.BoxGeometry(PW, PH, FACE_T);
+  plateGeo.clearGroups(); plateGeo.addGroup(0, 24, 0); plateGeo.addGroup(24, 6, 1); // sides + painted face (back hidden)
+  const plate = new THREE.Mesh(plateGeo, [sideM, faceM]);
   plate.position.set(0, PY, BACK_T + FACE_T / 2);
   cp.add(plate);
 
@@ -255,11 +257,14 @@ export function buildPanel() {
   // ---- buttons ----
   const buttons = {};
   const pressables = [];
+  const btnSideMat = mat({ color: 0x6b6f64, metal: true });
   /** A square or rectangular button: dark well rim + a protruding box button with a painted face. */
   function button(name, x, y, w, h, faceMat) {
     frameStrips(cp, frameM, w + 0.006, h + 0.006, 0.005, 0.006, x, y, FZ + 0.003);
-    const sideMat = mat({ color: 0x6b6f64, metal: true });
-    const btn = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.01), [sideMat, sideMat, sideMat, sideMat, faceMat, sideMat]);
+    // 2 draw groups instead of 6: the four sides (one shared material) + the painted face; the back is never seen
+    const geo = new THREE.BoxGeometry(w, h, 0.01);
+    geo.clearGroups(); geo.addGroup(0, 24, 0); geo.addGroup(24, 6, 1);
+    const btn = new THREE.Mesh(geo, [btnSideMat, faceMat]);
     const rest = FZ + 0.005;
     btn.position.set(x, y, rest);
     cp.add(btn);

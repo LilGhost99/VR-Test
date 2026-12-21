@@ -11,6 +11,14 @@ function box(m, w, h, d, x, y, z) {
 /** Per-corridor clone of a cached texture with its own repeat. Owned by the corridor (disposed with it). */
 function tiled(tex, rx, ry) { const t = tex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; t.userData.owned = true; return t; }
 
+/** Visual signature of a material (two materials with the same key render identically). */
+function matKey(m) {
+  const c = (x) => (x && x.isColor ? x.getHexString() : '');
+  return [m.type, c(m.color), c(m.emissive), m.map ? m.map.uuid : '', m.alphaMap ? m.alphaMap.uuid : '', m.side,
+    m.transparent, m.opacity, m.alphaTest, m.depthWrite, m.depthTest, m.flatShading, m.vertexColors, m.fog,
+    m.polygonOffset, m.polygonOffsetFactor, m.visible, m.wireframe].join('|');
+}
+
 /**
  * Merge every static mesh under `root` that shares a material into one mesh per material (transforms baked,
  * UVs untouched, so per-material texture repeats look identical). Meshes (or ancestors) with userData.keep stay
@@ -24,13 +32,17 @@ export function bakeStatic(root) {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
     for (let a = o; a && a !== root; a = a.parent) if (a.userData.keep) return;
     if (Array.isArray(o.material)) return;
-    if (!groups.has(o.material)) groups.set(o.material, []);
-    groups.get(o.material).push(o);
+    // group by what the material LOOKS like, not by object identity: many builders make a fresh but
+    // identical mat({ color }) per piece, and each one would otherwise cost its own draw call
+    const k = matKey(o.material);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(o);
   });
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const m = new THREE.Matrix4();
-  for (const [material, meshes] of groups) {
+  for (const [, meshes] of groups) {
     if (meshes.length < 2) continue;
+    const material = meshes[0].material;
     const geos = meshes.map((o) => {
       let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);

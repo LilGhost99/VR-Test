@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mat, flat, TEX, canvasTex, PAL } from './psx.js';
 import { buildPanel } from './cabin/panel.js';
 import { buildSigns } from './cabin/signs.js';
+import { bakeStatic } from './corridor.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 function box(m, w, h, d, x, y, z) {
@@ -191,6 +192,13 @@ export function buildElevator() {
     }
   }
   function clearDecals() { while (decals.length) decals.pop().removeFromParent(); }
+
+  // merge every static cabin mesh that shares a material (walls, trims, rails, plates, signs, panel plate);
+  // doors slide, the CLOSE hit box is raycast and the buttons press, so they stay separate
+  doorL.userData.keep = doorR.userData.keep = true;
+  closeHit.userData.keep = true;
+  lightPanel.userData.keep = true;
+  bakeStatic(g);
 
   return {
     group: g, doorL, doorR, addDecal, updateDecals, clearDecals,
