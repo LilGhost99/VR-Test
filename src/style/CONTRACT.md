@@ -33,15 +33,18 @@ armL is on -X, armR on +X. Monsters rotate/scale these groups and add their own 
 ## 2. `src/style/face.js`  (FACE agent)
 - `buildHead(head, M, opts) -> { skull, face }` — adds skull mesh, face, ears/nose, hair to `head` group.
 - `face` object API (MUST keep): `{ mesh, canvas, ctx, tex, draw(fn), human(extra) }`
-  - canvas is 64x80 real pixels, but `draw(fn)` calls `fn(g, 32, 40)` with `g` pre-scaled x2
-    (`imageSmoothingEnabled=false`) — monsters paint in 32x40 logical coordinates.
+  - canvas is 32x40 real pixels; `draw(fn)` calls `fn(g, 32, 40)`.
   - `human(extra)` repaints the default human face (opts.faceOpts + extra).
 - `drawHumanFace(g, w, h, o)` — paints a detailed human face covering (0,0,w,h) of `g`. Paint the detail on
   a 64x80 offscreen canvas and `g.drawImage(off, 0, 0, w, h)` so it stays hi-res under the x2 scale.
   `o`: skinCss, browCss, irisCss, mouthCss, eyeY (logical, default 17), eyeSpread (default 6), beard, age (0..1), female.
   Monsters draw ON TOP of this in logical coords: eyes around y≈16–19, x = 16±6; mouth around y≈28–30.
-- Hair styles (opts.hairStyle): 'short' | 'swoop' (like the reference: side-swept brown) | 'buzz' | 'bald' |
-  'bob' | 'long' | 'ponytail' | 'helmet' (yellow hardhat) | 'cap' (opts.capColor). Colour opts.hair.
+- Hair (hair.js, opts.hairStyle): crop, buzz, side, slick, messy, curly, afro, balding, receding, bob, long, wavy, ponytail, bun,
+  braids, helmet (opts.helmetColor), cap / beanie / hood (opts.capColor), bald (coarse head for masks). Old names 'short' and
+  'swoop' pick a fitting cut from the seed. Colour opts.hair; opts.hairLen, hairBand, beard3d ('moustache' | 'full' | 'long'),
+  beardColor, glasses (colour | true), glassesShape ('square' | 'round').
+- Face traits (opts.faceOpts, otherwise from opts.seed): brow, lid, lips, mouthW, curl, cheek, freckles, mole, age, beard, jaw, nose,
+  ears, tired. Expressions: `face.human({ blink, look, mood })`; `face.overlay` is painted over every expression.
 - Face texture must look right on whatever front surface the skull has (a slightly curved patch is fine).
 
 ## 3. `src/style/clothes.js` + `outfit()` in `src/visitors/kit.js`  (CLOTHES agent)
@@ -58,9 +61,13 @@ Texture UV convention (BODY agent maps UVs to match):
 - Torso / jacket / limb textures are WRAP textures: u goes around the part (u=0.5 is the FRONT, +Z;
   u=0 and 1 the back centre, u=0.25 the part's +X side), v=0 at the bottom, v=1 at the top.
 - Pants texture: one leg; v=0 hem, v=1 waist. Torso texture: v=0 waist, v=1 collar.
-- 64x128 for torso/pants, 32x64 for arms, NearestFilter (use `canvasTex` from psx.js).
+- 64x32 torso, 32x64 legs, 16x16 arms, 32x24 shoes (side view, sole strip, top view), NearestFilter (use `canvasTex` from psx.js).
 Opts accepted (old ones must keep working): skin, hair, shirt, pants, shoes, jacket (color|false),
 skirt (color|false), seed, plus new: top ('tee'|'tee-long'|'hoodie'|'dress-shirt'|'scrubs'|'sweater'),
 undershirt (color), print ('none'|'logo'|'skull'|'stripe'|'text'), printColor, pantsStyle
 ('jeans'|'baggy'|'slacks'|'scrubs'), denim (true for blue jeans look). Invent prints — no real brands.
 `outfit(rng, extra)` returns random believable opts using these.
+
+Also accepted: female, wear ([...] see wear.js), vest (jacket without sleeves), gloves (colour), socks (colour), sockHigh, watch,
+jacketStyle 'plain' | 'blazer' | 'leather' | 'denim' | 'work' | 'hivis' | 'knit'.
+Head-worn things = one mesh, torso-worn things = one mesh. `M.skinV` has baked vertex shading: only use it on geometry with colours.
