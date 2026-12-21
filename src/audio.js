@@ -164,6 +164,8 @@ export class Audio {
   }
   click() { if (!this.ready) return; const o = this._plain(0.4); this._noise(o, this.now, 0.05, { type: 'highpass', f: 2000, vol: 0.8 }); }
   buzz() { if (!this.ready) return; const o = this._plain(0.25); this._tone(o, this.now, 0.25, { type: 'square', f: 110, vol: 0.2 }); }
+  /** A storey goes by without stopping. */
+  passFloor() { if (!this.ready) return; const o = this._plain(0.35), t = this.now; this._noise(o, t, 0.5, { type: 'bandpass', f: 240, f2: 110, q: 1.5, a: 0.18, vol: 0.9 }); this._tone(o, t, 0.12, { type: 'square', f: 880, vol: 0.05 }); }
   thunk() { if (!this.ready) return; const o = this._plain(0.8); this._noise(o, this.now, 0.4, { f: 120, vol: 1 }); this._tone(o, this.now, 0.4, { f: 60, f2: 35, vol: 0.4 }); }
   step(p, heavy = 0.5) {
     if (!this.ready) return; const o = this._out(p, 0.5 + heavy * 0.6);

@@ -23,7 +23,7 @@ import { DEV, devFeatures, devSchedule } from './dev.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
-let START_FLOOR = 20; // set from the menu's floors setting when a run starts
+let START_FLOOR = 20; // where a run starts (the DEV page can start lower)
 
 // ---------------- renderer / scene ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
@@ -190,7 +190,7 @@ window.addEventListener('resize', () => {
 // ---------------- game ----------------
 const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]];
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
-const DESCENT_TIME = 4.6;
+const DESCENT_TIME = [0, 4.5, 5.7, 6.8]; // seconds for a ride of 1 / 2 / 3 storeys
 const DOOR_FACE_Z = -1.105;   // outer face of the closed doors: nothing outside may cross it
 const visBox = new THREE.Box3(), _cv = new THREE.Vector3();
 /** Shortest signed angle from a to b, always in [-PI, PI] (JS % keeps the sign, which made people spin the long way). */
@@ -270,7 +270,13 @@ const game = {
 
   buildSchedule() {
     const rng = makeRng(this.seed);
-    const n = START_FLOOR - 1; // floors 20..2
+    // the cabin does not stop everywhere: each night has its number of stops and skips a random 0-2 storeys between them
+    const dv = this.devRun, whole = dv && dv.length < 20;
+    const k0 = { 10: 0.7, 30: 1.4 }[menu.settings.floors] || 1; // settings: short / normal / long night
+    const n = whole ? START_FLOOR - 1 : Math.max(5, Math.min(START_FLOOR - 1, Math.round((this.features.stops || START_FLOOR - 1) * k0)));
+    const drop = new Array(n).fill(1); // storeys from stop i to the next one (the last: to the courtyard)
+    const dr = makeRng((this.seed ^ 0x51a7e) >>> 0);
+    for (let left = START_FLOOR - 1 - n; left > 0;) { const i = Math.floor(dr() * n); if (drop[i] < 3) { drop[i]++; left--; } }
     const kinds = [];
     const nH = Math.round(n * 0.42), nM = Math.round(n * 0.47);
     for (let i = 0; i < nH; i++) kinds.push('human');
@@ -280,16 +286,24 @@ const game = {
     // first floor is a human, second a monster (teach the rules)
     const fix = (idx, k) => { const j = kinds.indexOf(k, idx); if (j >= 0) [kinds[idx], kinds[j]] = [kinds[j], kinds[idx]]; };
     fix(0, 'human'); fix(1, 'monster');
+    // enough people early on for tonight's impostors: it must get on with at least five stops left to show its tells
+    const lastImp = Math.max(2, n - 5), early = () => kinds.reduce((c, k, i) => c + (k === 'human' && i >= 2 && i <= lastImp), 0);
+    while (early() < Math.min(this.features.impostors || 0, lastImp - 1)) {
+      const spots = kinds.map((k, i) => i).filter((i) => i >= 2 && i <= lastImp && kinds[i] !== 'human'), i = spots[Math.floor(rng() * spots.length)];
+      const j = kinds.findIndex((k, q) => q > lastImp && k === 'human');
+      if (j >= 0) [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; else kinds[i] = 'human';
+    }
     const usedM = new Set(), usedH = new Set();
     const themes = Object.keys(THEMES);
+    let at = START_FLOOR;
     this.schedule = kinds.map((k, i) => {
-      const floor = START_FLOOR - i;
+      const floor = at, to = at -= drop[i];
       let def = null;
       if (k === 'monster' && MONSTERS.length) {
         const want = Math.min(3, 1 + Math.floor((i / n) * 3) + (this.features.monsterBias || 0)); // difficulty ramps 1 -> 3 (later nights: tougher)
         let pool = MONSTERS.filter((m) => !usedM.has(m.id));
         if (!pool.length) { usedM.clear(); pool = MONSTERS.slice(); }
-        pool.sort((a, b) => Math.abs(a.difficulty - want) - Math.abs(b.difficulty - want) || rng() - 0.5);
+        pool.sort((a, b) => Math.abs(a.difficulty - want) - Math.abs(b.difficulty - want));
         const best = pool.filter((m) => Math.abs(m.difficulty - want) === Math.abs(pool[0].difficulty - want));
         def = best[Math.floor(rng() * best.length)]; usedM.add(def.id);
       } else if (k === 'human' && HUMANS.length) {
@@ -297,10 +311,10 @@ const game = {
         if (!pool.length) { usedH.clear(); pool = HUMANS.slice(); }
         def = pool[Math.floor(rng() * pool.length)]; usedH.add(def.id);
       }
-      return { floor, kind: def ? k : 'empty', def, theme: themes[Math.floor(rng() * themes.length)], seed: Math.floor(rng() * 1e9) };
+      return { floor, to, kind: def ? k : 'empty', def, theme: themes[Math.floor(rng() * themes.length)], seed: Math.floor(rng() * 1e9) };
     });
     // impostors: a "human" that is not. Never the tutorial floors, and early enough to show its tells before the ground floor.
-    const cand = this.schedule.filter((e, i) => i >= 2 && e.kind === 'human' && e.floor >= 7);
+    const cand = this.schedule.filter((e, i) => i >= 2 && i <= lastImp && e.kind === 'human');
     const nImp = Math.min(cand.length, this.features.impostors || 0); // per night (progress.js)
     for (let i = 0; i < nImp; i++) { const e = cand.splice(Math.floor(rng() * cand.length), 1)[0]; e.impostor = true; }
     if (this.features.flashlight) scheduleOutages(this.schedule, this.seed); // floors where the power dies (own random stream)
@@ -328,7 +342,7 @@ const game = {
     if (this.scare) { disposeObject(this.scare.v.inst.object); this.scare = null; }
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     if (this.corridor) this.corridor.group.position.y = 0;
-    this.halfway = false; this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
+    this.dropShaft(); this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
     this.autoCloseAt = null; this.paused = false; this.exploring = false;
     elev.group.position.y = 0; elev.group.rotation.z = 0;
     elev.clearDecals(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
@@ -339,7 +353,7 @@ const game = {
   /** opts.night: play that night (tests / menu); otherwise the saved current night. */
   start(opts = {}) {
     const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // DEV page (dev.js)
-    START_FLOOR = dv ? dv.length : menu.settings.floors || 20;
+    START_FLOOR = dv ? dv.length : 20;
     menu.hide();
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
     this.features = featuresForNight(this.night);
@@ -533,40 +547,57 @@ const game = {
     elev.setDisplay(this.floor > START_FLOOR ? START_FLOOR : this.floor, '▼');
     // build the storey below now; it slides up into place while the old one slides away
     if (this.nextCorridor) this.nextCorridor.dispose();
-    this.nextCorridor = this.makeCorridorFor(this.floor - 1);
-    this.nextCorridor.group.position.y = -COR.storey;
+    this.dropShaft();
+    const here = this.schedule.find((e) => e.floor === this.floor);
+    this.toFloor = Math.max(1, here && here.to ? here.to : this.floor - 1);
+    const d = this.drops = this.floor - this.toFloor;
+    this.rideT = (DESCENT_TIME[d] || 1.6 * d + 2) * (0.92 + Math.random() * 0.2);
+    // the storeys it does not stop at slide past the windows
+    for (let k = 1; k < d; k++) { const c = this.makeCorridorFor(this.floor - k); c.group.position.y = -COR.storey * k; this.shaft.push({ c, at: COR.storey * k }); }
+    this.nextCorridor = this.makeCorridorFor(this.toFloor);
+    this.nextCorridor.group.position.y = -COR.storey * d;
     if (this.nextCorridor.setTall) this.nextCorridor.setTall(false);
     this.travel = 0;
   },
 
   /** Returns the corridor whose lights/fog should be active right now. */
   activeCorridor() {
-    if (this.state === 'descending' && this.nextCorridor && this.travel > COR.storey * 0.5) return this.nextCorridor;
+    if (this.state === 'descending' && this.nextCorridor && this.travel > COR.storey * 0.5) {
+      const k = Math.round(this.travel / COR.storey), p = this.shaft.find((q) => Math.round(q.at / COR.storey) === k);
+      return p ? p.c : this.nextCorridor;
+    }
     return this.corridor || this.nextCorridor;
   },
 
+  /** Storeys being passed without stopping. */
+  shaft: [],
+  dropShaft() { for (const p of this.shaft) p.c.dispose(); this.shaft = []; this.passed = 0; },
+
   updateDescent() {
-    const T = DESCENT_TIME;
+    const T = this.rideT || DESCENT_TIME[1], total = COR.storey * (this.drops || 1);
     if (this.gearHold && this.stateT < -1.2 && this.t - this.startT > 4 && gear.done()) { this.gearHold = false; this.stateT = -1.2; }
     const u = Math.max(0, Math.min(1, this.stateT / T)); // stateT < 0: held (night title card)
-    const s = COR.storey * (0.5 - 0.5 * Math.cos(Math.PI * u)); // ease in / ease out
+    const s = total * (0.5 - 0.5 * Math.cos(Math.PI * u)); // ease in / ease out
     const speed = Math.sin(Math.PI * u);
     if (this.stateT > 0 && this.stateT - this.dtLast <= 0) haptics.play('liftStart'); // first moving frame
     this.travel = s;
     if (this.corridor) this.corridor.group.position.y = s;
     if (this.nextCorridor) {
-      this.nextCorridor.group.position.y = s - COR.storey;
-      if (this.nextCorridor.setTall) this.nextCorridor.setTall(s > COR.storey * 0.5); // courtyard: see patio.js
+      this.nextCorridor.group.position.y = s - total;
+      if (this.nextCorridor.setTall) this.nextCorridor.setTall(s > total - COR.storey * 0.5); // courtyard: see patio.js
     }
+    for (const p of this.shaft) { p.c.group.position.y = s - p.at; p.c.group.visible = Math.abs(s - p.at) < COR.storey * 1.3; }
+    if (this.corridor) this.corridor.group.visible = s < COR.storey * 1.3;
     // rattling cabin, stronger at full speed
     // smooth low-frequency sway (per-frame random noise reads as glitching in a headset)
     elev.group.position.y = (Math.sin(this.t * 9.1) * 0.0012 + Math.sin(this.t * 3.7) * 0.0008) * (0.25 + speed);
     elev.group.rotation.z = Math.sin(this.t * 2.3) * 0.0007 * speed;
     if (this.stateT >= 0 && this.stateT < 0.25) elev.group.position.y -= Math.sin(this.stateT / 0.25 * Math.PI) * 0.006; // start jolt
     if (Math.random() < 0.008 * speed) this.cabin(0.35); else this.cabin(1);
-    if (u > 0.5 && !this.halfway) { this.halfway = true; elev.setDisplay(this.floor - 1, '▼'); }
+    const pass = Math.min(this.drops || 1, Math.round(s / COR.storey));
+    if (pass !== this.passed) { this.passed = pass; elev.setDisplay(this.floor - pass, '▼'); if (pass < this.drops) audio.passFloor(); }
     if (u >= 1) {
-      this.halfway = false;
+      this.dropShaft();
       elev.group.position.y = 0; elev.group.rotation.z = 0;
       if (this.corridor) this.corridor.dispose();
       this.corridor = this.nextCorridor; this.nextCorridor = null;
@@ -576,7 +607,7 @@ const game = {
   },
 
   arrive() {
-    this.floor -= 1;
+    this.floor = this.toFloor || this.floor - 1; this.toFloor = 0;
     this.travel = 0;
     elev.setDisplay(this.floor);
     audio.setMoving(false);
@@ -1617,6 +1648,7 @@ const game = {
     gear.update(dt);
     if (this.corridor) this.corridor.update(dt);
     if (this.nextCorridor) this.nextCorridor.update(dt);
+    for (const p of this.shaft) p.c.update(dt);
     this.applyCorridorLights();
     // passengers leave on arrival if crowded
     if (this.state === 'open' && this.stateT < dt * 1.5 && this.passengers.length >= 3) {
@@ -1865,7 +1897,7 @@ if (DEBUG) {
       const pool = kind === 'monster' ? MONSTERS : HUMANS;
       const def = id ? [...MONSTERS, ...HUMANS].find((d) => d.id === id) : pool[0];
       game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed, dark, impostor }];
-      game.floor = floor + 1; game.passengers = []; game.autoCloseAt = null;
+      game.floor = floor + 1; game.toFloor = 0; game.dropShaft(); game.passengers = []; game.autoCloseAt = null;
       for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear();
       gear.reset(game.features, 3); gear.ready(); // everything in hand and loaded
       if (torch != null) flash.set(torch, true);

@@ -135,6 +135,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   scene.add(root);
   const content = new THREE.Group(); root.add(content);
 
+  const LONG = { 10: 'SHORT', 20: 'NORMAL', 30: 'LONG' }; // settings.floors: kept for old saves, now scales the stops per night
   const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2, vibration: 'full' }; // vibration: 'off' | 'low' | 'full'
   try {
     const saved = JSON.parse(localStorage.getItem('dlii-settings') || 'null');
@@ -228,7 +229,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 1.0;
     addBackground(h);
     addTitle("DON'T LET IT IN", 0.36, 0.13);
-    addText([{ text: '— 20 floors down. Something is waiting on every one. —', size: 0.026, color: '#9a8f86', bold: false }], 0.245, 0.05);
+    addText([{ text: '— 20 floors down. You never know where it stops. —', size: 0.026, color: '#9a8f86', bold: false }], 0.245, 0.05);
     const prog = loadProgress();
     let y = 0.13;
     if (prog.unlocked > 1) {
@@ -253,7 +254,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     }
     if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
     if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.3, h: 0.075 });
-    addText([{ text: `Floors: ${settings.floors}   ·   ${prog.unlocked > 1 ? `Nights survived: ${prog.unlocked - 1}   ·   ` : ''}Headphones recommended`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
+    addText([{ text: `${prog.unlocked > 1 ? `Nights survived: ${prog.unlocked - 1}   ·   ` : ''}Headphones recommended`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
   }
 
   function buildHowTo() {
@@ -286,9 +287,9 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addTitle('SETTINGS', 0.39, 0.085, '#d23a1a');
     const speedName = { 0.8: 'SLOW', 1.2: 'NORMAL', 1.7: 'FAST' };
     let y = 0.235;
-    addButton('FLOORS', y, () => nav(() => {
+    addButton('NIGHT LENGTH', y, () => nav(() => {
       settings.floors = settings.floors === 10 ? 20 : settings.floors === 20 ? 30 : 10; saveSettings(); render('settings');
-    }), { w: 0.7, h: 0.105, sub: `< ${settings.floors} >` }); y -= 0.12;
+    }), { w: 0.7, h: 0.105, sub: `< ${LONG[settings.floors]} >` }); y -= 0.12;
     addButton('TURNING', y, () => nav(() => { settings.snapTurn = !settings.snapTurn; saveSettings(); render('settings'); }),
       { w: 0.7, h: 0.105, sub: `< ${settings.snapTurn ? 'SNAP' : 'SMOOTH'} >` }); y -= 0.12;
     addButton('WALK SPEED', y, () => nav(() => {

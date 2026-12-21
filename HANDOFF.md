@@ -4,8 +4,14 @@ Notes for whoever (human or AI) continues this project. Owner: Josh (LilGhost99)
 
 Live site: https://lilghost99.github.io/VR-Test/ (GitHub Pages from `main` / root; if it's not enabled, he enables it in Settings → Pages).
 
+## STATUS / where we are (update this with every push)
+Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-12-21):
+1. [DONE] Shorter nights: 9 / 11 / 13 / 15 stops (`stops` in progress.js), always from floor 20, skipping 0-2 storeys at random (`entry.to`, `game.shaft`). About 4-6.5 min per night. Test: `tools/pace.py`.
+2. [TODO] Events inside the cabin, 2-3 per night, random floors, one new kind per night, module `src/events.js`: stuck door (push the panels shut with your hands while something comes), blown fuse (dark until you swap it from the supply box), something on the roof (hatch opens; shut it or shoot), phone (a voice hints at the next floor, sometimes lies). Later: emergency brake, wipe the glass, odd floors.
+Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
+
 ## The game: "DON'T LET IT IN"
-WebXR horror game. You ride an elevator from floor 20 down to 1. On each floor the doors open and someone walks toward you. **Let humans in; if it's not human, press CLOSE.** Let a monster in → jumpscare → game over. Floor 1 is a night courtyard = win.
+WebXR horror game. You ride an elevator from floor 20 down to 1, stopping at some of the floors. At each stop the doors open and someone walks toward you. **Let humans in; if it's not human, press CLOSE.** Let a monster in → jumpscare → game over. Floor 1 is a night courtyard = win.
 
 - **Nights** (FNAF style, `src/progress.js`): night 1 = classic (no impostors, no gun); night 2 unlocks impostors (1) + the revolver; night 3 = 2 impostors; night 4+ adds the flashlight and power cuts. Winning unlocks the next night (saved in localStorage). New mechanics should unlock on later nights via the `NIGHTS` table flags.
 - **Impostors**: 1–2 "humans" per run are monsters. Their tells grow with every floor they ride with you: no blinking and no fear (1), stares at you and its head turns past ~60° with a bone crack, twitches, whispers (2), a wrong face flashes, others edge away, it creeps toward you only while you're not looking (3+). After 5 floors, or on reaching the courtyard, it attacks. You get a **revolver** and one round per impostor + 1, loose, out of the supply box (see below). Shoot a passenger → impostors unmask, shriek and drop; humans just drop (the others cower and glare; stats.kicked). Bodies are verlet ragdolls (`src/ragdoll.js`). Drag them out: VR squeeze near a body, PC hold right mouse / E; push the held part past the open doors and let go and it slides out. An impostor body still inside 2 floors later (or at the courtyard) gets back up and attacks. `game.features.gun === false` disables the gun.

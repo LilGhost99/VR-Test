@@ -49,3 +49,4 @@ and stops the render loop so the game is stepped by hand (`DBG.game.update(1/60)
 | `preview.py` | Character preview page: `python3 preview.py out/a.png 'n=5&seed=3&view=front'` (views: front/back/side/face/backface/hands/grip) | |
 
 Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src/main.js`, the door, or visitors.
+- `pace.py` — stops per night, skipped storeys, impostor placement, ride continuity, minutes per night.

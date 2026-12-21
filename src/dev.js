@@ -17,7 +17,7 @@ export function visitorName(id) {
   const m = MONSTERS.find((d) => d.id === id);
   return `${m ? 'MONSTER' : 'HUMAN'}: ${id.replace(/-/g, ' ').toUpperCase()}`;
 }
-export const LENGTHS = { 20: '20 FLOORS', 5: '5 FLOORS', 2: 'COURTYARD NEXT' };
+export const LENGTHS = { 20: 'WHOLE NIGHT', 5: '5 FLOORS', 2: 'COURTYARD NEXT' };
 
 /** The options need their mechanic even on a night that doesn't have it yet. */
 export function devFeatures(f, d) {
