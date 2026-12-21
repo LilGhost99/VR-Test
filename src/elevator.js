@@ -15,7 +15,7 @@ export function buildElevator() {
   const steel = TEX.steel();
   const wallM = mat({ map: tiled(steel, 2, 1) });
   const sideM = mat({ map: tiled(steel, 3, 1) });
-  const floorM = mat({ map: tiled(TEX.wetConcrete(), 2, 2), color: 0x777777 });
+  const floorM = mat({ map: tiled(TEX.diamondPlate(), 3, 3) });
   const ceilM = mat({ map: tiled(TEX.ceiling(), 2, 2) });
   const trimM = mat({ color: 0x2a2b2e });
 

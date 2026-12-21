@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body style="background:#222;margin:0">
+<script type="module">
+import { makeClothing, debugCanvases } from '../src/style/clothes.js';
+import { outfit, REFERENCE_OUTFIT } from '../src/visitors/kit.js';
+import { makeRng } from '../src/psx.js';
+const sets = [REFERENCE_OUTFIT, { ...outfit(makeRng(5)), top: 'hoodie', print: 'skull' }, { ...outfit(makeRng(9)), top: 'dress-shirt', jacket: 0x2b2f38, jacketStyle: 'plain', pantsStyle: 'slacks', pants: 0x2a2724 }, { ...outfit(makeRng(11)), jacket: 0x3a4f78, jacketStyle: 'denim', top: 'sweater', skirt: 0x3a2a2a }];
+for (const o of sets) {
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:flex-start;margin:4px';
+  const c = debugCanvases(makeClothing(o));
+  for (const [k, cv] of Object.entries(c)) { const img = new Image(); img.src = cv.toDataURL(); img.style.cssText = `width:${cv.width * 3}px;height:${cv.height * 3}px;image-rendering:pixelated;background:repeating-conic-gradient(#555 0 25%,#333 0 50%) 0/8px 8px`; img.title = k; row.appendChild(img); }
+  document.body.appendChild(row);
+}
+window.DONE = true;
+</script></body></html>

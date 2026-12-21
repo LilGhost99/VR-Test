@@ -2,22 +2,66 @@
 import * as THREE from 'three';
 import { monster } from './registry.js';
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-function box(m, w, h, d, x = 0, y = 0, z = 0) {
-  const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b;
+// Tapered 8-sided limb, top at y=0 running down to y=-1 (scale.y = length, scale.x/z = top radius).
+const LIMB = new THREE.CylinderGeometry(1, 0.72, 1, 8, 2).translate(0, -0.5, 0);
+// Rounded knuckle / joint
+const BALL = new THREE.SphereGeometry(1, 8, 6);
+// Hair strand: flat tapered ribbon hanging from y=0 to y=-1
+const STRAND = new THREE.CylinderGeometry(1, 0.35, 1, 4, 3).translate(0, -0.5, 0);
+// Neck ring
+const RING = new THREE.TorusGeometry(1, 0.22, 5, 10).rotateX(Math.PI / 2);
+function limb(m, r, len, x = 0, y = 0, z = 0) {
+  const b = new THREE.Mesh(LIMB, m); b.scale.set(r, len, r); b.position.set(x, y, z); return b;
+}
+function ball(m, r, x = 0, y = 0, z = 0) {
+  const b = new THREE.Mesh(BALL, m); b.scale.setScalar(r); b.position.set(x, y, z); return b;
+}
+const texCache = new Map();
+/** Pale, veined dead skin painted on a canvas (PS2 style, crunchy texels). */
+function deadSkin(ctx, hex) {
+  if (!texCache.has(hex)) {
+    texCache.set(hex, ctx.mat({ map: ctx.canvasTex(32, 64, (g, w, h) => {
+      g.fillStyle = cssOf(hex); g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 260; i++) { // mottling
+        g.fillStyle = `rgba(${Math.random() < 0.5 ? '40,30,35' : '230,225,215'},${0.05 + Math.random() * 0.08})`;
+        g.fillRect((Math.random() * w) | 0, (Math.random() * h) | 0, 2, 2);
+      }
+      g.strokeStyle = 'rgba(60,40,70,0.35)'; g.lineWidth = 1; // veins
+      for (let i = 0; i < 5; i++) {
+        g.beginPath(); let x = Math.random() * w; g.moveTo(x, 0);
+        for (let y = 0; y < h; y += 6) { x += (Math.random() - 0.5) * 5; g.lineTo(x, y); }
+        g.stroke();
+      }
+      const sh = g.createLinearGradient(0, 0, w, 0); // baked side shading
+      sh.addColorStop(0, 'rgba(0,0,0,0.3)'); sh.addColorStop(0.5, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.3)');
+      g.fillStyle = sh; g.fillRect(0, 0, w, h);
+    }) }));
+  }
+  return texCache.get(hex);
+}
+let hairMat = null;
+function strandMat(ctx) {
+  if (!hairMat) hairMat = ctx.mat({ map: ctx.canvasTex(16, 64, (g, w, h) => {
+    g.fillStyle = '#0d0b0b'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x++) { g.fillStyle = `rgba(90,80,75,${Math.random() * 0.35})`; g.fillRect(x, 0, 1, h); }
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, h - 10, w, 10);
+  }), side: THREE.DoubleSide });
+  return hairMat;
 }
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const cssOf = (hex) => '#' + hex.toString(16).padStart(6, '0');
 
 /** Paints a pale, dead face. o: { open 0..1 (mouth), eyes:'stare'|'black'|'white'|'tiny', tears } */
-function deadFace(g, w, h, skinCss, o = {}) {
-  g.clearRect(0, 0, w, h);
-  g.fillStyle = skinCss; g.fillRect(0, 0, w, h);
-  g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, 3, h); g.fillRect(w - 3, 0, 3, h); g.fillRect(0, h - 7, w, 7);
+function deadFace(g, w, h, skinCss, o = {}, base) {
+  // detailed PS2 human face first, then make it dead
+  base(g, w, h, { skinCss, irisCss: '#2a2a2a', mouthCss: '#4a3a3e', age: 0.6 });
+  g.fillStyle = 'rgba(150,160,150,0.28)'; g.fillRect(0, 0, w, h); // grey-green pallor
+  g.fillStyle = 'rgba(40,30,45,0.25)'; g.fillRect(w / 2 - 12, 22, 4, 6); g.fillRect(w / 2 + 8, 22, 4, 6); // hollow cheeks
   // sunken sockets
-  g.fillStyle = 'rgba(40,20,25,0.55)';
-  g.fillRect(w / 2 - 10, 13, 8, 7); g.fillRect(w / 2 + 2, 13, 8, 7);
+  const so = g.createRadialGradient(0, 0, 0, 0, 0, 5);
+  so.addColorStop(0, 'rgba(30,10,20,0.75)'); so.addColorStop(1, 'rgba(30,10,20,0)');
+  for (const ex of [w / 2 - 6, w / 2 + 6]) { g.save(); g.translate(ex, 17); g.fillStyle = so; g.fillRect(-6, -6, 12, 12); g.restore(); }
   const e = o.eyes || 'stare';
   if (e === 'black') {
     g.fillStyle = '#000'; g.fillRect(w / 2 - 9, 15, 6, 4); g.fillRect(w / 2 + 3, 15, 6, 4);
@@ -44,13 +88,13 @@ function deadFace(g, w, h, skinCss, o = {}) {
 }
 
 /** Face painter that only repaints when the quantised state changes. */
-function facePainter(h, skinCss) {
+function facePainter(h, skinCss, ctx) {
   let key = '';
   return (o) => {
     const k = JSON.stringify(o);
     if (k === key) return;
     key = k;
-    h.face.draw((g, w, hh) => deadFace(g, w, hh, skinCss, o));
+    h.face.draw((g, w, hh) => deadFace(g, w, hh, skinCss, o, ctx.drawHumanFace));
   };
 }
 
@@ -77,13 +121,17 @@ monster({
   build(ctx) {
     const { rng, audio } = ctx;
     const skin = 0xa59a8e;
-    const h = ctx.makeHumanoid(ctx.outfit(rng, { skin, hairStyle: rng.pick(['short', 'bob']), jacket: 0x2b2f38 }));
+    const h = ctx.makeHumanoid(ctx.outfit(rng, { skin, hairStyle: rng.pick(['short', 'swoop', 'bob']), top: 'sweater', jacket: false, skirt: false, pantsStyle: 'jeans' }));
     h.body.rotation.y = Math.PI; // body faces away…
     h.head.rotation.y = Math.PI; // …but the face looks at you
     setNeck(h, 0.17);
-    const twistM = ctx.mat({ color: 0x5a2020 });
-    for (let i = 0; i < 3; i++) { const r = box(twistM, 0.1, 0.012, 0.1, 0, 0.03 + i * 0.045, 0); r.rotation.y = i * 0.5; h.neck.add(r); }
-    const paint = facePainter(h, cssOf(skin));
+    // raw twisted skin rings round the neck
+    const twistM = ctx.mat({ color: 0x6a2622 });
+    for (let i = 0; i < 3; i++) {
+      const r = new THREE.Mesh(RING, twistM); r.scale.set(0.05, 0.05, 0.05); r.position.y = 0.03 + i * 0.045;
+      r.rotation.set(0.15 * (i - 1), i * 0.6, 0.1); h.neck.add(r);
+    }
+    const paint = facePainter(h, cssOf(skin), ctx);
     paint({ eyes: 'stare' });
     let crackT = 0, reach = 0;
     return {
@@ -140,8 +188,8 @@ monster({
   build(ctx) {
     const { rng, audio } = ctx;
     const skin = 0xb3a596;
-    const h = ctx.makeHumanoid(ctx.outfit(rng, { skin, hairStyle: 'short', shirt: 0xd0ccc2, jacket: 0x1f2124, pants: 0x1f2124, height: 1.08, width: 0.9 }));
-    const paint = facePainter(h, cssOf(skin));
+    const h = ctx.makeHumanoid(ctx.outfit(rng, { skin, hairStyle: 'short', top: 'dress-shirt', shirt: 0xd0ccc2, jacket: 0x1f2124, jacketStyle: 'plain', pants: 0x1f2124, pantsStyle: 'slacks', skirt: false, female: false, height: 1.08, width: 0.9 }));
+    const paint = facePainter(h, cssOf(skin), ctx);
     paint({ eyes: 'tiny' });
     let neckL = 0.1, armK = 1.3, bend = 0, crackT = 0;
     stretchArm(h.armL, armK); stretchArm(h.armR, armK);
@@ -202,17 +250,28 @@ monster({
     const { rng, audio } = ctx;
     const skin = 0x9c958c;
     const h = ctx.makeHumanoid(ctx.outfit(rng, {
-      skin, hair: 0x0c0a0a, hairStyle: 'long', shirt: 0x6f6a62, jacket: false, skirt: 0x2a2624, height: 0.96,
+      skin, hair: 0x0c0a0a, hairStyle: 'bald', top: 'sweater', shirt: 0x6f6a62, jacket: false, skirt: 0x2a2624, female: true, height: 0.96,
     }));
-    // extra curtain of hair hanging over the face
-    const hairM = h.mats.hair;
-    h.head.add(box(hairM, 0.2, 0.3, 0.02, 0, 0.08, 0.125));
-    const hairCurtain = h.head.children[h.head.children.length - 1];
-    hairCurtain.scale.set(0.1, 0.3, 0.02); hairCurtain.position.x = -0.06; // a gap shows one eye
     const flip = new THREE.Group(); flip.position.y = 0.12;
     for (const c of h.head.children.slice()) { c.position.y -= 0.12; flip.add(c); }
     h.head.add(flip); flip.rotation.z = Math.PI; // upside down, always
-    const paint = facePainter(h, cssOf(skin));
+    // matted black hair: a scalp cap plus long strands that always hang toward the floor
+    const hm = strandMat(ctx);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hm);
+    cap.scale.set(0.108, 0.134, 0.12); cap.rotation.x = -0.55; cap.position.set(0, 0.005, -0.005);
+    flip.add(cap);
+    const hairPivot = new THREE.Group(); hairPivot.position.set(0, 0.11, -0.02); flip.add(hairPivot);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const st = new THREE.Mesh(STRAND, hm);
+      const len = rng.range(0.38, 0.62);
+      st.scale.set(rng.range(0.018, 0.03), len, 0.012);
+      st.position.set(Math.cos(a) * 0.085, 0, Math.sin(a) * 0.085);
+      st.rotation.set(Math.sin(a) * 0.12, -a, Math.cos(a) * 0.12);
+      hairPivot.add(st);
+    }
+    const _q = new THREE.Quaternion();
+    const paint = facePainter(h, cssOf(skin), ctx);
     paint({ eyes: 'white' });
     let shownZ = -19, holdT = 0, rise = 0, crackT = 0, pose = 0;
     return {
@@ -256,7 +315,10 @@ monster({
           const tw = (Math.sin(s.t * 31) > 0.7 ? 0.15 : 0) * (1 - r * 0.5);
           h.head.rotation.y = tw;
         }
-        hairCurtain.visible = P !== 'jumpscare';
+        // strands hang world-down whatever the head is doing
+        flip.updateWorldMatrix(true, false);
+        flip.getWorldQuaternion(_q); hairPivot.quaternion.copy(_q.invert());
+        hairPivot.rotation.z += Math.sin(s.t * 3) * 0.04;
         const open = P === 'jumpscare' ? 1 : P === 'rejected' ? 0.7 : r > 0.8 ? 0.4 : 0;
         paint({ eyes: P === 'jumpscare' ? 'black' : 'white', open });
         if (P === 'rejected') {
@@ -283,7 +345,7 @@ monster({
   build(ctx) {
     const { rng, audio } = ctx;
     const skin = 0xb09a88;
-    const h = ctx.makeHumanoid(ctx.outfit(rng, { skin, hairStyle: rng.pick(['bob', 'short']), jacket: 0x3c3c3a, width: 1.05 }));
+    const h = ctx.makeHumanoid(ctx.outfit(rng, { skin, hairStyle: rng.pick(['bob', 'short', 'swoop']), jacket: 0x3c3c3a, jacketStyle: 'work', skirt: false, width: 1.05 }));
     const skinM = h.mats.skin, sleeveM = h.mats.jacket || h.mats.shirt;
     const extra = [];
     // 2 extra pairs, hidden down the spine
@@ -291,20 +353,26 @@ monster({
       for (const side of [-1, 1]) {
         const sh = new THREE.Group(); sh.position.set(side * 0.06, y, -0.12); h.torso.add(sh);
         const len = 0.42 + pair * 0.06;
-        sh.add(box(pair ? skinM : sleeveM, 0.05, len, 0.05, 0, -len / 2, 0));
+        const pale = deadSkin(ctx, 0xb4ab9f);
+        sh.add(ball(pale, 0.03));
+        sh.add(limb(pair ? pale : sleeveM, 0.028, len));
         const el = new THREE.Group(); el.position.y = -len; sh.add(el);
-        el.add(box(skinM, 0.04, len, 0.04, 0, -len / 2, 0));
+        el.add(ball(pale, 0.022));
+        el.add(limb(pale, 0.021, len));
         const hand = new THREE.Group(); hand.position.y = -len; el.add(hand);
-        hand.add(box(skinM, 0.05, 0.06, 0.03, 0, -0.03, 0));
+        const palm = ball(pale, 0.03, 0, -0.025, 0); palm.scale.set(0.028, 0.035, 0.014); hand.add(palm);
         const fingers = [];
-        for (let f = 0; f < 3; f++) {
-          const fg = box(skinM, 0.012, 0.11, 0.012, (f - 1) * 0.018, -0.1, 0);
-          hand.add(fg); fingers.push(fg);
+        for (let f = 0; f < 4; f++) { // long jointed fingers
+          const fg = new THREE.Group(); fg.position.set((f - 1.5) * 0.013, -0.05, 0); hand.add(fg);
+          fg.add(limb(pale, 0.0065, 0.07));
+          const tip = new THREE.Group(); tip.position.y = -0.07; tip.rotation.x = -0.5; fg.add(tip);
+          tip.add(limb(pale, 0.005, 0.06));
+          fingers.push(fg);
         }
         extra.push({ sh, el, hand, fingers, side, pair, seed: rng.range(0, 10) });
       }
     }
-    const paint = facePainter(h, cssOf(skin));
+    const paint = facePainter(h, cssOf(skin), ctx);
     paint({ eyes: 'stare' });
     let unfold = 0, crackT = 0;
     return {
@@ -325,7 +393,7 @@ monster({
           a.sh.rotation.x = lerp(0.1, -0.6 - ph, unfold);
           a.el.rotation.z = -a.side * lerp(0, a.pair ? 1.5 : 2.2, unfold) + tw * 0.7;
           a.el.rotation.x = lerp(-0.2, -0.6, unfold);
-          for (let f = 0; f < 3; f++) a.fingers[f].rotation.x = Math.sin(s.t * 20 + f + a.seed) * 0.5 * unfold - 0.3 * unfold;
+          for (let f = 0; f < 4; f++) a.fingers[f].rotation.x = Math.sin(s.t * 20 + f + a.seed) * 0.5 * unfold - 0.3 * unfold;
           if (P === 'jumpscare') a.sh.rotation.x = -1.4;
         }
         if (P !== 'approach') {

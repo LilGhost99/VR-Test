@@ -8,14 +8,74 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 function box(m, w, h, d, x = 0, y = 0, z = 0) {
   const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b;
 }
-function faceCanvas(w = 32, h = 40) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return { c, g: c.getContext('2d'), tex };
-}
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+
+// ---- PS2-style shapes that match src/style/face.js (rounded skull) and humanoid.js (tapered limbs) ----
+const HW = 0.102, HH = 0.128, HD = 0.112; // skull half-extents, same as style/face.js
+function headShape(ux, uy, uz, out) {
+  const below = Math.max(0, -uy);
+  const jaw = 1 - 0.42 * Math.pow(below, 1.6);
+  let z = uz * HD * (uz > 0 ? 0.84 : 1.04) * (1 - 0.22 * Math.pow(below, 1.6));
+  if (uz > 0 && uy < -0.55) z += 0.012 * (below - 0.55) * uz;
+  if (uz < 0 && uy > -0.2) z -= 0.008 * (-uz);
+  return out.set(ux * HW * jaw, uy * HH, z);
+}
+const isFaceDir = (c) => c.z > 0.5 && c.y < 0.66 && c.y > -0.97 && Math.abs(c.x) < 0.8;
+const GEO = new Map();
+function cached(k, fn) { if (!GEO.has(k)) GEO.set(k, fn()); return GEO.get(k); }
+const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3();
+/** Triangles of the skull surface whose direction passes pred(); centred at the skull centre.
+ *  planar: UVs map the 64x80 face canvas exactly like style/face.js. */
+function headPart(key, pred, { scale = 1, push = 0, planar = false } = {}) {
+  return cached('hp:' + key, () => {
+    const src = new THREE.SphereGeometry(1, 14, 11).toNonIndexed();
+    const P = src.attributes.position, UV = src.attributes.uv;
+    const pos = [], uvs = [], nrm = [];
+    for (let i = 0; i < P.count; i += 3) {
+      _c.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) { _c.x += P.getX(i + k); _c.y += P.getY(i + k); _c.z += P.getZ(i + k); }
+      _c.normalize();
+      if (!pred(_c)) continue;
+      for (let k = 0; k < 3; k++) {
+        _n.set(P.getX(i + k), P.getY(i + k), P.getZ(i + k)).normalize();
+        headShape(_n.x, _n.y, _n.z, _v);
+        _v.multiplyScalar(scale).addScaledVector(_n, push);
+        pos.push(_v.x, _v.y, _v.z);
+        if (planar) uvs.push((_v.x / scale + 0.1) / 0.2, (_v.y / scale + 0.125) / 0.25);
+        else uvs.push(UV.getX(i + k) * 3, UV.getY(i + k));
+        _v.set(_n.x / HW, _n.y / HH, _n.z / HD).normalize(); nrm.push(_v.x, _v.y, _v.z);
+      }
+    }
+    src.dispose();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    return g;
+  });
+}
+/** Tapered 8-sided limb hanging down from its origin: radius rTop at 0, rBot at -len. */
+function limbGeo(rTop, rBot, len, sides = 8) {
+  return cached(`limb:${rTop}:${rBot}:${len}:${sides}`, () => {
+    const g = new THREE.CylinderGeometry(rTop, rBot, len, sides, 1); g.translate(0, -len / 2, 0); return g;
+  });
+}
+const sphereGeo = (w = 10, h = 7) => cached('sph' + w + 'x' + h, () => new THREE.SphereGeometry(1, w, h));
+const coneGeo = () => cached('cone', () => new THREE.ConeGeometry(1, 1, 5));
+function mesh(geo, m, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) {
+  const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o;
+}
+/** 64x80 face canvas painted in the same 32x40 logical space monsters use. */
+function hiFace() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 80;
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  return {
+    c, g, tex,
+    draw(fn) { g.setTransform(2, 0, 0, 2, 0, 0); g.imageSmoothingEnabled = false; fn(g, 32, 40); g.setTransform(1, 0, 0, 1, 0, 0); tex.needsUpdate = true; },
+  };
+}
 // During the jumpscare the engine puts the ROOT ~0.3 m in front of the camera. Hunched or leaning
 // bodies push the head past that; slide the body back so `node` ends up where the root was.
 function centerOnCamera(root, node, extra = 0) {
@@ -24,6 +84,14 @@ function centerOnCamera(root, node, extra = 0) {
   const fx = Math.sin(root.rotation.y), fz = Math.cos(root.rotation.y);
   const ahead = (_b.x - root.position.x) * fx + (_b.z - root.position.z) * fz;
   root.translateZ(-ahead - extra);
+}
+/** Slide the body sideways so `node` sits on the root's forward line (the camera's line of sight in a jumpscare). */
+function centerLateral(root, node) {
+  root.updateMatrixWorld(true);
+  node.getWorldPosition(_b);
+  const rx = Math.cos(root.rotation.y), rz = -Math.sin(root.rotation.y);
+  const side = (_b.x - root.position.x) * rx + (_b.z - root.position.z) * rz;
+  root.position.x -= rx * side; root.position.z -= rz * side;
 }
 const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
@@ -40,64 +108,72 @@ monster({
     const { rng, audio } = ctx;
     const skin = 0xb59a88, skinCss = '#b59a88';
     const h = ctx.makeHumanoid(ctx.outfit(rng, {
-      skin, shirt: 0xcfcac0, jacket: 0x2d2c30, pants: 0x2d2c30, hairStyle: 'bald', height: 1.02, width: 1.0,
+      skin, top: 'dress-shirt', shirt: 0xcfcac0, print: 'none', jacket: 0x2d2c30, jacketStyle: 'plain',
+      pantsStyle: 'slacks', pants: 0x2d2c30, shoeStyle: 'dress', shoes: 0x141210, skirt: false,
+      hairStyle: 'bald', height: 1.02, width: 1.0,
     }));
-    const tie = box(ctx.mat({ color: 0x3a1414 }), 0.04, 0.3, 0.01, 0, 0.42, 0.118); h.torso.add(tie);
+    const tie = box(ctx.mat({ color: 0x3a1414 }), 0.04, 0.3, 0.012, 0, 0.42, 0.112); h.torso.add(tie);
     h.holdInHand('R', briefcase(0x2a1c12));
-    h.skull.visible = false; h.face.mesh.visible = false;
+    h.skull.visible = false; h.face.mesh.visible = false; // we build a head that can split in two
 
-    // our own face texture, split across two half-heads
-    const F = faceCanvas();
+    // painted face shared by both halves (same 64x80 layout as the human faces)
+    const F = hiFace();
     let lastSeam = -1;
     function paintFace(seam) { // seam 0..1
       const q = Math.round(seam * 10); if (q === lastSeam) return; lastSeam = q;
-      const g = F.g, w = 32, hh = 40;
-      ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: '#0c0806' });
-      g.fillStyle = 'rgba(40,20,20,0.35)'; g.fillRect(w / 2 - 9, 19, 6, 2); g.fillRect(w / 2 + 3, 19, 6, 2); // eye bags
-      if (seam > 0) {
-        g.fillStyle = `rgba(90,10,10,${0.35 + seam * 0.65})`;
-        g.fillRect(w / 2 - 1, 0, 1 + (seam > 0.5 ? 1 : 0), hh);
-        for (let y = 2; y < hh; y += 5) if (seam > 0.3) g.fillRect(w / 2 - 1 + ((y / 5) % 2 ? 1 : -1), y, 1, 2 + seam * 3); // drips
-      }
-      F.tex.needsUpdate = true;
+      F.draw((g, w, hh) => {
+        ctx.drawHumanFace(g, w, hh, { skinCss, irisCss: '#0c0806', age: 0.5 });
+        g.fillStyle = 'rgba(40,20,20,0.35)'; g.fillRect(w / 2 - 9, 19, 6, 2); g.fillRect(w / 2 + 3, 19, 6, 2); // eye bags
+        if (seam > 0) {
+          g.fillStyle = `rgba(90,10,10,${0.35 + seam * 0.65})`;
+          g.fillRect(w / 2 - 0.5, 0, 1 + (seam > 0.5 ? 0.5 : 0), hh);
+          if (seam > 0.3) for (let y = 2; y < hh; y += 5) g.fillRect(w / 2 - 0.5 + ((y / 5) % 2 ? 1 : -1), y, 0.5, 2 + seam * 3);
+        }
+      });
     }
     paintFace(0);
     const skinM = ctx.mat({ color: skin });
-    const hairM = ctx.mat({ color: 0x1a1512 });
+    const hairM = ctx.mat({ map: ctx.canvasTex(16, 16, (g, w, hh) => {
+      g.fillStyle = '#1a1512'; g.fillRect(0, 0, w, hh);
+      for (let i = 0; i < 30; i++) { g.fillStyle = 'rgba(80,70,60,0.35)'; g.fillRect(rng.int(0, w), rng.int(0, hh), 1, rng.int(1, 3)); }
+    }) });
     const faceM = ctx.mat({ map: F.tex });
-    const fleshM = ctx.flat({ color: 0x5a0a0a });
-    const gumM = ctx.flat({ color: 0x8a1c1c });
-    const toothM = ctx.flat({ color: 0xd8cfae });
+    const fleshM = ctx.flat({ color: 0x5a0a0a, side: THREE.DoubleSide });
+    const gumM = ctx.mat({ color: 0x8a1c1c, emissive: 0x2a0000 });
+    const toothM = ctx.mat({ color: 0xd8cfae, emissive: 0x201c10 });
     const voidM = ctx.flat({ color: 0x0a0000 });
 
     const halves = [];
     for (const side of [-1, 1]) {
+      // hinge at the outer side of the jaw: the halves peel outward like petals
       const pivot = new THREE.Group(); pivot.position.set(0.1 * side, 0.0, 0); h.head.add(pivot);
-      const inner = -0.05 * side; // half centre relative to pivot
-      pivot.add(box(skinM, 0.1, 0.25, 0.22, inner, 0.12, 0));
-      pivot.add(box(hairM, 0.105, 0.05, 0.235, inner, 0.265, -0.005));
-      pivot.add(box(hairM, 0.105, 0.2, 0.03, inner, 0.17, -0.115));
-      const geo = new THREE.PlaneGeometry(0.1, 0.25);
-      const uv = geo.attributes.uv;
-      const u0 = side < 0 ? 0 : 0.5, u1 = side < 0 ? 0.5 : 1;
-      uv.setX(0, u0); uv.setX(1, u1); uv.setX(2, u0); uv.setX(3, u1);
-      const fm = new THREE.Mesh(geo, faceM); fm.position.set(inner, 0.12, 0.1105); pivot.add(fm);
-      // raw inner cut surface + a row of teeth along the edge
-      const cutX = -0.1 * side + 0.002 * side;
-      pivot.add(box(fleshM, 0.004, 0.24, 0.21, cutX, 0.12, 0));
-      for (let i = 0; i < 6; i++) {
-        pivot.add(box(toothM, 0.02, 0.018, 0.014, cutX - 0.008 * side, 0.03 + i * 0.038, 0.1 - (i % 2) * 0.01));
+      const half = new THREE.Group(); half.position.set(-0.1 * side, 0.12, 0); pivot.add(half);
+      const mine = (c) => c.x * side > 0;
+      half.add(new THREE.Mesh(headPart('of-skull' + side, (c) => mine(c) && !isFaceDir(c)), skinM));
+      half.add(new THREE.Mesh(headPart('of-face' + side, (c) => mine(c) && isFaceDir(c), { push: 0.0015, planar: true }), faceM));
+      // receding short hair (crown + back) and an ear
+      half.add(new THREE.Mesh(headPart('of-hair' + side, (c) => mine(c) && ((c.y > 0.42 && c.z < 0.72) || (c.z < -0.25 && c.y > -0.35)), { scale: 1.03, push: 0.004 }), hairM));
+      half.add(mesh(sphereGeo(6, 4), skinM, side * (HW + 0.004), 0, -0.008, 0.012, 0.03, 0.02));
+      // raw cut surface where the head splits + a row of teeth along the front edge
+      const cut = mesh(cached('cutdisc', () => { const g = new THREE.CircleGeometry(1, 16); g.rotateY(Math.PI / 2); return g; }),
+        fleshM, side * 0.0015, -0.005, -0.004, 1, HH * 0.93, HD * 0.86);
+      half.add(cut);
+      for (let i = 0; i < 7; i++) {
+        const y = -0.095 + i * 0.03;
+        const t = mesh(coneGeo(), toothM, side * 0.004, y, 0.06 - Math.abs(y) * 0.25, 0.007, 0.026, 0.007);
+        t.rotation.z = side * Math.PI / 2; half.add(t);
       }
       halves.push(pivot);
     }
-    // the maw hidden between the halves: a dark throat ringed with teeth
+    // the maw hidden between the halves: a dark throat ringed with churning teeth
     const maw = new THREE.Group(); maw.position.set(0, 0.12, 0); h.head.add(maw);
-    maw.add(box(voidM, 0.11, 0.2, 0.16, 0, 0, -0.01));
-    maw.add(box(gumM, 0.13, 0.22, 0.02, 0, 0, 0.07));
-    const ring = new THREE.Group(); ring.position.z = 0.085; maw.add(ring);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const t = box(toothM, 0.014, 0.035, 0.03, Math.cos(a) * 0.05, Math.sin(a) * 0.075, 0);
+    maw.add(mesh(sphereGeo(), voidM, 0, 0, -0.005, 0.055, 0.085, 0.05));
+    const gum = mesh(cached('gum', () => new THREE.TorusGeometry(1, 0.28, 5, 14)), gumM, 0, 0, 0.055, 0.06, 0.088, 0.03);
+    maw.add(gum);
+    const ring = new THREE.Group(); ring.position.z = 0.07; maw.add(ring);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const t = mesh(coneGeo(), toothM, Math.cos(a) * 0.052, Math.sin(a) * 0.078, 0, 0.008, 0.032, 0.008);
       t.rotation.z = a + Math.PI / 2; ring.add(t);
     }
     maw.scale.setScalar(0.3); maw.visible = false;
@@ -150,28 +226,44 @@ monster({
   build(ctx) {
     const { rng, audio } = ctx;
     const h = ctx.makeHumanoid({
-      seed: rng.int(1, 9999), skin: 0x8f7f72, shirt: 0x3c3e36, pants: 0x26231e, shoes: 0x120f0c,
+      seed: rng.int(1, 9999), skin: 0x8f7f72, top: 'sweater', shirt: 0x3c3e36, print: 'none',
+      pantsStyle: 'slacks', pants: 0x26231e, shoeStyle: 'boot', shoes: 0x120f0c,
       hairStyle: 'bald', height: 1.25, width: 1.42,
-      face: (g, w, hh) => {
-        // pale hockey mask with breathing holes and black eye slits
-        g.fillStyle = '#2a201a'; g.fillRect(0, 0, w, hh);
-        g.fillStyle = '#d6d0bc'; g.fillRect(2, 1, w - 4, hh - 3);
-        g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(2, hh - 10, w - 4, 7); g.fillRect(2, 1, 3, hh - 3); g.fillRect(w - 5, 1, 3, hh - 3);
-        g.fillStyle = '#000';
-        g.fillRect(6, 13, 7, 4); g.fillRect(w - 13, 13, 7, 4);
-        g.fillStyle = '#7a0000'; g.fillRect(9, 14, 1, 1); g.fillRect(w - 10, 14, 1, 1);
-        g.fillStyle = '#111';
-        for (const [x, y] of [[16, 8], [12, 23], [20, 23], [16, 27], [10, 30], [22, 30], [14, 33], [18, 33], [16, 20]]) g.fillRect(x - 1, y, 2, 2);
-        g.fillStyle = '#8a1010'; // red chevrons like a goalie mask
-        g.fillRect(4, 6, 5, 1); g.fillRect(w - 9, 6, 5, 1); g.fillRect(5, 7, 3, 1); g.fillRect(w - 8, 7, 3, 1);
-        g.fillStyle = 'rgba(110,10,10,0.7)'; g.fillRect(21, 15, 2, 14); g.fillRect(8, 26, 3, 6); // blood
-      },
+      face: (g, w, hh) => { g.fillStyle = '#3a2620'; g.fillRect(0, 0, w, hh); }, // what's under the mask
     });
-    // hood/back of the head: dirty burlap
-    const hoodM = ctx.mat({ color: 0x3a3226 });
-    h.head.add(box(hoodM, 0.22, 0.27, 0.2, 0, 0.13, -0.02));
-    h.head.add(box(ctx.mat({ color: 0x5a4a3a }), 0.025, 0.01, 0.26, -0.11, 0.2, 0)); // mask strap
-    h.head.add(box(ctx.mat({ color: 0x5a4a3a }), 0.025, 0.01, 0.26, 0.11, 0.2, 0));
+    // dirty burlap hood over the skull, leaving the face for the mask
+    const hoodM = ctx.mat({ map: ctx.canvasTex(32, 32, (g, w, hh) => {
+      g.fillStyle = '#3a3226'; g.fillRect(0, 0, w, hh);
+      for (let y = 0; y < hh; y += 2) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, y, w, 1); }
+      for (let x = 0; x < w; x += 3) { g.fillStyle = 'rgba(90,80,60,0.25)'; g.fillRect(x, 0, 1, hh); }
+      for (let i = 0; i < 10; i++) { g.fillStyle = 'rgba(70,5,5,0.6)'; g.fillRect(rng.int(0, w), rng.int(0, hh), rng.int(1, 4), rng.int(1, 5)); }
+    }) });
+    const headC = new THREE.Group(); headC.position.y = 0.12; h.head.add(headC);
+    headC.add(new THREE.Mesh(headPart('bu-hood', (c) => !(c.z > 0.42 && c.y < 0.7 && c.y > -0.92), { scale: 1.04, push: 0.006 }), hoodM));
+    // curved hockey-style mask shell that sits proud of the face
+    const maskTex = hiFace();
+    maskTex.draw((g, w, hh) => {
+      g.fillStyle = '#d6d0bc'; g.fillRect(0, 0, w, hh);
+      g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, hh - 10, w, 10); g.fillRect(0, 0, 3, hh); g.fillRect(w - 3, 0, 3, hh);
+      g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(9, 4, 14, 3); // forehead sheen
+      g.fillStyle = '#000';
+      g.fillRect(8, 15, 6, 3.5); g.fillRect(w - 14, 15, 6, 3.5);           // eye slits
+      g.fillStyle = '#7a0000'; g.fillRect(10.5, 16, 1, 1); g.fillRect(w - 11.5, 16, 1, 1); // something looks back
+      g.fillStyle = '#111';
+      for (const [x, y] of [[16, 9], [13, 24], [19, 24], [16, 28], [11, 31], [21, 31], [14, 34], [18, 34], [16, 21]]) g.fillRect(x - 0.75, y, 1.5, 1.5);
+      g.fillStyle = '#8a1010'; // red chevrons like a goalie mask
+      g.fillRect(6, 8, 5, 1); g.fillRect(w - 11, 8, 5, 1); g.fillRect(7, 9, 3, 1); g.fillRect(w - 10, 9, 3, 1);
+      g.fillStyle = 'rgba(110,10,10,0.7)'; g.fillRect(20, 17, 1.5, 14); g.fillRect(9, 27, 2.5, 6); g.fillRect(21, 31, 1, 6); // blood
+      g.fillStyle = 'rgba(40,30,20,0.4)'; g.fillRect(4, 22, 2, 2); g.fillRect(25, 12, 2, 1); // scuffs
+    });
+    const maskM = ctx.mat({ map: maskTex.tex, side: THREE.DoubleSide });
+    headC.add(new THREE.Mesh(headPart('bu-mask', (c) => c.z > 0.38 && c.y < 0.78 && c.y > -0.88 && Math.abs(c.x) < 0.86, { push: 0.014, planar: true }), maskM));
+    // elastic straps around the head
+    const strapM = ctx.mat({ color: 0x4a3c2e });
+    const strapGeo = cached('strap', () => new THREE.TorusGeometry(1, 0.06, 3, 12, Math.PI)); // half ring round the back
+    for (const y of [0.05, -0.03]) {
+      const st = mesh(strapGeo, strapM, 0, y, -0.004, HW + 0.007, HD * 1.06, 0.1); st.rotation.x = -Math.PI / 2; headC.add(st);
+    }
     // stained apron
     const apronTex = ctx.canvasTex(24, 40, (g, w, hh) => {
       g.fillStyle = '#9b958a'; g.fillRect(0, 0, w, hh);
@@ -181,13 +273,13 @@ monster({
       }
       g.fillStyle = 'rgba(70,0,0,0.85)'; for (let x = 2; x < w; x += 4) g.fillRect(x, hh - rng.int(6, 16), 2, 16);
     });
-    const apronM = ctx.mat({ map: apronTex });
-    h.torso.add(box(apronM, 0.34, 0.44, 0.01, 0, 0.3, 0.115));
-    h.hips.add(box(apronM, 0.36, 0.5, 0.01, 0, -0.24, 0.115));
-    h.torso.add(box(ctx.mat({ color: 0x2a2520 }), 0.02, 0.25, 0.01, -0.12, 0.62, 0.112));
-    h.torso.add(box(ctx.mat({ color: 0x2a2520 }), 0.02, 0.25, 0.01, 0.12, 0.62, 0.112));
-    // hunched shoulders
-    h.torso.add(box(h.mats.shirt, 0.3, 0.12, 0.2, 0, 0.6, -0.04));
+    const apronM = ctx.mat({ map: apronTex, side: THREE.DoubleSide });
+    // apron wraps the front of the body (open arcs of a cylinder, squashed to the torso's oval)
+    const arc = (r, len) => cached(`apron:${r}:${len}`, () => new THREE.CylinderGeometry(r, r * 1.08, len, 8, 1, true, -0.95, 1.9));
+    h.torso.add(mesh(arc(0.118, 0.46), apronM, 0, 0.3, 0.004, 1.55, 1, 1));
+    h.hips.add(mesh(arc(0.112, 0.52), apronM, 0, -0.22, 0.01, 1.6, 1, 1));
+    // hunched, heavy upper back
+    h.torso.add(mesh(sphereGeo(10, 6), h.mats.shirt, 0, 0.56, -0.05, 0.17, 0.1, 0.11));
     // cleaver in right hand, blade towards the floor
     const cleaver = new THREE.Group();
     cleaver.add(box(ctx.mat({ color: 0x2b1a10 }), 0.03, 0.12, 0.03, 0, -0.03, 0));
@@ -197,7 +289,7 @@ monster({
       for (let i = 0; i < 14; i++) { g.fillStyle = 'rgba(100,0,0,0.75)'; g.fillRect(rng.int(0, w), rng.int(0, hh), rng.int(1, 3), rng.int(1, 4)); }
       g.fillStyle = '#111'; g.fillRect(3, 3, 2, 2);
     });
-    const blade = box(ctx.mat({ map: bladeTex }), 0.012, 0.28, 0.14, 0, -0.22, 0.05);
+    const blade = box(ctx.mat({ map: bladeTex, side: THREE.DoubleSide }), 0.012, 0.28, 0.14, 0, -0.22, 0.05);
     cleaver.add(blade);
     h.holdInHand('R', cleaver);
     cleaver.position.y += 0.05;
@@ -240,7 +332,7 @@ monster({
           h.armR.shoulder.rotation.x = -3.0; h.armR.elbow.rotation.x = -0.6;
           h.armL.shoulder.rotation.x = -1.2;
           h.torso.rotation.x = 0.4;
-          centerOnCamera(h.root, h.skull, 0.05);
+          centerOnCamera(h.root, headC, 0.05);
         }
       },
       onPhase(p) {
@@ -333,6 +425,7 @@ monster({
           h.root.updateMatrixWorld(true);
           h.head.getWorldPosition(_a); h.skull.getWorldPosition(_b);
           h.root.position.y += (_a.y + 0.12) - _b.y;
+          centerLateral(h.root, h.skull);
         }
       },
       onPhase(p) {
@@ -363,52 +456,73 @@ monster({
       g.fillStyle = 'rgba(30,10,30,0.45)'; g.fillRect(w / 2 - 9, 19, 6, 3); g.fillRect(w / 2 + 3, 19, 6, 3);
       g.fillStyle = '#4a2a28'; g.fillRect(w / 2 - 3, 29, 6, 2);
     });
-    const paleM = ctx.mat({ color: 0xc8c4bc });
+    const paleTex = ctx.canvasTex(32, 32, (g, w, hh) => {
+      g.fillStyle = '#c8c4bc'; g.fillRect(0, 0, w, hh);
+      for (let i = 0; i < 60; i++) { g.fillStyle = rng.chance(0.5) ? 'rgba(120,110,130,0.18)' : 'rgba(255,255,255,0.12)'; g.fillRect(rng.int(0, w), rng.int(0, hh), rng.int(1, 3), 1); }
+      for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(90,90,120,0.3)'; g.fillRect(rng.int(0, w), 0, 1, hh); } // veins
+    });
+    const paleM = ctx.mat({ map: paleTex });
     const paleDark = ctx.mat({ color: 0x9a958c });
+    const nailM = ctx.mat({ color: 0x3a3028 });
     const rider = new THREE.Group(); h.torso.add(rider);
-    // body hunched behind the host
-    rider.add(box(paleM, 0.3, 0.5, 0.16, 0, 0.45, -0.21));
-    rider.add(box(paleDark, 0.04, 0.42, 0.02, 0, 0.45, -0.3)); // spine ridge
-    // its head, rising above the host's
+    // emaciated body hunched behind the host + knobbly spine
+    rider.add(mesh(sphereGeo(10, 8), paleM, 0, 0.44, -0.21, 0.14, 0.26, 0.085));
+    for (let i = 0; i < 6; i++) rider.add(mesh(sphereGeo(6, 4), paleDark, 0, 0.26 + i * 0.07, -0.288, 0.018, 0.022, 0.018));
+    // its head, rising above the host's: same rounded skull as everyone, but wrong
     const rHead = new THREE.Group(); rHead.position.set(0, 0.95, -0.13); rider.add(rHead);
-    const F = faceCanvas(32, 40);
+    const F = hiFace();
     let lastK = -1;
     function paintRider(k) {
       const q = Math.round(k * 6); if (q === lastK) return; lastK = q; const kk = q / 6;
-      const g = F.g, w = 32, hh = 40;
-      g.fillStyle = '#c8c4bc'; g.fillRect(0, 0, w, hh);
-      g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(0, 0, 3, hh); g.fillRect(w - 3, 0, 3, hh);
-      g.fillStyle = '#000';
-      const ew = 5 + kk * 2;
-      g.fillRect(w / 2 - 4 - ew, 12, ew, 6 + kk * 2); g.fillRect(w / 2 + 4, 12, ew, 6 + kk * 2);
-      g.fillStyle = '#fff'; g.fillRect(w / 2 - 6, 14, 1, 1); g.fillRect(w / 2 + 6, 14, 1, 1);
-      const mh = 2 + kk * 14;
-      g.fillStyle = '#0d0000'; g.fillRect(w / 2 - 3 - kk * 4, 26, 6 + kk * 8, mh);
-      if (kk > 0.3) { g.fillStyle = '#d8d0b0'; for (let x = w / 2 - 3 - kk * 4; x < w / 2 + 3 + kk * 4; x += 2) { g.fillRect(x, 26, 1, 2); g.fillRect(x, 26 + mh - 2, 1, 2); } }
-      F.tex.needsUpdate = true;
+      F.draw((g, w, hh) => {
+        const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#d2cec6'); gr.addColorStop(1, '#a8a49c');
+        g.fillStyle = gr; g.fillRect(0, 0, w, hh);
+        g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(0, 0, 3, hh); g.fillRect(w - 3, 0, 3, hh);
+        g.fillStyle = 'rgba(60,50,70,0.35)'; g.fillRect(w / 2 - 11, 11, 9, 10); g.fillRect(w / 2 + 2, 11, 9, 10); // sunken sockets
+        g.fillStyle = '#000';
+        const ew = 5 + kk * 2;
+        g.fillRect(w / 2 - 3 - ew, 13, ew, 5 + kk * 2); g.fillRect(w / 2 + 3, 13, ew, 5 + kk * 2);
+        g.fillStyle = '#fff'; g.fillRect(w / 2 - 6, 14, 1, 1); g.fillRect(w / 2 + 6, 14, 1, 1);
+        g.fillStyle = 'rgba(60,40,40,0.5)'; g.fillRect(w / 2 - 1, 21, 2, 4); // nose slits
+        const mh = 2 + kk * 12;
+        g.fillStyle = '#0d0000'; g.fillRect(w / 2 - 3 - kk * 4, 27, 6 + kk * 8, mh);
+        if (kk > 0.3) { g.fillStyle = '#d8d0b0'; for (let x = w / 2 - 3 - kk * 4; x < w / 2 + 3 + kk * 4; x += 1.5) { g.fillRect(x, 27, 1, 2); g.fillRect(x, 27 + mh - 2, 1, 2); } }
+      });
     }
     paintRider(0);
-    rHead.add(box(paleM, 0.19, 0.24, 0.2, 0, 0, 0));
-    const rFace = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.24), ctx.mat({ map: F.tex }));
-    rFace.position.z = 0.101; rHead.add(rFace);
-    rHead.add(box(ctx.mat({ color: 0x0c0a09 }), 0.2, 0.03, 0.2, 0, 0.125, -0.02)); // thin black hair
-    rHead.add(box(ctx.mat({ color: 0x0c0a09 }), 0.2, 0.3, 0.03, 0, -0.05, -0.1));
-    // long arms over the shoulders ending in long fingers down the chest
+    const rSkull = new THREE.Group(); rSkull.scale.set(0.95, 1.05, 0.95); rHead.add(rSkull);
+    rSkull.add(new THREE.Mesh(headPart('ri-skull', (c) => !isFaceDir(c)), paleM));
+    const rFace = new THREE.Mesh(headPart('ri-face', isFaceDir, { push: 0.0015, planar: true }), ctx.mat({ map: F.tex }));
+    rSkull.add(rFace);
+    // thin, wet black hair: a shell over the crown + strands hanging down the back and sides
+    const hairM = ctx.mat({ color: 0x0c0a09 });
+    rSkull.add(new THREE.Mesh(headPart('ri-hair', (c) => (c.y > 0.45 && c.z < 0.75) || c.z < -0.1, { scale: 1.04, push: 0.004 }), hairM));
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (0.25 + (i / 8) * 1.5); // around the sides and back
+      const len = rng.range(0.18, 0.32);
+      const st = mesh(limbGeo(0.012, 0.004, len, 4), hairM, Math.cos(a) * 0.09, 0.02, -Math.abs(Math.sin(a)) * 0.08 - 0.02);
+      st.rotation.set(-0.15, 0, Math.cos(a) * 0.15); rSkull.add(st);
+    }
+    // long tapered arms over the shoulders ending in long fingers down the host's chest
     const fingers = [];
+    const upperG = limbGeo(0.034, 0.026, 0.36), fingerG = limbGeo(0.008, 0.005, 1, 5);
     for (const side of [-1, 1]) {
-      rider.add(box(paleM, 0.07, 0.07, 0.34, side * 0.14, 0.62, -0.05)); // forearm over the shoulder
+      const arm = mesh(upperG, paleM, side * 0.14, 0.64, -0.22); arm.rotation.x = -Math.PI / 2 + 0.12; rider.add(arm);
+      rider.add(mesh(sphereGeo(6, 4), paleM, side * 0.14, 0.655, 0.12, 0.034, 0.03, 0.04)); // knuckles hooked over
       for (let i = 0; i < 4; i++) {
-        const f = new THREE.Group(); f.position.set(side * (0.09 + i * 0.022), 0.62, 0.115); rider.add(f);
+        const f = new THREE.Group(); f.position.set(side * (0.095 + i * 0.022), 0.65, 0.122); rider.add(f);
         const len = 0.16 + (i === 1 || i === 2 ? 0.05 : 0);
-        const seg = box(paleM, 0.014, len, 0.014, 0, -len / 2, 0); f.add(seg);
-        const nail = box(ctx.mat({ color: 0x3a3028 }), 0.016, 0.02, 0.016, 0, -len, 0); f.add(nail);
+        f.add(mesh(fingerG, paleM, 0, 0, 0, 1, len, 1));
+        f.add(mesh(sphereGeo(5, 3), nailM, 0, -len, 0.002, 0.008, 0.012, 0.006));
         f.userData.base = 0.05 + i * 0.03 * side;
         fingers.push(f);
       }
     }
-    // a leg wrapped around the host's waist
+    // legs wrapped around the host's waist
+    const legG = limbGeo(0.04, 0.028, 0.3);
     for (const side of [-1, 1]) {
-      const leg = box(paleM, 0.07, 0.07, 0.28, side * 0.21, 0.03, -0.06); leg.rotation.y = side * 0.25; rider.add(leg);
+      const leg = mesh(legG, paleM, side * 0.17, 0.06, -0.2); leg.rotation.set(-Math.PI / 2, side * -0.55, 0); rider.add(leg);
+      rider.add(mesh(sphereGeo(6, 4), paleM, side * 0.1, 0.05, 0.08, 0.03, 0.022, 0.05)); // bony foot on the belly
     }
     let rise = 0, whisperT = 2, bangT = 0;
     return {

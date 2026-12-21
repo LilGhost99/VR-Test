@@ -8,6 +8,7 @@ import { makeTextPanel } from './ui.js';
 import { walkCycle, idlePose } from './humanoid.js';
 import { MONSTERS, HUMANS } from './visitors/index.js';
 import { makeCtx } from './visitors/kit.js';
+import { createHands } from './hands.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -37,6 +38,8 @@ player.add(camera);
 
 const elev = buildElevator();
 scene.add(elev.group);
+// shared pool of corridor lights (constant count keeps Quest from recompiling shaders)
+const corridorLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffd9a8, 0, 9, 1.4); scene.add(l); return l; });
 
 // red vignette sphere for hits
 const vignette = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8),
@@ -62,11 +65,10 @@ for (let i = 0; i < 2; i++) {
   c.addEventListener('selectstart', () => onSelect(c));
   c.addEventListener('connected', (e) => { c.userData.input = e.data; });
   player.add(c);
-  const grip = renderer.xr.getControllerGrip(i);
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.1), new THREE.MeshLambertMaterial({ color: 0x2a2a2a }));
-  grip.add(hand); player.add(grip);
   controllers.push(c);
 }
+const hands = createHands(renderer, player);
+
 function rayFrom(obj) {
   tmpM.identity().extractRotation(obj.matrixWorld);
   raycaster.ray.origin.setFromMatrixPosition(obj.matrixWorld);
@@ -110,6 +112,7 @@ window.addEventListener('resize', () => {
 // ---------------- game ----------------
 const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]];
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
+const DESCENT_TIME = 4.6;
 const camWorld = new THREE.Vector3();
 
 const game = {
@@ -179,14 +182,28 @@ const game = {
     });
   },
 
+  makeCorridorFor(floor) {
+    const entry = this.schedule.find((e) => e.floor === floor);
+    const rng = makeRng(entry ? entry.seed : floor * 77);
+    const themes = Object.keys(THEMES);
+    const c = floor === 1 ? buildLobby(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor });
+    c.floor = floor;
+    scene.add(c.group);
+    return c;
+  },
+
   start() {
     this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0 };
-    for (const p of this.passengers) scene.remove(p.inst.object);
+    for (const p of this.passengers) p.inst.object.removeFromParent();
     this.passengers = [];
     this.clearVisitor();
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
     this.buildSchedule();
     this.floor = START_FLOOR + 1;
+    if (this.corridor) this.corridor.dispose();
+    if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
+    this.corridor = this.makeCorridorFor(this.floor);
+    this.corridor.group.position.y = 0;
     panel.mesh.visible = false;
     elev.setLight(1);
     scene.fog.color.setHex(0x050505);
@@ -201,8 +218,43 @@ const game = {
     this.setState('descending');
     this.doorTarget = 0;
     audio.setMoving(true);
+    audio.thunk();
     audio.setDread(0.1);
     elev.setDisplay(this.floor, '▼');
+    // build the storey below now; it slides up into place while the old one slides away
+    if (this.nextCorridor) this.nextCorridor.dispose();
+    this.nextCorridor = this.makeCorridorFor(this.floor - 1);
+    this.nextCorridor.group.position.y = -COR.storey;
+    this.travel = 0;
+  },
+
+  /** Returns the corridor whose lights/fog should be active right now. */
+  activeCorridor() {
+    if (this.state === 'descending' && this.nextCorridor && this.travel > COR.storey * 0.5) return this.nextCorridor;
+    return this.corridor || this.nextCorridor;
+  },
+
+  updateDescent() {
+    const T = DESCENT_TIME;
+    const u = Math.min(1, this.stateT / T);
+    const s = COR.storey * (0.5 - 0.5 * Math.cos(Math.PI * u)); // ease in / ease out
+    const speed = Math.sin(Math.PI * u);
+    this.travel = s;
+    if (this.corridor) this.corridor.group.position.y = s;
+    if (this.nextCorridor) this.nextCorridor.group.position.y = s - COR.storey;
+    // rattling cabin, stronger at full speed
+    elev.group.position.y = (Math.sin(this.t * 41) * 0.0018 + (Math.random() - 0.5) * 0.0016) * (0.3 + speed);
+    elev.group.rotation.z = Math.sin(this.t * 13) * 0.0009 * speed;
+    if (Math.random() < 0.008 * speed) elev.setLight(0.35); else elev.setLight(1);
+    if (u > 0.5 && !this.halfway) { this.halfway = true; elev.setDisplay(this.floor - 1, '▼'); }
+    if (u >= 1) {
+      this.halfway = false;
+      elev.group.position.y = 0; elev.group.rotation.z = 0;
+      if (this.corridor) this.corridor.dispose();
+      this.corridor = this.nextCorridor; this.nextCorridor = null;
+      this.corridor.group.position.y = 0;
+      this.arrive();
+    }
   },
 
   arrive() {
@@ -210,12 +262,13 @@ const game = {
     elev.setDisplay(this.floor);
     audio.setMoving(false);
     audio.ding();
-    // swap corridor while doors are shut
-    if (this.corridor) { scene.remove(this.corridor.group); this.corridor.dispose(); }
+    audio.thunk();
     const entry = this.schedule.find((e) => e.floor === this.floor);
-    const rng = makeRng(entry ? entry.seed : this.floor * 77);
-    this.corridor = this.floor === 1 ? buildLobby(rng) : buildCorridor(entry ? entry.theme : 'apartment', rng);
-    scene.add(this.corridor.group);
+    if (!this.corridor || this.corridor.floor !== this.floor) {
+      if (this.corridor) this.corridor.dispose();
+      this.corridor = this.makeCorridorFor(this.floor);
+    }
+    this.corridor.group.position.y = 0;
     scene.fog.color.setHex(this.corridor.theme.fog);
     scene.background.setHex(this.corridor.theme.fog);
     this.clearVisitor();
@@ -238,14 +291,14 @@ const game = {
     };
     inst.object.position.set(v.x, 0, v.z);
     if (!inst.ownsTransform) inst.object.rotation.y = 0;
-    scene.add(inst.object);
+    this.corridor.group.add(inst.object); // rides up with this storey when the cabin leaves
     this.visitor = v;
     if (def.kind === 'human') this.stats.humans++;
     this.callPhase(v, 'approach');
   },
 
   clearVisitor() {
-    if (this.visitor && !this.visitor.entered) scene.remove(this.visitor.inst.object);
+    if (this.visitor && !this.visitor.entered) this.visitor.inst.object.removeFromParent();
     this.visitor = null;
   },
 
@@ -319,6 +372,7 @@ const game = {
 
   boardPassenger(v) {
     v.entered = true;
+    scene.attach(v.inst.object);
     this.stats.saved++;
     if (this.passengers.length >= PASSENGER_SPOTS.length) this.passengerLeave(this.passengers[0]);
     const used = new Set(this.passengers.map((p) => p.spot));
@@ -360,7 +414,9 @@ const game = {
         if (h && p.inst.gait !== 'custom') idlePose(h, p.t);
       }
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
-      if (p.state === 'leaving' && p.z < -10) { scene.remove(o); this.passengers.splice(this.passengers.indexOf(p), 1); }
+      // once out of the cabin they belong to that storey and ride away with it
+      if (p.state === 'leaving' && p.z < -1.3 && this.corridor && o.parent !== this.corridor.group) this.corridor.group.attach(o);
+      if (p.state === 'leaving' && (p.z < -10 || this.state === 'descending')) { this.passengers.splice(this.passengers.indexOf(p), 1); if (p.z < -10) o.removeFromParent(); }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera }); } catch (e) { /* ignore */ }
     }
   },
@@ -369,6 +425,7 @@ const game = {
     const v = this.visitor;
     this.setState('jumpscare');
     v.entered = true;
+    scene.attach(v.inst.object);
     this.callPhase(v, 'jumpscare');
     audio.screech();
     audio.setDread(1);
@@ -397,7 +454,7 @@ const game = {
     vignette.material.opacity = Math.min(0.3, sc.t * 1.5) * (0.6 + Math.random() * 0.4);
     elev.setLight(sc.t > 1.3 ? 0.15 : (Math.random() < 0.3 ? 0.55 : 1.3));
     if (sc.t > 1.6) {
-      scene.remove(o);
+      o.removeFromParent();
       vignette.material.opacity = 0;
       elev.setLight(0.05);
       this.scare = null;
@@ -431,6 +488,18 @@ const game = {
     this.showPanel(lines, { border: '#2a3a5a' });
   },
 
+  applyCorridorLights() {
+    const c = this.activeCorridor();
+    if (!c) return;
+    for (let i = 0; i < corridorLights.length; i++) {
+      const L = corridorLights[i], sp = c.lightSpecs[i];
+      if (!sp) { L.intensity = 0; continue; }
+      L.position.set(sp.x, sp.y + c.group.position.y, sp.z);
+      L.color.setHex(sp.color); L.intensity = sp.base * sp.k;
+    }
+    if (c !== this.fogFrom) { this.fogFrom = c; scene.fog.color.setHex(c.theme.fog); scene.background.setHex(c.theme.fog); }
+  },
+
   update(dt) {
     this.t += dt; this.stateT += dt;
     // doors
@@ -440,13 +509,7 @@ const game = {
     elev.setDoor(this.doorT);
 
     switch (this.state) {
-      case 'descending': {
-        const shake = Math.sin(this.t * 37) * 0.0025 + (Math.random() - 0.5) * 0.002;
-        elev.group.position.y = shake;
-        if (Math.random() < 0.01) elev.setLight(0.3); else elev.setLight(1);
-        if (this.stateT > (this.floor === START_FLOOR + 1 ? 1.5 : 3.2)) { elev.group.position.y = 0; this.arrive(); }
-        break;
-      }
+      case 'descending': this.updateDescent(); break;
       case 'opening':
         if (this.doorT >= 1) {
           if (this.floor === 1) { this.win(); break; }
@@ -469,7 +532,9 @@ const game = {
     }
     if (this.state !== 'jumpscare') this.updateVisitor(dt);
     this.updatePassengers(dt);
-    if (this.corridor) this.corridor.update(dt, this.t);
+    if (this.corridor) this.corridor.update(dt);
+    if (this.nextCorridor) this.nextCorridor.update(dt);
+    this.applyCorridorLights();
     // passengers leave on arrival if crowded
     if (this.state === 'open' && this.stateT < dt * 1.5 && this.passengers.length >= 3) {
       const p = this.passengers.find((q) => q.state === 'standing'); if (p) this.passengerLeave(p);
@@ -491,8 +556,10 @@ function updateInput(dt) {
       const h = hitsClose();
       hover ||= h;
       c.userData.line.material.opacity = h ? 1 : 0.35;
-      c.getWorldPosition(pokePos);
-      if (pokePos.distanceTo(btnPos) < 0.09 && pokeCooldown <= 0) { pokeCooldown = 1; game.pressClose(); }
+    }
+    hands.update();
+    for (const tip of hands.tips) {
+      if (tip && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; game.pressClose(); }
     }
   }
   elev.setHover(hover);
@@ -518,7 +585,7 @@ const vrBtn = document.getElementById('vr');
 const flatBtn = document.getElementById('flat');
 
 renderer.xr.addEventListener('sessionstart', () => {
-  setSnapRes(960, 720);
+  setSnapRes(4096, 4096); // no vertex wobble in the headset (it reads as glitchy + sickness)
   ui.style.display = 'none';
   audio.init();
   setTimeout(() => game.intro(), 200);
@@ -552,8 +619,9 @@ if (DEBUG) {
     setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0 } = {}) {
       ui.style.display = 'none';
       panel.mesh.visible = false; elev.setLight(1); vignette.material.opacity = 0;
-      if (game.scare) scene.remove(game.scare.v.inst.object); game.scare = null;
-      for (const q of game.passengers) scene.remove(q.inst.object);
+      if (game.scare) game.scare.v.inst.object.removeFromParent(); game.scare = null;
+      for (const q of game.passengers) q.inst.object.removeFromParent();
+      if (game.nextCorridor) { game.nextCorridor.dispose(); game.nextCorridor = null; }
       game.buildSchedule();
       const pool = kind === 'monster' ? MONSTERS : HUMANS;
       const def = id ? [...MONSTERS, ...HUMANS].find((d) => d.id === id) : pool[0];
@@ -569,6 +637,7 @@ if (DEBUG) {
     },
     step(t) { const s = 1 / 60; for (let i = 0; i < t / s; i++) { camera.updateMatrixWorld(); game.update(s); } renderer.render(scene, camera); return game.state; },
     look(y, p) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); renderer.render(scene, camera); },
+    travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer,
   };

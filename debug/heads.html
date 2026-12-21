@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body><script type="module">
+// Head test sheet (FACE agent). ?view=front|side|back
+import * as THREE from 'three';
+import { makeHumanoid } from '../src/humanoid.js';
+const P = new URLSearchParams(location.search), view = P.get('view') || 'front';
+const styles = [['swoop',0x5a3a22,0xc9a48c,{}],['short',0x1a1410,0x8d6650,{beard:true}],['buzz',0x2a2018,0xa47e66,{}],['bob',0x141010,0xd8b8a0,{}],['long',0x5a4636,0xbfa08a,{}],['ponytail',0x231a14,0xb89a86,{}],['helmet',0x231a14,0xa47e66,{beard:true}],['cap',0x231a14,0x7a5642,{}],['short',0x8a8580,0xc9a48c,{age:1}],['bald',0,0xb89a86,{}]];
+const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); r.setSize(1200, 300); document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+const dl = new THREE.DirectionalLight(0xffffff, 1.7); dl.position.set(1, 2, 3); scene.add(dl);
+styles.forEach(([hs, hair, skin, fo], i) => {
+  const h = makeHumanoid({ hairStyle: hs, hair, skin, faceOpts: fo, seed: i, shirt: 0x888888, pants: 0x334466, capColor: 0x7a1d1d });
+  h.root.position.x = (i - 4.5) * 0.3; h.root.rotation.y = view === 'side' ? Math.PI / 2 : view === 'back' ? Math.PI : view === 'q' ? 0.6 : 0; scene.add(h.root);
+});
+const cam = new THREE.PerspectiveCamera(6.8, 4, 0.1, 50); cam.position.set(0, 1.6, 6.5); cam.lookAt(0, 1.6, 0);
+r.render(scene, cam); window.DONE = true;
+</script></body></html>

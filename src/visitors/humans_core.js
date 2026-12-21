@@ -43,3 +43,30 @@ human({
     };
   },
 });
+
+// The kid from the reference picture: grey ringer tee, green long sleeves, baggy jeans with a chain.
+import { REFERENCE_OUTFIT } from './kit.js';
+human({
+  id: 'night-dog',
+  name: 'The kid',
+  build(ctx) {
+    const { rng } = ctx;
+    const h = ctx.makeHumanoid({ seed: 77, height: 1.0, width: 1.02, ...REFERENCE_OUTFIT });
+    let blinkT = rng.range(1, 3), closed = false;
+    return {
+      object: h.root, h, speed: 1.25,
+      update(dt, s) {
+        blinkT -= dt;
+        if (blinkT < 0) {
+          closed = !closed;
+          h.face.human();
+          if (closed) { h.face.draw((g, w) => { g.fillStyle = 'rgba(150,110,90,1)'; g.fillRect(w / 2 - 9, 16, 7, 3); g.fillRect(w / 2 + 2, 16, 7, 3); }); blinkT = 0.12; }
+          else blinkT = rng.range(2, 4.5);
+        }
+        // hands in fists, slouching, looks around bored at the door
+        h.armL.elbow.rotation.x = Math.min(h.armL.elbow.rotation.x, -0.2);
+        if (s.phase === 'wait') { h.head.rotation.y = Math.sin(s.phaseT * 1.3) * 0.35; h.torso.rotation.x = 0.05; }
+      },
+    };
+  },
+});

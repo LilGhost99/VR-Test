@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Character preview</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head>
+<body><script type="module">
+// Usage: preview.html?n=4&seed=10&view=front|back|face|side&ids=humanId,monsterId (ids optional: builds visitors from registry)
+import * as THREE from 'three';
+import { makeHumanoid, idlePose } from '../src/humanoid.js';
+import { outfit, makeCtx } from '../src/visitors/kit.js';
+import { makeRng } from '../src/psx.js';
+import { MONSTERS, HUMANS } from '../src/visitors/index.js';
+const P = new URLSearchParams(location.search);
+const n = +(P.get('n') || 4), seed = +(P.get('seed') || 10), view = P.get('view') || 'front';
+const ids = P.get('ids') ? P.get('ids').split(',') : null;
+const W = 1024, H = view === 'face' ? 384 : 640;
+const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0);
+scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(1, 2, 3); scene.add(dl);
+const cam = new THREE.PerspectiveCamera(view === 'face' ? 18 : 30, W / H, 0.05, 50);
+if (view === 'hands') {
+  const { createHands } = await import('../src/hands.js');
+  const H = createHands(r, scene);
+  const poses = [[0,0,false],[1,0.2,true],[0,1,true],[1,1,true]];
+  poses.forEach((p, i) => { for (const side of ['left','right']) {
+    const m = H._build(side); m.pose(...p); m.root.position.set((i - 1.5) * 0.32 + (side==='left'?-0.06:0.06), 1.6, 0); m.root.rotation.y = side==='left'?0.5:-0.5; scene.add(m.root); } });
+  cam.position.set(0, 1.75, 0.55); cam.lookAt(0, 1.6, 0); cam.fov = 75; cam.updateProjectionMatrix();
+  r.render(scene, cam); window.DONE = true; throw 'done';
+}
+const count = ids ? ids.length : n, gap = view === 'face' ? 0.32 : 0.8;
+for (let i = 0; i < count; i++) {
+  let obj, h;
+  if (ids) {
+    const def = [...MONSTERS, ...HUMANS].find((d) => d.id === ids[i]);
+    const inst = def.build(makeCtx(makeRng(1234 + i))); obj = inst.object; h = inst.h;
+  } else { h = makeHumanoid(outfit(makeRng(seed + i))); obj = h.root; }
+  if (h) idlePose(h, 0);
+  obj.position.x = (i - (count - 1) / 2) * gap;
+  if (view === 'back') obj.rotation.y = Math.PI; if (view === 'side') obj.rotation.y = Math.PI / 2;
+  scene.add(obj);
+}
+if (view === 'face') { cam.position.set(0, 1.6, 2.6); cam.lookAt(0, 1.6, 0); }
+else { cam.position.set(0, 1.0, 1.2 + count * 0.85); cam.lookAt(0, 0.92, 0); }
+r.render(scene, cam); window.DONE = true;
+</script></body></html>
