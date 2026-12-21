@@ -1,0 +1,37 @@
+# Test tools
+
+Headless checks for the game, run with Playwright + Chrome (software GL, no GPU needed).
+Screenshots go to `tools/out/` (git-ignored).
+
+## Setup
+
+```bash
+pip install playwright --break-system-packages   # if missing
+cd <repo root> && python3 -m http.server 8123    # keep this running (background)
+cd tools
+```
+
+Scripts launch Chrome at `/usr/bin/google-chrome` with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
+If that path doesn't exist, change `executable_path` (or remove it to use Playwright's bundled Chromium).
+
+All of them load `index.html?debug&still`, which exposes `window.DBG`
+(`setup, step, look, travel, ids, game, scene, camera, renderer, THREE, MONSTERS, HUMANS`)
+and stops the render loop so the game is stepped by hand (`DBG.game.update(1/60)`).
+
+## Scripts
+
+| Script | What it checks | Good result |
+|---|---|---|
+| `full.py` | Simulates a whole run: lets humans in, closes on monsters, throws impostors out | `state: 'win'`, `errors: []` |
+| `imp.py` | Two runs: never kicking the impostor (should lose) and kicking it (should win) | `nokick → gameover`, `kick → win` |
+| `impshot.py` | Renders an impostor's tells (stare, wrong face, unmask) | images in `out/` |
+| `slam.py` | Monsters throwing themselves at the door never pass it | every `maxz` = `-1.105` |
+| `leak.py` | Geometry/texture counts stay flat floor after floor | same numbers every line |
+| `perf.py` | Draw calls (cabin+corridor ≈ 65, courtyard ≈ 94) | no big jump |
+| `gallery.py` | Renders every visitor at the door / in the jumpscare | images in `out/` |
+| `leave2.py` | Passengers getting off walk forward (not backwards/merged) | forward-facing |
+| `err.py` | Loads the page and reports console errors | `[]` |
+| `shot.py` | Generic screenshots: `python3 shot.py PREFIX '[{"id":"salaryman","t":2}]'` | |
+| `preview.py` | Character preview page: `python3 preview.py out/a.png 'n=5&seed=3&view=front'` (views: front/back/side/face/backface/hands/grip) | |
+
+Run `full.py`, `slam.py` and `leak.py` after any change to `src/main.js`, the door, or visitors.
