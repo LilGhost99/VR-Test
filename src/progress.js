@@ -8,8 +8,8 @@ export const MAX_NIGHT = 99;
 /**
  * Data-driven night table. `features` is what the game reads (game.features):
  *   impostors    how many "humans" in the schedule are not (0 = none)
- *   gun          the pistol is available (read by the impostor / ragdoll code)
- *   flashlight   a flashlight in the left hand, and the power fails on 3-5 floors of the run (flashlight.js)
+ *   gun          the revolver and its rounds are in the supply box (gearbox.js: what lies in it follows these flags)
+ *   flashlight   a flashlight in the box too, and the power fails on 3-5 floors of the run (flashlight.js)
  *   monsterBias  added to the wanted monster difficulty (1..3 ramp) in buildSchedule: tougher mix
  * Card text (5x7 pixel font, keep `line` <= 36 chars): title card shown inside the cabin when the night starts; `intro` lines explain a new mechanic.
  */
@@ -17,12 +17,12 @@ export const NIGHTS = [
   { n: 1, sub: '12:00 AM', line: 'Let humans in. Keep the rest out.',
     features: { impostors: 0, gun: false, monsterBias: 0 } },
   { n: 2, sub: '12:00 AM', line: 'They learned to look like us.',
-    intro: ['Some of them are not human.', 'You have a gun.', 'Drag the bodies out.'],
+    intro: ['Some of them are not human.', 'Gun and rounds in the wall box.', 'Load it. Drag the bodies out.'],
     features: { impostors: 1, gun: true, monsterBias: 0 } },
   { n: 3, sub: '12:00 AM', line: 'There are more of them tonight.',
     features: { impostors: 2, gun: true, monsterBias: 0.5 } },
   { n: 4, sub: '12:00 AM', line: "It knows which floor you're on.",
-    intro: ['The power fails on some floors.', 'Flashlight: left X  /  PC: F', 'Light their faces. Then decide.'],
+    intro: ['The power fails on some floors.', 'Flashlight in the box. X / PC F', 'Light their faces. Then decide.'],
     features: {
       impostors: 2, gun: true, monsterBias: 0.5, flashlight: true,
       // backlog (HANDOFF.md ideas 2-3), off until they exist:

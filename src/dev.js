@@ -5,7 +5,8 @@ import { MONSTERS, HUMANS } from './visitors/registry.js';
 export const DEV = true; // the DEV button shows for everyone: set to false before a public release
 
 /** What the DEV page edits; a run gets its own copy (game.devRun). */
-export const dev = { night: 4, visitor: null, dark: 'normal', impostor: 'normal', immortal: true, ammo: true, length: 20 };
+// ready: start with everything out of the supply box and the revolver loaded; ammo: the box never runs out of rounds
+export const dev = { night: 4, visitor: null, dark: 'normal', impostor: 'normal', immortal: true, ammo: true, ready: false, length: 20 };
 
 // null = the normal mix, '*monster' / '*human' = only that kind, otherwise a visitor id for every floor
 export const visitorList = () => [null, '*monster', '*human', ...MONSTERS.map((m) => m.id), ...HUMANS.map((h) => h.id)];

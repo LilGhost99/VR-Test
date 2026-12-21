@@ -1,4 +1,4 @@
-// Night 4+: the flashlight (left hand), how lit somebody is, how people / things react to being lit, and the
+// Night 4+: the flashlight (waits in the supply box, then the left hand; gearbox.js), how lit somebody is, how people / things react to being lit, and the
 // schedule + curves of the power outages. The game loop side (when the power dies, freezing a light-hater) is in
 // main.js; everything here is inert (not even in the scene) on nights without features.flashlight.
 //
@@ -225,7 +225,7 @@ export const sfx = {
 };
 
 // ---------------------------------------------------------------- the flashlight
-export function createFlashlight({ scene, camera, hands }) {
+export function createFlashlight({ scene, camera }) {
   const root = new THREE.Group(); root.name = 'flashlight'; root.visible = false;
   const bodyM = mat({ map: atlas(false), emissive: 0xffffff, emissiveMap: atlas(true) });
   const body = new THREE.Mesh(buildBody(), bodyM); root.add(body);
@@ -260,18 +260,17 @@ export function createFlashlight({ scene, camera, hands }) {
     root, light, beam, dust, body,
     get enabled() { return enabled; },
     get on() { return on; },
+    VR_POS, parked: true, // parked: lying in the supply box (gearbox.js puts it there and takes it out)
     pos, dir,
     /** Put the whole feature in / take it out of the scene. Only between runs (it changes the light count). */
     setEnabled(e) {
       if (e === enabled) return; enabled = e;
       if (e) scene.add(light, light.target, dust);
-      else { fl.set(false, true); light.removeFromParent(); light.target.removeFromParent(); dust.removeFromParent(); root.removeFromParent(); }
+      else { fl.set(false, true); light.removeFromParent(); light.target.removeFromParent(); dust.removeFromParent(); root.removeFromParent(); fl.parked = true; }
       for (const o of [lids, shine]) if (o) { if (e) scene.add(o); else o.removeFromParent(); }
-      if (e) fl.holdPC(); // in the scene from the start, so its shaders are compiled with the rest (a VR hand takes it over)
-      hands.setHeld('left', e ? root : null, { pos: VR_POS, tracked: true });
     },
     set(o, silent = false) {
-      if (o && !enabled) return;
+      if (o && (!enabled || fl.parked)) return;
       if (o === on) return; on = o;
       if (!silent) sfx.toggle(on);
       if (!on) { light.intensity = 0; beam.visible = dust.visible = false; k = 0; if (lids) lids.visible = false; if (shine) shine.visible = false; }
@@ -293,6 +292,7 @@ export function createFlashlight({ scene, camera, hands }) {
     /** Every rendered frame, after the hand / camera moved. show: the hand is empty in menus. */
     update(dt, show) {
       if (!enabled) return;
+      if (fl.parked) show = true;
       root.visible = show;
       t += dt;
       // pilot light: brighter while the torch is off, so it can be found in the dark

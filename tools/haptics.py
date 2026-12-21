@@ -137,7 +137,7 @@ async def main():
                 for (let i = 0; i < 80; i++) { DBG.updateInput(H.dt); } H.run(0.2); o['poke ' + hand] = H.take();
               }
               // pistol: right trigger fires, left trigger doesn't
-              DBG.renderer.xr.isPresenting = false; g.start({ night: 2 }); DBG.setup({ id: 'none', t: 0 }); H.run(2); g.ammo = 1; DBG.renderer.xr.isPresenting = true; H.take();
+              DBG.renderer.xr.isPresenting = false; g.start({ night: 2 }); DBG.setup({ id: 'none', t: 0 }); H.run(2); DBG.gear.reset(g.features, 1); DBG.gear.ready(); DBG.renderer.xr.isPresenting = true; H.take();
               const r = H.ctrl('right'), l = H.ctrl('left'); for (const c of [r, l]) aim(c, new T.Vector3(0.1, 1.3, 0.3), new T.Vector3(0.1, 1.3, 5));
               DBG.updateInput(H.dt); DBG.updateInput(H.dt);
               l.dispatchEvent({ type: 'selectstart' }); H.run(0.3); o.leftTrigger = H.take();
@@ -190,7 +190,7 @@ async def main():
 
         # ---- 7. silence: pause, off, low, session over / blurred, new run ----
         r = await ev(r'''(() => { const g = DBG.game, o = {}, hp = DBG.haptics; const ready = () => { H.visitor('none'); H.run(2); H.log.length = 0; };
-          const all = () => { g.pressClose('left'); g.ammo = 1; g.features = { ...g.features, gun: true }; hp.play('shot', 'right'); hp.play('dry', 'right'); hp.impact('slam', 1); hp.play('heartbeat'); hp.play('liftStart'); hp.scare('lunge'); hp.play('rise', 'both', 3); hp.grab('left'); };
+          const all = () => { g.pressClose('left'); for (const n of ['pick', 'latch', 'load', 'cylOpen', 'cylShut']) hp.play(n, 'right'); hp.play('shot', 'right'); hp.play('dry', 'right'); hp.impact('slam', 1); hp.play('heartbeat'); hp.play('liftStart'); hp.scare('lunge'); hp.play('rise', 'both', 3); hp.grab('left'); };
           ready(); hp.play('rise', 'both', 3); H.run(0.1); H.log.length = 0; g.pause(); o.pauseStops = H.log.map(e => [e.hand, e.v]); H.log.length = 0;
           all(); for (let i = 0; i < 100; i++) hp.update(H.dt); o.paused = H.log.length;
           DBG.menu.onAction('resume'); H.run(1); o.resumed = H.log.length;

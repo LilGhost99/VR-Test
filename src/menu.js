@@ -268,13 +268,15 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'CLOSE: touch it, or point + pull the trigger', size: 0.029, color: '#b8ada0' },
       { text: 'Left stick: walk     Right stick: turn', size: 0.029, color: '#b8ada0' },
       { text: 'B / Y: pause         (PC: WASD, click, Esc)', size: 0.029, color: '#b8ada0', gap: 0.012 },
-      { text: 'From NIGHT 2: someone inside is wrong? Shoot it', size: 0.027, color: '#b8ada0' },
-      { text: '(R trigger). Grip the body, drag it out the open doors.', size: 0.027, color: '#b8ada0', gap: 0.01 },
-      { text: 'From NIGHT 4: the power fails. Flashlight: X on the', size: 0.027, color: '#b8ada0' },
-      { text: 'left controller (PC: F). Light up their faces.', size: 0.027, color: '#b8ada0', gap: 0.01 },
+      { text: 'From NIGHT 2: open the RED BOX on the wall. Grip takes', size: 0.027, color: '#b8ada0' },
+      { text: 'a thing, grip in its place puts it back. Revolver: A', size: 0.027, color: '#b8ada0' },
+      { text: 'opens it, bring it the rounds, A shuts it. (PC: click, R)', size: 0.027, color: '#b8ada0' },
+      { text: 'Someone inside is wrong? Shoot (R trigger), drag it out.', size: 0.027, color: '#b8ada0', gap: 0.01 },
+      { text: 'From NIGHT 4: the power fails. The flashlight is in the', size: 0.027, color: '#b8ada0' },
+      { text: 'box too: X on the left controller (PC: F).', size: 0.027, color: '#b8ada0', gap: 0.01 },
       { text: 'Look closely. Some of them are very good at it.', size: 0.027, color: '#a33', bold: false },
-    ], 0.01, 0.65);
-    addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
+    ], 0.012, 0.66);
+    addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4 });
   }
 
   function buildSettings() {
@@ -313,21 +315,22 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   let devFrom = 'title';
   function buildDev() {
     addBackground(1.0);
-    addTitle('DEV MODE', 0.4, 0.08, '#d23a1a');
-    const row = (label, sub, x, y, fn, w = 0.5) => addButton(label, y, () => nav(() => { fn(); render('dev'); }), { w, h: 0.105, x, sub: `< ${sub} >` });
+    addTitle('DEV MODE', 0.415, 0.07, '#d23a1a');
+    const row = (label, sub, x, y, fn, w = 0.5) => addButton(label, y, () => nav(() => { fn(); render('dev'); }), { w, h: 0.1, x, sub: `< ${sub} >` });
     const cycle = (key, list) => () => { dev[key] = list[(list.indexOf(dev[key]) + 1) % list.length]; };
     const vis = visitorList(), move = (d) => () => { dev.visitor = vis[(vis.indexOf(dev.visitor) + d + vis.length) % vis.length]; };
-    addButton('<', 0.27, () => nav(() => { move(-1)(); render('dev'); }), { w: 0.13, h: 0.105, x: -0.465 });
-    addButton('>', 0.27, () => nav(() => { move(1)(); render('dev'); }), { w: 0.13, h: 0.105, x: 0.465 });
-    addButton('VISITOR', 0.27, () => nav(() => { dev.visitor = null; render('dev'); }), { w: 0.76, h: 0.105, sub: visitorName(dev.visitor) });
-    row('NIGHT', dev.night, -0.28, 0.14, cycle('night', [1, 2, 3, 4]));
-    row('LENGTH', LENGTHS[dev.length], 0.28, 0.14, cycle('length', [20, 5, 2]));
-    row('POWER CUTS', { normal: 'NORMAL', all: 'EVERY FLOOR', none: 'NEVER' }[dev.dark], -0.28, 0.01, cycle('dark', ['normal', 'all', 'none']));
-    row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.01, cycle('impostor', ['normal', 'first', 'none']));
-    row("CAN'T DIE", dev.immortal ? 'ON' : 'OFF', -0.28, -0.12, cycle('immortal', [true, false]));
-    row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, -0.12, cycle('ammo', [true, false]));
-    addButton('START TEST', -0.26, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.115 });
-    addButton('BACK', -0.385, () => nav(() => render(devFrom)), { w: 0.3, h: 0.08 });
+    addButton('<', 0.3, () => nav(() => { move(-1)(); render('dev'); }), { w: 0.13, h: 0.1, x: -0.465 });
+    addButton('>', 0.3, () => nav(() => { move(1)(); render('dev'); }), { w: 0.13, h: 0.1, x: 0.465 });
+    addButton('VISITOR', 0.3, () => nav(() => { dev.visitor = null; render('dev'); }), { w: 0.76, h: 0.1, sub: visitorName(dev.visitor) });
+    row('NIGHT', dev.night, -0.28, 0.18, cycle('night', [1, 2, 3, 4]));
+    row('LENGTH', LENGTHS[dev.length], 0.28, 0.18, cycle('length', [20, 5, 2]));
+    row('POWER CUTS', { normal: 'NORMAL', all: 'EVERY FLOOR', none: 'NEVER' }[dev.dark], -0.28, 0.06, cycle('dark', ['normal', 'all', 'none']));
+    row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.06, cycle('impostor', ['normal', 'first', 'none']));
+    row("CAN'T DIE", dev.immortal ? 'ON' : 'OFF', -0.28, -0.06, cycle('immortal', [true, false]));
+    row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, -0.06, cycle('ammo', [true, false]));
+    row('READY GEAR', dev.ready ? 'IN HAND, LOADED' : 'IN THE BOX', 0, -0.18, cycle('ready', [true, false]));
+    addButton('START TEST', -0.305, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.11 });
+    addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07 });
   }
 
   function statsLines(s = {}) {

@@ -21,7 +21,8 @@ document.getElementById('menu').style.display = 'none';
 '''
 
 FULL = r'''(() => {
-  const g = DBG.game, T = DBG.THREE; g.seed = 4242; g.start({ night: 4 });
+  const g = DBG.game, T = DBG.THREE; g.seed = 4242; g.start({ night: 4 }); DBG.gear.ready(); // everything out of the box, loaded
+ 
   const planned = g.schedule.filter(e => e.dark).map(e => e.floor), out = [], bad = []; let wasOut = false, lightsN = new Set(), minEnter = 99, tEnter = 0, last = '';
   for (let i = 0; i < 60 * 60 * 14; i++) {
     if (!DBG.flash.on && g.dark()) g.toggleFlash();
@@ -66,9 +67,9 @@ async def checks(pg, errs):
       return { min: Math.min(...res), max: Math.max(...res), same, first2, one }; })()''')
     check('60 seeds: 3-5 outages, never the first two floors, people and things, deterministic, rest of the schedule unchanged', r['min'] >= 3 and r['max'] <= 5 and r['same'] and not r['first2'] and not r['one'], r)
     # ---- night 4 ----
-    r = await ev('''(() => { const g = DBG.game; g.start({ night: 4 }); LT.step(5); const a = LT.lights(); g.toggleFlash(); LT.step(20); const b = LT.lights(); const i = DBG.flash.light.intensity; g.toggleFlash(); LT.step(2); const c = LT.lights();
-      return { flag: g.features.flashlight, a, b, c, i, off: DBG.flash.light.intensity, parent: DBG.flash.root.parent === DBG.camera, card: DBG.nightCard.info.intro }; })()''')
-    check('night 4: flashlight on, light count constant whether it shines or not', r['flag'] and r['a'] == r['b'] == r['c'] and r['a']['spot'] == 1 and r['i'] > 3 and r['off'] == 0 and r['parent'], r)
+    r = await ev('''(() => { const g = DBG.game; g.start({ night: 4 }); LT.step(5); const a = LT.lights(); g.toggleFlash(); const boxed = !DBG.flash.on && DBG.flash.root.parent === DBG.gear.places.torch; DBG.gear.setLid(true); DBG.gear.take('torch'); g.toggleFlash(); LT.step(20); const b = LT.lights(); const i = DBG.flash.light.intensity; g.toggleFlash(); LT.step(2); const c = LT.lights();
+      return { boxed, flag: g.features.flashlight, a, b, c, i, off: DBG.flash.light.intensity, parent: DBG.flash.root.parent === DBG.camera, card: DBG.nightCard.info.intro }; })()''')
+    check('night 4: flashlight in the box, then in the hand, light count constant whether it shines or not', r['flag'] and r['boxed'] and r['a'] == r['b'] == r['c'] and r['a']['spot'] == 1 and r['i'] > 3 and r['off'] == 0 and r['parent'], r)
     before = await ev('(() => { DBG.setup({ id: "salaryman", kind: "human", night: 4, dark: true, t: 0.05 }); LT.until(() => DBG.game.dark()); LT.calls(); return LT.programs(); })()')
     after = await ev('(() => { DBG.game.toggleFlash(); LT.step(60); LT.calls(); return LT.programs(); })()')
     # beam, dust and eyelids are unlit / known variants compiled in the warm-up
@@ -183,7 +184,7 @@ async def shots(pg):
     # the torch in the VR hand, the title card, how to play
     y = len(rows) * (TH + 34); d.text((8, y + 6), 'IN THE LEFT HAND / TITLE CARD / HOW TO PLAY', fill=(230, 226, 208), font=font)
     hand = r'''const T=DBG.THREE; DBG.setup({kind:'none',night:4,dark:false,torch:true,floor:9,theme:'office',t:3}); g.clearVisitor(); const c=new T.Group(); DBG.scene.add(c); window.CT=c; const h=DBG.hands._build('left'); c.add(h.root); h.pose(0,0,false,true,true);
-      const f=DBG.flash.root; f.removeFromParent(); c.add(f); f.position.set(0,-0.02,0.02); f.rotation.set(0,0,0); f.visible=true; c.position.set(-0.13,1.36,-0.12); c.rotation.set(-0.05,-0.25,0); DBG.gun.root.visible=false;
+      const f=DBG.flash.root; f.removeFromParent(); c.add(f); f.position.set(0,-0.02,0.02); f.rotation.set(0,0,0); f.visible=true; c.position.set(-0.13,1.36,-0.12); c.rotation.set(-0.05,-0.25,0); DBG.gun.root.visible=false; 
       DBG.scene.updateMatrixWorld(true); DBG.flash.track(); DBG.flash.beam.visible=true; DBG.flash.light.intensity=4; const k=new T.PerspectiveCamera(50,1,0.02,60); k.position.set(0.02,1.6,0.26); k.lookAt(-0.14,1.33,-0.2); DBG.renderer.render(DBG.scene,k);'''
     async def raw(js, x, label, n):
         await pg.evaluate('(js) => { const g = DBG.game; eval(js); }', js); f = os.path.join(OUT, f'lt_{n}.png'); await pg.screenshot(path=f); S.paste(Image.open(f).convert('RGB'), (x, y + 34)); d.rectangle((x, y + TH + 6, x + TW, y + TH + 34), fill=(16, 17, 13)); d.text((x + 8, y + TH + 9), label, fill=(242, 189, 106), font=font)

@@ -13,7 +13,7 @@ async def main():
         pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and '404' not in m.text else None)
         await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG')
         r = await pg.evaluate('''(() => {
-          const g = DBG.game; document.getElementById('menu').style.display='none'; g.start({night: 3});
+          const g = DBG.game; document.getElementById('menu').style.display='none'; g.start({night: 3}); DBG.gear.ready(); // out of the box, loaded (the real steps, see src/gearbox.js)
           const log=[]; let last='';
           for (let i=0;i<60*60*12;i++){
             g.update(1/60);
@@ -31,7 +31,7 @@ async def main():
             const k=g.floor+':'+g.state; if(k!==last){last=k; if(g.state==='open') log.push(g.floor+' '+(v?v.def.id:'empty'));}
             if (g.state==='win'||g.state==='gameover') break;
           }
-          return {state:g.state, stats:g.stats, log, passengers:g.passengers.length, bodies:g.bodies.length, ammo:g.ammo};
+          return {state:g.state, stats:g.stats, log, passengers:g.passengers.length, bodies:g.bodies.length, ammo:DBG.gear.total};
         })()''')
         print(r)
         await pg.evaluate('DBG.renderer.render(DBG.scene, DBG.camera)')
