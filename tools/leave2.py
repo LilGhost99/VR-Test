@@ -1,10 +1,12 @@
+import os
 import asyncio
 from playwright.async_api import async_playwright
+PORT = os.environ.get('PORT', '8123')
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         pg = await b.new_page(viewport={'width': 480, 'height': 400})
-        await pg.goto('http://localhost:8123/index.html?debug&still'); await pg.wait_for_function('window.DBG')
+        await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG')
         r = await pg.evaluate('''(() => {
           const g = DBG.game; document.getElementById('menu').style.display='none'; g.start();
           const log=[];

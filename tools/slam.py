@@ -3,6 +3,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')  # screens
 os.makedirs(OUT, exist_ok=True)
 import asyncio
 from playwright.async_api import async_playwright
+PORT = os.environ.get('PORT', '8123')
 ids=['butcher','crawler','tall-man','spider-arms','open-face','neck-snap','twins','night-dog']
 async def main():
     async with async_playwright() as p:
@@ -10,7 +11,7 @@ async def main():
         pg = await b.new_page(viewport={'width': 360, 'height': 480})
         pg.on('pageerror', lambda e: print('PAGEERROR', e))
         pg.on('console', lambda m: print('CONSOLE', m.text[:200]) if m.type=='error' and '404' not in m.text else None)
-        await pg.goto('http://localhost:8123/index.html?debug&still'); await pg.wait_for_function('window.DBG')
+        await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG')
         for k,i in enumerate(ids):
             kind = 'human' if i=='night-dog' else 'monster'
             await pg.evaluate(f'DBG.setup({{id:"{i}",kind:"{kind}",t:2}})')

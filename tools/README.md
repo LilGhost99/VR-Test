@@ -7,7 +7,7 @@ Screenshots go to `tools/out/` (git-ignored).
 
 ```bash
 pip install playwright --break-system-packages   # if missing
-cd <repo root> && python3 -m http.server 8123    # keep this running (background)
+cd <repo root> && python3 -m http.server 8123    # keep this running (background); other port: PORT=8131 python3 tools/x.py
 cd tools
 ```
 
@@ -22,11 +22,12 @@ and stops the render loop so the game is stepped by hand (`DBG.game.update(1/60)
 
 | Script | What it checks | Good result |
 |---|---|---|
-| `full.py` | Simulates a whole run: lets humans in, closes on monsters, throws impostors out | `state: 'win'`, `errors: []` |
-| `imp.py` | Two runs: never kicking the impostor (should lose) and kicking it (should win) | `nokick → gameover`, `kick → win` |
+| `full.py` | Simulates a whole run: lets humans in, closes on monsters, shoots impostors and drags their bodies out | `state: 'win'`, `errors: []` |
+| `imp.py` | Three runs: never shooting the impostor, shooting + dragging it out, shooting but leaving the body inside | `nokick → gameover`, `shoot+drag → win`, `shoot-only → gameover` (it rises) |
+| `ragdoll.py` | Renders the pistol in the VR hand, a shot body falling / at rest / dragged out, and an impostor getting back up; prints floor/stretch checks | images `out/rd_*.png`, `errors: []` |
 | `impshot.py` | Renders an impostor's tells (stare, wrong face, unmask) | images in `out/` |
 | `slam.py` | Monsters throwing themselves at the door never pass it | every `maxz` = `-1.105` |
-| `leak.py` | Geometry/texture counts stay flat floor after floor | same numbers every line |
+| `leak.py` | Geometry/texture counts stay flat floor after floor, and after shoot → drag out → doors close | same numbers every line (after the first warm-up pair) |
 | `perf.py` | Draw calls (cabin+corridor ≈ 65, courtyard ≈ 94) | no big jump |
 | `gallery.py` | Renders every visitor at the door / in the jumpscare | images in `out/` |
 | `leave2.py` | Passengers getting off walk forward (not backwards/merged) | forward-facing |

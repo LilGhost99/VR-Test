@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+/** Where the right hand sits (controller space) while it holds the pistol; tuned with tools/ragdoll.py. */
+export const GRIP_HAND = new THREE.Vector3(0.012, -0.035, 0.085);
+/** Where the pistol sits in the controller's target-ray space (barrel along the ray). */
+export const GUN_OFFSET = new THREE.Vector3(0.0, -0.02, 0.02);
 const SKIN = PAL.skin;
 
 function skinTex() { // painted pixel blocks: lit top, shadowed knuckle creases
@@ -68,10 +72,22 @@ function buildHand(side) {
   // flipped. Offset so the wrist sits behind / below the ray origin, roughly where the real hand is.
   root.rotation.x = 0.35; // wrist dips a little below the pointing line
   hand.position.set(0.012 * s, -0.035, 0.085);
+  const restHandPos = hand.position.clone();
 
   return {
     root, fingers, thumbBase, indexTip: fingers[0].tip,
-    pose(trigger, squeeze, thumbDown) {
+    /** Holding something (the pistol): hand aligned with the ray, fist round the grip, index on the trigger. */
+    pose(trigger, squeeze, thumbDown, holding = false) {
+      if (holding) {
+        root.rotation.x = 0;
+        hand.position.set(GRIP_HAND.x * s, GRIP_HAND.y, GRIP_HAND.z);
+        const c2 = (f, k1, k2) => { f.knuckle.rotation.y = s * k1; f.mid.rotation.y = s * k2; };
+        c2(fingers[0], 0.55 + trigger * 0.45, 0.9 + trigger * 0.4); // index curled onto the trigger
+        for (let i = 1; i < 4; i++) c2(fingers[i], 1.35, 1.5);      // wrapped round the grip
+        thumbBase.rotation.set(0.1, 0.75 * s, 0);                    // along the far side of the frame
+        return;
+      }
+      root.rotation.x = 0.35; hand.position.copy(restHandPos);
       // curl = rotation toward the palm (around Y); index follows trigger, rest follow grip
       // positive rotation about Y swings -Z toward -X: the palm side of a right hand (mirrored for left)
       const c = (f, k) => {
@@ -116,7 +132,16 @@ export function createHands(renderer, parent) {
   }
 
   const tipPos = [new THREE.Vector3(), new THREE.Vector3()];
+  let held = null; // { side, obj } — the pistol, carried by that hand's controller
   return {
+    slots,
+    /** Put obj (e.g. the pistol) in the 'right' / 'left' controller hand; null to take it away. */
+    setHeld(side, obj) {
+      if (held && held.obj !== obj) held.obj.removeFromParent();
+      held = obj ? { side, obj } : null;
+    },
+    /** The held object is attached and visible (in this hand) right now. */
+    holding(side) { return !!(held && held.side === side && held.obj.parent && held.obj.visible && held.slot && !held.slot.tracked); },
     /** World positions of the index fingertips (null entries when that hand is absent). */
     tips: [null, null],
     update() {
@@ -125,6 +150,7 @@ export function createHands(renderer, parent) {
         this.tips[i] = null;
         if (!slot.source) return;
         if (slot.tracked) {
+          if (held && held.slot === slot) { held.obj.removeFromParent(); held.slot = null; } // no pistol on bare tracked hands
           // hand tracking: one skin box per joint (lazy, joints appear after the first frames)
           if (slot.model) slot.model.root.visible = false;
           const joints = slot.xrHand.joints || {};
@@ -155,7 +181,12 @@ export function createHands(renderer, parent) {
           const b = gp ? gp.buttons : [];
           const trig = b[0] ? b[0].value : 0, sq = b[1] ? b[1].value : 0;
           const thumbDown = !!(b[3] && b[3].touched) || !!(b[4] && b[4].touched) || !!(b[5] && b[5].touched);
-          slot.model.pose(trig, sq, thumbDown);
+          const mine = held && slot.source.handedness === held.side;
+          if (mine) {
+            if (held.obj.parent !== slot.grip) { slot.grip.add(held.obj); held.obj.position.copy(GUN_OFFSET); }
+            held.slot = slot;
+          }
+          slot.model.pose(trig, sq, thumbDown, mine && held.obj.visible);
           slot.model.indexTip.getWorldPosition(tipPos[i]); this.tips[i] = tipPos[i];
         }
       });

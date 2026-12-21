@@ -4,7 +4,7 @@ os.makedirs(OUT, exist_ok=True)
 # usage: python3 shot.py OUTPREFIX 'JSON list of setup dicts' [port]
 import sys, json, asyncio
 from playwright.async_api import async_playwright
-out = sys.argv[1]; setups = json.loads(sys.argv[2]); port = sys.argv[3] if len(sys.argv) > 3 else '8123'
+out = sys.argv[1]; setups = json.loads(sys.argv[2]); port = sys.argv[3] if len(sys.argv) > 3 else os.environ.get('PORT', '8123')
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])

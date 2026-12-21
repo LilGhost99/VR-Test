@@ -11,6 +11,8 @@ import { walkCycle, idlePose } from './humanoid.js';
 import { MONSTERS, HUMANS } from './visitors/index.js';
 import { makeCtx } from './visitors/kit.js';
 import { createHands } from './hands.js';
+import { buildPistol } from './gun.js';
+import { makeRagdoll, ZONE } from './ragdoll.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -68,11 +70,24 @@ for (let i = 0; i < 2; i++) {
   line.scale.z = 2; c.add(line);
   c.userData.line = line;
   c.addEventListener('selectstart', () => onSelect(c));
+  c.addEventListener('squeezestart', () => { c.userData.squeeze = true; });
+  c.addEventListener('squeezeend', () => { c.userData.squeeze = false; });
   c.addEventListener('connected', (e) => { c.userData.input = e.data; });
   player.add(c);
   controllers.push(c);
 }
 const hands = createHands(renderer, player);
+// the pistol: in the right VR hand, or a small view-model at the bottom right of the screen on PC
+const gun = buildPistol();
+hands.setHeld('right', gun.root);
+const PC_GUN = { pos: new THREE.Vector3(0.15, -0.16, -0.36), rot: new THREE.Euler(0.05, 0.045, 0) };
+function pcGun() {
+  if (gun.root.parent !== camera) { camera.add(gun.root); gun.root.position.copy(PC_GUN.pos); gun.root.rotation.copy(PC_GUN.rot); }
+}
+pcGun();
+// a wasted bullet: a little star of sparks where it hits (shares the flash geometry / material)
+const spark = new THREE.Mesh(gun.flashGeo, gun.flashMat);
+spark.visible = false; spark.renderOrder = 5; scene.add(spark);
 
 function o3pos(o) { return o.getWorldPosition(new THREE.Vector3()).setY(1.5); }
 function rayFrom(obj) {
@@ -85,14 +100,28 @@ function onSelect(src) {
   audio.init();
   if (src) rayFrom(src);
   if (menu.visible) { menu.select(raycaster); return; }
-  if (hitsClose()) game.pressClose();
-  else game.tryKick(raycaster);
+  if (hitsClose()) { game.pressClose(); return; }
+  // right trigger with the pistol in hand: fire along the barrel
+  const hand = src && src.userData.input && src.userData.input.handedness;
+  if (hand === 'right' && hands.holding('right')) game.shoot(gun.ray(raycaster));
+}
+/** PC: grab the body under the mouse (right button) or at the screen centre (E). */
+function pcGrab(e) {
+  if (renderer.xr.isPresenting || menu.visible) return;
+  const ndc = e ? new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1) : new THREE.Vector2(0, 0);
+  camera.updateMatrixWorld();
+  raycaster.setFromCamera(ndc, camera);
+  game.grabRay('pc', raycaster.ray);
 }
 
 // desktop / phone look controls
 let yaw = 0, pitch = 0, dragging = false, moved = 0, lastX = 0, lastY = 0;
 const cv = renderer.domElement;
-cv.addEventListener('pointerdown', (e) => { dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; });
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+cv.addEventListener('pointerdown', (e) => {
+  dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
+  if (e.button === 2) pcGrab(e); // hold the right button to drag a body (you can still look around)
+});
 window.addEventListener('pointermove', (e) => {
   if (!dragging || renderer.xr.isPresenting) return;
   const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
@@ -100,6 +129,7 @@ window.addEventListener('pointermove', (e) => {
   yaw -= dx * 0.004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.004));
 });
 window.addEventListener('pointerup', (e) => {
+  if (e.button === 2) { game.grabEnd('pc'); dragging = false; return; }
   if (!dragging) return; dragging = false;
   if (moved < 8 && !renderer.xr.isPresenting) {
     audio.init();
@@ -107,7 +137,7 @@ window.addEventListener('pointerup', (e) => {
     raycaster.setFromCamera(ndc, camera);
     if (menu.visible) menu.select(raycaster);
     else if (hitsClose()) game.pressClose();
-    else game.tryKick(raycaster);
+    else game.shoot(raycaster); // the shot goes from the camera through where you clicked
   }
 });
 const keys = new Set();
@@ -115,8 +145,9 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
   if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
+  if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE') game.grabEnd('pc'); });
 window.addEventListener('pointermove', (e) => {
   if (renderer.xr.isPresenting || !menu.visible) return;
   raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
@@ -165,6 +196,7 @@ const game = {
   corridor: null, visitor: null, schedule: [], passengers: [],
   stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0 },
   doorT: 0, doorTarget: 0, seed: (Date.now() & 0xffff) || 1,
+  bodies: [], grabs: new Map(), ammo: 3,
 
   setState(s) { this.state = s; this.stateT = 0; },
 
@@ -251,6 +283,8 @@ const game = {
   resetRun() {
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = [];
+    for (const b of this.bodies) disposeObject(b.inst.object);
+    this.bodies = []; this.grabs.clear(); this.dbgDrag = null; spark.visible = false;
     this.clearVisitor();
     if (this.scare) { disposeObject(this.scare.v.inst.object); this.scare = null; }
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
@@ -271,6 +305,8 @@ const game = {
     this.glareUntil = 0;
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
     this.buildSchedule();
+    // one bullet per impostor in this run, plus one spare
+    this.ammo = this.schedule.filter((e) => e.impostor).length + 1; gun.setAmmo(this.ammo);
     this.floor = START_FLOOR + 1;
     if (this.corridor) this.corridor.dispose();
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
@@ -295,6 +331,11 @@ const game = {
   descend() {
     this.autoCloseAt = null;
     for (const p of this.passengers) if (p.impostor && p.state !== 'leaving') p.floors++;
+    for (const b of this.bodies.slice()) {
+      if (b.out) this.removeBody(b); // it stays on that floor
+      else if (b.impostor) b.floors++;
+    }
+    for (const id of [...this.grabs.keys()]) this.grabEnd(id);
     this.setState('descending');
     this.doorTarget = 0;
     audio.setMoving(true);
@@ -355,6 +396,7 @@ const game = {
     scene.fog.color.setHex(this.corridor.theme.fog);
     scene.background.setHex(this.corridor.theme.fog);
     this.clearVisitor();
+    for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
     if (entry && entry.def) this.spawnVisitor(entry.def, entry.seed, entry.impostor);
     this.entry = entry;
@@ -396,6 +438,12 @@ const game = {
     S.t = v.t; S.phase = v.phase; S.phaseT = v.phaseT; S.z = v.z; S.walkPhase = v.walkPhase; S.moving = v.moving;
     S.dist = Math.hypot(o.x - camWorld.x, o.z - camWorld.z); S.player.copy(camWorld);
     return S;
+  },
+
+  /** A body is being dragged / shoved through the doorway (the door sensor keeps the doors open). */
+  bodyBusy() {
+    if (this.grabs.size) return true;
+    return this.bodies.some((b) => b.rd && !b.out && (b.rd.slideT > 0 || (!b.rd.sleeping && b.rd.minZ() < -1.0)));
   },
 
   /** True while someone getting off is still inside the cabin or in the doorway. */
@@ -603,7 +651,9 @@ const game = {
     else if (p.lookAtPlayer) target = camWorld;
     // you just shut the door on a person: everyone stares at you
     if (f <= 0.2 && this.visitor && this.visitor.def.kind === 'human' && this.visitor.phase === 'rejected' && this.doorT < 0.5) target = camWorld;
-    if (this.glareUntil > this.t && !p.impostor) target = camWorld; // you threw a person out: they all stare
+    const corpse = f > 0.2 && !p.impostor ? this.corpseInside() : null;
+    if (corpse && !(this.visitor && this.visitor.def.kind === 'monster')) target = corpse; // can't stop looking at it
+    if (this.glareUntil > this.t && !p.impostor) target = camWorld; // you shot a person: they all stare at you
     if (p.impostor && p.floors >= 1) target = camWorld; // it never stops watching you
     let yawRel = p.lookOff * 0.5;
     if (target) {
@@ -649,6 +699,8 @@ const game = {
       let want = (this.fearPulse || 0);
       if (v && v.def.kind === 'monster' && v.phase === 'rejected' && this.doorT < 0.15) want = Math.max(want, 0.55);
       if (this.state === 'jumpscare') want = 1;
+      if (this.glareUntil > this.t) want = Math.max(want, 0.8);       // you just shot someone
+      else if (this.corpseInside()) want = Math.max(want, 0.5);       // ...and they're still lying there
       if (p.impostor) want = 0; // tell: nothing frightens it
       const prevFear = p.fear || 0;
       p.fear = prevFear + (want - prevFear) * Math.min(1, dt * (want > prevFear ? 4 : 0.5));
@@ -694,12 +746,20 @@ const game = {
         for (const q of this.passengers) {
           if (q === p || (q.state === 'leaving' && q.z < -1.2)) continue;
           const ex = p.x - q.x, ez = p.z - q.z, dd = Math.hypot(ex, ez) || 0.001;
-          const room = (q.impostor && q.floors >= 3 && !p.impostor) ? 0.7 : 0.46; // the others edge away from it
+          // the others edge away from it (but someone getting off squeezes past: a wider berth here deadlocked
+          // a leaver between the impostor and the player and held the doors open forever)
+          const room = (q.impostor && q.floors >= 3 && !p.impostor && p.state !== 'leaving') ? 0.7 : 0.46;
           if (dd < room) { const k = (room - dd) * 0.5; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
+        }
+        for (const b of this.bodies) { // nobody stands on a body
+          if (!b.rd || b.out || b.rd.mode !== 'sim') continue;
+          const c = b.rd.center(), ex = p.x - c.x, ez = p.z - c.z, dd = Math.hypot(ex, ez) || 0.001;
+          if (dd < 0.42) { const k = (0.42 - dd) * 0.3; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
         }
         camera.getWorldPosition(camWorld);
         const ex = p.x - camWorld.x, ez = p.z - camWorld.z, dd = Math.hypot(ex, ez) || 0.001;
-        if (dd < 0.38) { const k = 0.38 - dd; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
+        const pr = p.state === 'leaving' ? 0.22 : 0.38;
+        if (dd < pr) { const k = pr - dd; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
         if (p.state !== 'leaving') { p.x = Math.max(-0.8, Math.min(0.8, p.x)); p.z = Math.max(-0.85, Math.min(0.84, p.z)); }
       }
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
@@ -757,36 +817,235 @@ const game = {
     }
   },
 
-  /** Point at someone riding with you (doors open) and pull the trigger: they're out. */
+  gunOn() { return !(this.features && this.features.gun === false); },
+
+  /** Pull the trigger. ray: a THREE.Raycaster (VR: along the barrel; PC: camera through the click).
+   *  Returns 'impostor' | 'human' | 'body' | 'wasted' | 'empty' | null (no gun / can't shoot now). */
+  shoot(ray) {
+    if (!this.gunOn() || this.paused || menuOpen()) return null;
+    if (['intro', 'gameover', 'jumpscare'].includes(this.state)) return null;
+    if (this.ammo <= 0) { audio.dryClick(); gun.dry(); return 'empty'; }
+    this.ammo--; gun.setAmmo(this.ammo);
+    gun.fire(); audio.gunshot();
+    // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
+    if (this.state !== 'descending') { elev.setLight(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') elev.setLight(1); }, 60); }
+    this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
+    return this.tryKick(ray);
+  },
+
+  /** Internal hit test for a shot: who / what does this ray hit first? */
   tryKick(ray) {
-    if (this.state !== 'open' || this.doorT < 0.95) return false;
-    const list = this.passengers.filter((p) => p.state === 'standing' || p.state === 'walking');
-    if (!list.length) return false;
-    const hits = ray.intersectObjects(list.map((p) => p.inst.object), true);
-    if (!hits.length || hits[0].distance > 4) return false;
-    const p = list.find((q) => { let o = hits[0].object; while (o) { if (o === q.inst.object) return true; o = o.parent; } return false; });
-    if (!p) return false;
+    scene.updateMatrixWorld();
+    const inside = this.passengers.filter((p) => p.z > -1.08);
+    const people = [...inside.map((p) => ({ p, o: p.inst.object })), ...this.bodies.map((b) => ({ b, o: b.inst.object }))];
+    const vis = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
+    const ph = ray.intersectObjects(people.map((q) => q.o), true).find((x) => vis(x.object));
+    const envObjs = [elev.group]; if (this.corridor) envObjs.push(this.corridor.group);
+    const eh = ray.intersectObjects(envObjs, true).find((x) => x.object !== elev.closeHit && vis(x.object) && !(x.object.material && x.object.material.visible === false));
+    if (ph && (!eh || ph.distance <= eh.distance + 0.02) && ph.distance < 6) {
+      const who = people.find((q) => { for (let o = ph.object; o; o = o.parent) if (o === q.o) return true; return false; });
+      if (who && who.p) { this.shotPassenger(who.p, ph.point, ray.ray.direction.clone()); return who.p.impostor ? 'impostor' : 'human'; }
+      if (who && who.b) {
+        if (who.b.rd && who.b.rd.mode === 'sim') who.b.rd.impulse(ph.point, ray.ray.direction, 2.2);
+        audio.thud(ph.point, 0.3);
+        return 'body';
+      }
+    }
+    // the visitor in the corridor, a monster at the door, a wall: the bullet is wasted
+    if (eh) {
+      spark.position.copy(eh.point).addScaledVector(ray.ray.direction, -0.02);
+      spark.scale.setScalar(0.05); spark.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      spark.visible = true; this.sparkT = 0.06;
+      audio.ricochet(eh.point);
+    }
+    return 'wasted';
+  },
+
+  /** A passenger takes a bullet. Impostors unmask and shriek before they drop; people just drop. */
+  shotPassenger(p, point, dir) {
+    const i = this.passengers.indexOf(p); if (i >= 0) this.passengers.splice(i, 1);
     this.autoCloseAt = null;
-    const h = p.inst.h;
+    const h = p.inst.h, hp = o3pos(p.inst.object);
+    const b = { inst: p.inst, h, impostor: p.impostor, floors: 0, out: false, t: 0, hit: { point: point.clone(), dir: dir.clone() }, pending: 0, rd: null };
     if (p.impostor) {
-      p.unmasked = true; this.stats.impostors++;
+      this.stats.impostors++;
       if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, true)); h.head.rotation.z = 0.35; }
-      const hp = o3pos(p.inst.object);
-      audio.sting(); audio.growl(hp, 1.6); audio.later(() => audio.scrape(hp), 500);
-      this.fearPulse = 0.9;
+      audio.sting(); audio.growl(hp, 1.6);
+      audio.later(() => audio.shriek(hp), 120);
+      b.pending = 0.8; // stands there shrieking, then collapses
     } else {
       this.stats.kicked++;
-      this.glareUntil = this.t + 6;
-      audio.breath(o3pos(p.inst.object));
+      this.glareUntil = this.t + 8;
+      audio.later(() => audio.breath(hp), 80);
     }
-    this.passengerLeave(p);
-    this.autoCloseAt = this.t + 3.5;
+    if (h) h.face.frozen = true;
+    this.fearPulse = 1;
+    this.bodies.push(b);
+    if (!b.pending) this.dropBody(b);
+    return b;
+  },
+
+  /** Hand the rig over to the ragdoll, with the bullet's push and the knees giving way. */
+  dropBody(b) {
+    b.pending = 0;
+    b.rd = makeRagdoll(b.inst, { rng: makeRng((this.t * 1000) | 0) });
+    b.rd.onImpact = (p, v) => audio.thud(p, v / 3);
+    const o = b.inst.object;
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+    const d = b.hit.dir.clone().setY(0).normalize();
+    b.rd.impulse(b.hit.point, b.hit.dir, 3.2);
+    if (b.rd.humanoid) {
+      const kv = fwd.clone().multiplyScalar(1.3).add(d.clone().multiplyScalar(-0.3)); kv.y = -0.3;
+      b.rd.kick('knL', kv); b.rd.kick('knR', kv.clone().addScaledVector(fwd, (Math.random() - 0.5) * 0.6));
+      b.rd.kick('hipL', new THREE.Vector3(0, -1.2, 0).addScaledVector(d, 0.6)); b.rd.kick('hipR', new THREE.Vector3(0, -1.2, 0).addScaledVector(d, 0.6));
+      // the upper body is thrown along the shot (and a little to one side), so it topples instead of squatting
+      const side = new THREE.Vector3(-d.z, 0, d.x).multiplyScalar((Math.random() - 0.5) * 1.2);
+      for (const n of ['neck', 'chest', 'back', 'shL', 'shR']) b.rd.kick(n, d.clone().multiplyScalar(1.7).add(side));
+      b.rd.kick('head', d.clone().multiplyScalar(2.2).add(side));
+    }
+  },
+
+  removeBody(b, keepObject = false) {
+    const i = this.bodies.indexOf(b); if (i >= 0) this.bodies.splice(i, 1);
+    for (const [id, g] of this.grabs) if (g.b === b) this.grabs.delete(id);
+    if (this.dbgDrag && this.dbgDrag.b === b) this.dbgDrag = null;
+    if (!keepObject) disposeObject(b.inst.object);
+  },
+
+  /** Centre of a human body lying in the cabin (the others can't stop looking at it), or null. */
+  corpseInside() {
+    const b = this.bodies.find((q) => q.rd && !q.out && !q.impostor);
+    return b ? (this._corpse || (this._corpse = new THREE.Vector3())).copy(b.rd.center()) : null;
+  },
+
+  // ---- dragging bodies (VR: squeeze near a body; PC: right mouse / E; tests: dragOut) ----
+  grabStart(id, pos) {
+    if (this.grabs.has(id)) return true;
+    let best = null;
+    for (const b of this.bodies) {
+      if (!b.rd || b.rd.mode !== 'sim' || b.out) continue;
+      const n = b.rd.nearest(pos);
+      if (n.d < 0.35 && (!best || n.d < best.d)) best = { b, i: n.i, d: n.d };
+    }
+    if (!best) return false;
+    for (const [k, g] of this.grabs) if (g.b === best.b) this.grabs.delete(k); // one hand per body
+    best.b.rd.grab(best.i, pos);
+    this.grabs.set(id, { b: best.b, i: best.i });
     return true;
+  },
+  /** Grab the body particle closest to a ray (within 2 m, ~0.3 m off the ray); it then stays at that distance. */
+  grabRay(id, ray) {
+    let best = null;
+    const v = new THREE.Vector3();
+    for (const b of this.bodies) {
+      if (!b.rd || b.rd.mode !== 'sim' || b.out) continue;
+      b.rd.particles.forEach((pt, i) => {
+        v.subVectors(pt.p, ray.origin); const t = v.dot(ray.direction);
+        if (t < 0.2 || t > 2) return;
+        const off = v.addScaledVector(ray.direction, -t).length() - pt.r;
+        if (off < 0.3 && (!best || off < best.off)) best = { b, i, t, off };
+      });
+    }
+    if (!best) return false;
+    for (const [k, g] of this.grabs) if (g.b === best.b) this.grabs.delete(k);
+    const tgt = ray.origin.clone().addScaledVector(ray.direction, best.t);
+    best.b.rd.grab(best.i, tgt);
+    const q = camera.getWorldQuaternion(new THREE.Quaternion()).invert();
+    this.grabs.set(id, { b: best.b, i: best.i, dist: Math.max(0.7, Math.min(1.4, best.t)), dirLocal: ray.direction.clone().applyQuaternion(q) });
+    return true;
+  },
+  grabMove(id, pos) { const g = this.grabs.get(id); if (g) g.b.rd.target.copy(pos); },
+  grabEnd(id) {
+    const g = this.grabs.get(id); if (!g) return;
+    this.grabs.delete(id);
+    const rd = g.b.rd; if (!rd || rd.mode !== 'sim') return;
+    const held = rd.particles[g.i].p;
+    rd.release();
+    // let go of a body with part of it pushed through the open doors: its weight carries it out
+    if (this.doorsOpen() && held.z < DOOR_FACE_Z && !g.b.out) rd.slide(1.8);
+  },
+  doorsOpen() { return this.doorT > 0.97 && ['open', 'opening', 'win'].includes(this.state); },
+  /** Test helper: grab a body by the neck and haul it to the doorway, then let go (it slides out if the doors are open). */
+  dragOut(b = this.bodies[0]) {
+    if (!b || !b.rd || b.rd.mode !== 'sim') return false;
+    const i = b.rd.humanoid ? b.rd.idx.neck : 0;
+    const p0 = b.rd.particles[i].p.clone();
+    this.grabs.set('dbg', { b, i }); b.rd.grab(i, p0);
+    this.dbgDrag = { b, t: 0, path: [p0, new THREE.Vector3(p0.x * 0.4, 0.55, Math.min(p0.z, -0.55)), new THREE.Vector3(0, 0.45, -1.4)] };
+    return true;
+  },
+
+  updateBodies(dt) {
+    if (this.sparkT > 0) { this.sparkT -= dt; if (this.sparkT <= 0) spark.visible = false; }
+    if (!this.bodies.length) return;
+    // scripted drag (tests)
+    const dd = this.dbgDrag;
+    if (dd && this.grabs.has('dbg')) {
+      dd.t += dt;
+      const u = Math.min(1, dd.t / 2.2), seg = u < 0.45 ? 0 : 1, k = seg === 0 ? u / 0.45 : (u - 0.45) / 0.55;
+      this.grabMove('dbg', new THREE.Vector3().lerpVectors(dd.path[seg], dd.path[seg + 1], k));
+      if (u >= 1 && dd.t > 2.5) { this.grabEnd('dbg'); this.dbgDrag = null; }
+    }
+    const gap = this.doorsOpen() ? ZONE.doorHalf : Math.max(0, this.doorT * ZONE.doorHalf - 0.06);
+    const moving = this.doorT !== this.doorTarget;
+    const obstacles = this._obst || (this._obst = []); obstacles.length = 0;
+    for (const p of this.passengers) obstacles.push({ x: p.x, z: p.z, r: 0.16, h: 1.7 });
+    if (this.visitor && this.visitor.z > -4) { const vp = this.visitor.inst.object.position; obstacles.push({ x: vp.x, z: vp.z, r: 0.2, h: 1.7 }); }
+    for (const b of this.bodies.slice()) {
+      b.t += dt;
+      if (b.pending > 0) { // the impostor, shot: stands rigid, shrieking, shaking
+        b.pending -= dt;
+        const h = b.h;
+        if (h) { h.head.rotation.z = 0.35 + Math.sin(b.t * 47) * 0.12; h.head.rotation.x = -0.3; h.armL.shoulder.rotation.x = -0.4 + Math.sin(b.t * 31) * 0.2; h.armR.shoulder.rotation.x = -0.5 + Math.sin(b.t * 37) * 0.2; h.torso.rotation.x = -0.12; }
+        if (b.pending <= 0) this.dropBody(b);
+        continue;
+      }
+      const rd = b.rd; if (!rd) continue;
+      if (rd.mode === 'rise') { rd.updateRise(dt); continue; }
+      if (rd.mode !== 'sim') continue;
+      if (moving && rd.sleeping && rd.minZ() < -0.85) rd.wake(); // the doors are closing on it
+      // shoved / dragged through: once the torso is well past the door line it lies in the corridor
+      if (!b.out && this.doorsOpen()) {
+        const g = [...this.grabs.entries()].find(([, q]) => q.b === b);
+        if (g && rd.particles[g[1].i].p.z < DOOR_FACE_Z - 0.25) this.grabEnd(g[0]); // pushed it over the threshold
+        if (rd.center().z < DOOR_FACE_Z - 0.4) {
+          b.out = true;
+          if (rd.slideT > 0.35) rd.slideT = 0.35; // over the threshold: it slumps there, it doesn't skate down the hall
+          for (const [k, q] of this.grabs) if (q.b === b) { q.b.rd.release(); this.grabs.delete(k); }
+        }
+      }
+      rd.update(dt, { gap, obstacles, out: b.out });
+      if (b.out && this.doorT <= 0.001 && this.doorTarget === 0) { this.removeBody(b); continue; } // doors shut on it: gone
+      // the impostor you shot but kept: two floors later it gets back up
+      if (b.impostor && !b.out && b.floors >= 2 && this.state === 'descending' && this.stateT > 0.6) this.riseBody(b, 3.6);
+    }
+  },
+
+  /** Twitching, jerky stand, then it goes for you. */
+  riseBody(b, T) {
+    if (!b.rd || b.rd.mode !== 'sim') return;
+    for (const [k, g] of this.grabs) if (g.b === b) { b.rd.release(); this.grabs.delete(k); }
+    camera.getWorldPosition(camWorld);
+    const c = b.rd.center();
+    const yaw = Math.atan2(camWorld.x - c.x, camWorld.z - c.z);
+    const h = b.h;
+    if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, false)); }
+    const hp = c.clone();
+    audio.crack(hp); audio.growl(hp, 2.2); audio.setDread(0.8);
+    b.rising = true;
+    b.rd.startRise(T, yaw, {
+      twitch: () => { if (Math.random() < 0.6) audio.crack(hp); },
+      done: () => {
+        this.removeBody(b, true);
+        const o = b.inst.object;
+        this.passengerAttack({ inst: b.inst, x: o.position.x, z: o.position.z });
+      },
+    });
   },
 
   /** The impostor you kept drops the act. */
   passengerAttack(p) {
-    this.passengers.splice(this.passengers.indexOf(p), 1);
+    const pi = this.passengers.indexOf(p); if (pi >= 0) this.passengers.splice(pi, 1);
     const h = p.inst.h;
     if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, true)); }
     if (this.visitor && !this.visitor.entered) this.clearVisitor();
@@ -891,17 +1150,20 @@ const game = {
           if (this.floor === 1) {
             const imp = this.passengers.find((p) => p.impostor && p.state !== 'leaving');
             if (imp) { this.passengerAttack(imp); break; }
+            // the impostor you shot but never threw out gets up when the doors open on the courtyard
+            const ib = this.bodies.find((b) => b.impostor && !b.out);
+            if (ib) { if (ib.rd && ib.rd.mode === 'sim') this.riseBody(ib, 2.4); break; }
             this.win(); break;
           }
           this.setState('open');
         }
         break;
       case 'open':
-        if (this.autoCloseAt != null && this.t >= this.autoCloseAt && !this.leaverInDoorway()) {
+        if (this.autoCloseAt != null && this.t >= this.autoCloseAt && !this.leaverInDoorway() && !this.bodyBusy()) {
           this.autoCloseAt = null; this.setState('closing'); this.doorTarget = 0; audio.door(); break;
         }
         // empty floors and visitors who never reach the door: doors close by themselves
-        if (!this.visitor && this.autoCloseAt == null && this.stateT > 9 && !this.leaverInDoorway()) { this.setState('closing'); this.doorTarget = 0; audio.door(); }
+        if (!this.visitor && this.autoCloseAt == null && this.stateT > 9 && !this.leaverInDoorway() && !this.bodyBusy()) { this.setState('closing'); this.doorTarget = 0; audio.door(); }
         break;
       case 'closing':
         if (this.doorT <= 0) {
@@ -916,6 +1178,8 @@ const game = {
     }
     if (this.state !== 'jumpscare') this.updateVisitor(dt);
     this.updatePassengers(dt);
+    this.updateBodies(dt);
+    gun.update(dt);
     if (this.corridor) this.corridor.update(dt);
     if (this.nextCorridor) this.nextCorridor.update(dt);
     this.applyCorridorLights();
@@ -998,9 +1262,11 @@ function turnPlayer(angle) { // rotate the dolly around the head so the view piv
   player.rotation.y += angle;
 }
 
+const _palm = new THREE.Vector3(), _gq = new THREE.Quaternion();
 function updateInput(dt) {
   let hover = false;
   pokeCooldown -= dt;
+  gun.root.visible = game.gunOn() && !menu.visible && !game.paused && !['intro', 'gameover'].includes(game.state);
   if (renderer.xr.isPresenting) {
     elev.closeHit.getWorldPosition(btnPos);
     let pauseBtn = false;
@@ -1015,6 +1281,7 @@ function updateInput(dt) {
         } else if (Math.abs(ax) > 0.2) turnPlayer(-ax * 2.2 * dt);
       }
       if (gp && gp.buttons[5] && gp.buttons[5].pressed) pauseBtn = true; // B or Y button
+      if (gp && gp.buttons[1]) c.userData.squeeze = gp.buttons[1].value > 0.5 || (c.userData.squeeze && gp.buttons[1].value > 0.3);
       rayFrom(c);
       if (menu.visible) {
         const onBtn = menu.hover(raycaster);
@@ -1026,6 +1293,14 @@ function updateInput(dt) {
       // faint short pointer normally; a full beam only when it's on the CLOSE button
       c.userData.line.scale.z = hit ? hit.distance : 0.25;
       c.userData.line.material.opacity = hit ? 0.9 : 0.12;
+      const hand = src ? src.handedness : '';
+      c.userData.line.visible = !!hit || !hands.holding(hand); // the pistol is its own pointer
+      // squeeze near a body to grab it; it follows the hand until you let go
+      const id = 'c' + controllers.indexOf(c);
+      if (c.userData.squeeze && !game.paused) {
+        c.localToWorld(_palm.set(0, -0.04, 0.05));
+        if (game.grabs.has(id)) game.grabMove(id, _palm); else game.grabStart(id, _palm);
+      } else if (game.grabs.has(id)) game.grabEnd(id);
     }
     if (pauseBtn && !pauseHeld) { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
     pauseHeld = pauseBtn;
@@ -1035,6 +1310,14 @@ function updateInput(dt) {
     }
   }
   elev.setHover(hover);
+  if (!renderer.xr.isPresenting) {
+    pcGun();
+    const g = game.grabs.get('pc');
+    if (g && g.dirLocal) {
+      camera.getWorldPosition(_palm); camera.getWorldQuaternion(_gq);
+      game.grabMove('pc', _palm.addScaledVector(g.dirLocal.clone().applyQuaternion(_gq), g.dist));
+    }
+  }
   if (!renderer.xr.isPresenting && !menu.visible) { // WASD / arrows
     const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
@@ -1065,6 +1348,7 @@ const flatBtn = document.getElementById('flat');
 
 renderer.xr.addEventListener('sessionstart', () => {
   ui.style.display = 'none';
+  gun.root.removeFromParent(); gun.root.rotation.set(0, 0, 0); // the right hand picks it up
   audio.init();
   setTimeout(() => game.toTitle(), 200);
 });
@@ -1108,6 +1392,7 @@ if (DEBUG) {
       const def = id ? [...MONSTERS, ...HUMANS].find((d) => d.id === id) : pool[0];
       game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed: 1234 }];
       game.floor = floor + 1; game.passengers = [];
+      for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear(); game.ammo = 3; gun.setAmmo(3);
       game.arrive();
       yaw = y; pitch = p;
       const step = 1 / 60;
@@ -1121,5 +1406,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS,
+    gun, hands, makeRagdoll, buildPistol, elev,
   };
 }

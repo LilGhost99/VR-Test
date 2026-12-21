@@ -191,6 +191,46 @@ export class Audio {
     for (let i = 0; i < 4; i++) this._tone(o, t, 1.5, { type: 'sawtooth', f: 400 + i * 37, f2: 180 + i * 20, vol: 0.25, a: 0.01 });
     this._noise(o, t, 0.6, { f: 120, vol: 1 });
   }
+  /** Pistol shot in a small steel box: a hard crack + low thump, a fast flutter echo and a metallic ring. */
+  gunshot() {
+    if (!this.ready) return; const c = this.ctx, t = this.now;
+    const o = this._plain(1.0, 3);
+    // flutter echo between the cabin walls (short feedback delay, darkening each pass)
+    const dl = c.createDelay(0.1); dl.delayTime.value = 0.0105;
+    const fb = c.createGain(); fb.gain.value = 0.52;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    const wet = c.createGain(); wet.gain.value = 0.55;
+    o.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(this.master);
+    setTimeout(() => { try { dl.disconnect(); lp.disconnect(); fb.disconnect(); wet.disconnect(); } catch (e) { /* gone */ } }, 3000);
+    this._noise(o, t, 0.05, { type: 'highpass', f: 1400, a: 0.0008, vol: 1 });
+    this._noise(o, t, 0.22, { type: 'lowpass', f: 3000, f2: 250, a: 0.0008, vol: 1 });
+    this._tone(o, t, 0.18, { type: 'sine', f: 140, f2: 38, a: 0.001, vol: 0.9 });
+    // the box rings: narrow resonances + a few inharmonic partials
+    for (const [f, d] of [[640, 0.9], [1150, 0.75], [1890, 0.6], [2970, 0.45]]) this._noise(o, t + 0.003, d, { type: 'bandpass', f, q: 16, a: 0.003, vol: 1 });
+    for (const [f, v] of [[412, 0.035], [1093, 0.025], [1747, 0.018]]) this._tone(o, t, 0.7, { type: 'sine', f, f2: f * 0.985, a: 0.002, vol: v });
+  }
+  dryClick() {
+    if (!this.ready) return; const o = this._plain(0.5), t = this.now;
+    this._noise(o, t, 0.02, { type: 'highpass', f: 3500, a: 0.001, vol: 0.9 });
+    this._noise(o, t + 0.045, 0.02, { type: 'highpass', f: 2500, a: 0.001, vol: 0.6 });
+    this._tone(o, t, 0.04, { type: 'square', f: 2400, vol: 0.04, a: 0.001 });
+  }
+  ricochet(p) { // bullet hits steel / concrete
+    if (!this.ready) return; const o = this._out(p, 1.1), t = this.now;
+    this._noise(o, t, 0.05, { type: 'highpass', f: 2000, a: 0.001, vol: 1 });
+    this._tone(o, t + 0.01, 0.25, { type: 'sine', f: 2600 + Math.random() * 900, f2: 1500, a: 0.002, vol: 0.09 });
+  }
+  shriek(p) { // the thing inside the impostor, shot
+    if (!this.ready) return; const o = this._out(p, 1.4), t = this.now;
+    this._noise(o, t, 0.9, { type: 'bandpass', f: 1300, f2: 3400, q: 3, a: 0.02, vol: 1 });
+    for (let i = 0; i < 3; i++) this._tone(o, t, 0.85, { type: 'sawtooth', f: 520 + i * 61, f2: 1500 + i * 90, a: 0.02, vol: 0.16 });
+  }
+  thud(p, k = 1) { // a body hitting the floor plate
+    if (!this.ready) return; const o = this._out(p, 0.6 + 0.6 * Math.min(1, k)), t = this.now;
+    this._noise(o, t, 0.28, { f: 170, vol: 1 });
+    this._tone(o, t, 0.25, { f: 75, f2: 38, vol: 0.5 });
+    this._noise(o, t, 0.16, { type: 'bandpass', f: 480, q: 4, vol: 0.4 });
+  }
   sting() { // short horror stab
     if (!this.ready) return; const o = this._plain(0.6); const t = this.now;
     [220, 233, 311, 466].forEach((f) => this._tone(o, t, 1.8, { type: 'sawtooth', f, vol: 0.12, a: 0.01 }));
