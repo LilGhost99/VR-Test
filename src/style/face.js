@@ -310,7 +310,7 @@ function buildHair(head, M, opts) {
       lock(head, hm, 0.11, 0.1 - len, 0.04, 0.06, 0.03, Math.PI, -0.25);
     } else {
       addMesh(head, HAIR.short(), hs, 0, 0.12, 0, 1, 1, 1);
-      lock(head, hm, 0, 0.17, -0.12, 0.22, 0.05, 2.6, 0);               // tail hanging down the back
+      lock(head, hm, 0, 0.17, -0.12, 0.22, 0.05, -2.6, 0);              // tail hanging down the back
       addMesh(head, B, hm, 0, 0.17, -0.125, 0.04, 0.03, 0.03);         // tie
     }
     // fringe: three angled locks swept across the forehead

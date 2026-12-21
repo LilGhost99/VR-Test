@@ -147,7 +147,9 @@ const handGeo = (side) => cached('hand' + side, () => {
   const thumb = new THREE.BoxGeometry(0.024, 0.05, 0.024);
   const tp = thumb.attributes.position;
   for (let i = 0; i < tp.count; i++) if (tp.getY(i) < 0) { tp.setX(i, tp.getX(i) * 0.7); tp.setZ(i, tp.getZ(i) * 0.7); } // wedge
-  thumb.rotateX(0.3); thumb.rotateZ(-side * 0.42); thumb.translate(side * 0.044, -0.03, 0.014);
+  // tip (the narrow end, -Y) leans toward the palm (+Z) and away from the fingers (side * X): root tucked at
+  // the wrist, tip hanging forward-down once the arm turns the palm to the thigh
+  thumb.rotateX(-0.3); thumb.rotateZ(side * 0.42); thumb.translate(side * 0.044, -0.03, 0.014);
   const g = merge([palm, fingers, tip, thumb]);
   g.computeVertexNormals();
   return g;
@@ -248,7 +250,7 @@ const shirtCollarGeo = () => cached('shirtCollar', () => {
     const w = new THREE.BoxGeometry(0.08, 0.058, 0.012);
     const wp = w.attributes.position; // point the lower outer corner
     for (let i = 0; i < wp.count; i++) if (wp.getY(i) < 0 && wp.getX(i) * s > 0) wp.setY(i, wp.getY(i) - 0.018);
-    w.rotateX(-0.45); w.rotateZ(s * 0.55); w.rotateY(-s * 0.35);
+    w.rotateX(-0.45); w.rotateZ(-s * 0.55); w.rotateY(s * 0.35); // outer point down, outer edge wraps back round the neck
     w.translate(s * 0.052, 0.612, 0.072);
     return w;
   };
@@ -257,7 +259,7 @@ const shirtCollarGeo = () => cached('shirtCollar', () => {
 
 const lapelGeo = (side) => cached('lapel' + side, () => {
   const g = new THREE.BoxGeometry(0.045, 0.5, 0.012);
-  g.rotateZ(side * 0.1);
+  g.rotateZ(-side * 0.1); // V: wide at the collar, narrowing toward the waist
   g.translate(side * 0.085, 0.33, 0.112);
   return g;
 });
