@@ -1,0 +1,48 @@
+import os, sys, asyncio
+from playwright.async_api import async_playwright
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'); os.makedirs(OUT, exist_ok=True)
+PORT = os.environ.get('PORT', '8123')
+# Events in the cabin (src/events.js). Tests play without events unless game.eventsOn = true.
+HELP = r'''() => { const g = DBG.game, E = DBG.events, T = DBG.THREE; g.eventsOn = true; document.getElementById('menu').style.display = 'none';
+  const EV = window.EV = { g, E, T, palms: { left: null, right: null },
+    step(n = 1) { for (let i = 0; i < n; i++) { DBG.camera.updateMatrixWorld(); g.update(1 / 60); } },
+    until(f, max = 60 * 60) { let i = 0; for (; i < max && !f(); i++) EV.step(); return i < max ? i / 60 : null; },
+    vr(on) { E.fakeVR = on; if (on && !EV.real) { EV.real = DBG.hands.palm; DBG.hands.palm = (s, o) => { const p = EV.palms[s]; return p ? (o || new T.Vector3()).copy(p) : null; }; } if (!on && EV.real) { DBG.hands.palm = EV.real; EV.real = null; } },
+    /** One visitor at the door with this event planned; waits, then presses CLOSE. */
+    at(id, ev, z = -2) { DBG.menu.hide(); DBG.setup({ id, kind: 'monster', t: 0 }); g.schedule[0].event = ev; g.entry = g.schedule[0]; EV.until(() => g.visitor.z > z); g.pressClose(); },
+    shot() { DBG.renderer.render(DBG.scene, DBG.camera); } }; }'''
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        pg = await b.new_page(viewport={'width': 640, 'height': 520}); errs = []; bad = []
+        pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and '404' not in m.text else None)
+        await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG'); await pg.evaluate(HELP); ev = pg.evaluate
+        def check(n, c, i=''):
+            print('PASS' if c else 'FAIL', n, i); bad.append(n) if not c else None
+        async def shot(n): await ev('EV.shot()'); await pg.screenshot(path=os.path.join(OUT, n))
+        # ---- planning ----
+        r = await ev('''() => { const { g } = EV, o = {}; for (const n of [1, 2, 3, 4]) { const q = { n: {}, bad: [], kinds: {} }; const f = (g.start({ night: n }), g.features); q.newest = f.events[f.events.length - 1]; q.want = f.eventCount;
+          for (let s = 1; s <= 60; s++) { g.seed = s * 7919; g.buildSchedule(); const c = g.schedule, a = c.map((e, i) => e.event ? i : -1).filter(i => i >= 0); q.n[a.length] = (q.n[a.length] || 0) + 1; for (const i of a) { q.kinds[c[i].event] = (q.kinds[c[i].event] || 0) + 1; if (!EV.E.KINDS[c[i].event].ok(c[i], i)) q.bad.push([s, i]); }
+            if (!c.some(e => e.event === q.newest)) q.bad.push(['no ' + q.newest, s]); if (a.some((i, k) => k && i - a[k - 1] < 2)) q.close = (q.close || 0) + 1; } o[n] = q; } return o; }''')
+        for n in '1234': check(f'night {n}: {r[n]["want"]} event(s), tonight\'s new kind always there', not r[n]['bad'] and list(r[n]['n']) == [str(r[n]['want'])] and r[n].get('close', 0) <= 3, r[n])
+        # ---- the doors jam ----
+        r = await ev('''() => { const { g, E } = EV; EV.at('butcher', 'door'); const t = EV.until(() => E.active === 'door', 600); EV.step(230); return { t, jam: +g.doorT.toFixed(2), state: g.state }; }''')
+        check('door: jams half shut on a monster', r['t'] is not None and 0.25 < r['jam'] < 0.45 and r['state'] == 'closing', r); await shot('ev_door1.png')
+        r = await ev('''() => { const { g, E } = EV; E.hold = true; const t = EV.until(() => E.active !== 'door', 1200); E.hold = false; const t2 = EV.until(() => g.state === 'descending', 600); return { push: t, leaves: t2, state: g.state, jam: g.doorT }; }''')
+        check('door, PC: holding SPACE shuts it in 2-6 s and the cabin leaves', r['push'] and 2 < r['push'] < 6 and r['state'] == 'descending' and r['jam'] == 0, r)
+        r = await ev('''() => { const { g, E } = EV, out = []; for (const id of ['smiler', 'butcher', 'crawler', 'open-face', 'tall-man', 'twins']) { EV.at(id, 'door', -7); const t = EV.until(() => g.state === 'jumpscare' || g.state === 'descending', 60 * 30); out.push([id, g.state, t && +t.toFixed(1)]); if (id === 'crawler') { EV.step(20); } EV.until(() => g.state === 'gameover', 300); } return out; }''')
+        check('door: doing nothing lets it in, never before 8 s', all(q[1] == 'jumpscare' and q[2] > 8 for q in r), r)
+        r = await ev('''() => { const { g, E, T, palms } = EV; EV.vr(true); const out = []; for (const id of ['smiler', 'butcher', 'crawler']) { EV.at(id, 'door'); EV.until(() => E.active === 'door', 600); EV.step(60);
+            let t = 0, strokes = 0; for (; t < 60 * 12 && E.active === 'door'; t++) { const k = (t % 48) / 48, off = elevX(); if (t % 48 === 0) strokes++; const push = k < 0.6; // stroke towards the middle, then back off the panel
+              palms.left = new T.Vector3(DBG.elev.doorL.position.x - 0.1 + (push ? k * 0.3 : 0), 1.3, push ? -0.95 : -0.6); palms.right = new T.Vector3(DBG.elev.doorR.position.x + 0.1 - (push ? k * 0.3 : 0), 1.3, push ? -0.95 : -0.6); EV.step(); }
+            out.push([id, E.active, +(t / 60).toFixed(1), strokes, g.state]); palms.left = palms.right = null; } EV.vr(false); return out; function elevX() { return 0; } }''')
+        check('door, VR: a few strokes with both hands shut it', all(q[1] is None and 0.8 < q[2] < 8 for q in r), r)
+        r = await ev('''() => { const { g, E } = EV; EV.at('butcher', 'door'); EV.until(() => E.active === 'door'); EV.step(60); g.pause(); DBG.menu.onAction('title'); const a = [E.active, E.clampDoor(0)]; g.eventsOn = false; g.start({ night: 1 }); EV.step(60); g.eventsOn = true; return a; }''')
+        check('door: quitting to the menu clears it', r == [None, 0], r)
+        # ---- whole nights with events, solved by a robot ----
+        r = await ev('''() => { const { g, E } = EV, out = []; for (const n of [1, 2, 3, 4]) { g.seed = 31 * n; g.start({ night: n }); DBG.gear.ready(); const seen = []; let t = 0, was = null; const plan = g.schedule.filter(e => e.event).map(e => e.event);
+          for (; t < 60 * 900; t++) { EV.step(); const v = g.visitor; if (E.active && E.active !== was) seen.push(E.active); was = E.active; E.hold = E.active === 'door'; if (E.active && E.robot) E.robot(); if (g.dark() && !DBG.flash.on) g.toggleFlash();
+            if (v && v.def.kind === 'monster' && g.state === 'open') g.pressClose(); const im = g.passengers.find(p => p.impostor); if (im) { g.passengers.splice(g.passengers.indexOf(im), 1); im.inst.object.removeFromParent(); } if (g.state === 'win' || g.state === 'gameover') break; } E.hold = false; out.push([n, g.state, plan.join(), seen.join(), +(t / 3600).toFixed(1)]); } return out; }''')
+        check('four nights with events: all planned events happen, all won', all(q[1] == 'win' and q[2] == q[3] for q in r), r)
+        check('no errors', not errs, errs[:4]); await b.close(); print('ALL PASS' if not bad else f'FAIL: {bad}')
+asyncio.run(main())

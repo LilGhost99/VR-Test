@@ -22,6 +22,10 @@ const PATTERNS = {
   load: () => [[0.15, 60], [0.55, 30]],
   cylOpen: () => [[0.35, 25], [0.1, 40]],
   cylShut: () => [[0, 90], [0.6, 35], [0.15, 40]],
+  // events (events.js)
+  jam: () => [[0.9, 80], [0.3, 60], [0.5, 60]],
+  strain: () => [[0.35, 60], [0.2, 60]],
+  shutHard: () => [[1, 70], [0.4, 90]],
   grab: () => [[0.4, 45], [0.15, 60]],
   touch: () => [[0.16, 25]],                                       // a hand laid on somebody, the same whoever it is
   hit: (k) => [[0.35 + 0.65 * k, 45 + 35 * k], [0.15 + 0.2 * k, 60]], // k = how fast the fist was; never who it met

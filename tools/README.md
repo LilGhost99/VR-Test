@@ -50,3 +50,4 @@ and stops the render loop so the game is stepped by hand (`DBG.game.update(1/60)
 
 Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src/main.js`, the door, or visitors.
 - `pace.py` — stops per night, skipped storeys, impostor placement, ride continuity, minutes per night.
+- `events.py` — jammed door and the other cabin events: planning per night, solving them on PC / with VR hands, failing, whole nights with a robot.

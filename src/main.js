@@ -19,6 +19,7 @@ import { createFlashlight, makeReact, applyReact, undoReact, scheduleOutages, OU
 import { createHaptics } from './haptics.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
+import { createEvents } from './events.js';
 import { DEV, devFeatures, devSchedule } from './dev.js';
 
 const params = new URLSearchParams(location.search);
@@ -102,12 +103,20 @@ const spark = new THREE.Mesh(gun.flashGeo, gun.flashMat);
 spark.visible = false; spark.renderOrder = 5; scene.add(spark);
 // the supply box on the wall: the revolver, its rounds and the flashlight wait in it (made right after `game`, below)
 let gear = null;
+// jammed doors and other trouble (events.js), also made after `game`
+let events = null;
 
 function o3pos(o) { return o.getWorldPosition(new THREE.Vector3()).setY(1.5); }
 function rayFrom(obj) {
   tmpM.identity().extractRotation(obj.matrixWorld);
   raycaster.ray.origin.setFromMatrixPosition(obj.matrixWorld);
   raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpM);
+}
+/** PC: the pointer is on the doors (held down there = pushing). */
+function mouseOnDoors() {
+  raycaster.setFromCamera(new THREE.Vector2((lastX / innerWidth) * 2 - 1, -(lastY / innerHeight) * 2 + 1), camera);
+  const r = raycaster.ray, t = (-1 - r.origin.z) / r.direction.z; if (!(t > 0)) return false;
+  return Math.abs(r.origin.x + r.direction.x * t) < 0.6 && Math.abs(r.origin.y + r.direction.y * t - 1.05) < 1.05;
 }
 function hitsClose() { return raycaster.intersectObject(elev.closeHit, false).length > 0; }
 function onSelect(src) {
@@ -319,6 +328,7 @@ const game = {
     for (let i = 0; i < nImp; i++) { const e = cand.splice(Math.floor(rng() * cand.length), 1)[0]; e.impostor = true; }
     if (this.features.flashlight) scheduleOutages(this.schedule, this.seed); // floors where the power dies (own random stream)
     if (this.devRun) devSchedule(this.schedule, this.devRun, rng);
+    events.plan(this.schedule, this.features, this.seed, dv && dv.events);
   },
 
   makeCorridorFor(floor) {
@@ -333,7 +343,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    this.endOutage(); flash.set(false, true); gear.reset(this.features); touch.reset();
+    events.reset(); this.endOutage(); flash.set(false, true); gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = [];
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -1575,6 +1585,7 @@ const game = {
     const ds = dt / 1.3;
     if (this.doorT < this.doorTarget) this.doorT = Math.min(this.doorTarget, this.doorT + ds);
     else if (this.doorT > this.doorTarget) this.doorT = Math.max(this.doorTarget, this.doorT - ds);
+    this.doorT = events.clampDoor(this.doorT);
     elev.setDoor(this.doorT);
     elev.updateDecals(dt);
     nightCard.update(dt);
@@ -1646,6 +1657,7 @@ const game = {
     touch.after(dt);
     this.updateBodies(dt);
     gear.update(dt);
+    events.update(dt);
     if (this.corridor) this.corridor.update(dt);
     if (this.nextCorridor) this.nextCorridor.update(dt);
     for (const p of this.shaft) p.c.update(dt);
@@ -1661,6 +1673,8 @@ const game = {
 window.GAME = game;
 gear = createGear({ game, camera, elev, hands, gun, flash, haptics, renderer });
 // pushing and hitting people with your hands
+events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
+game.eventsOn = !DEBUG; // tests play without them unless they ask
 const touch = createTouch({ game, hands, gear, player, camera, haptics, closeHit: elev.closeHit, spots: PASSENGER_SPOTS, stopZ: STOP_Z, inVR: () => renderer.xr.isPresenting });
 
 const menu = createMenu({ scene, camera, audio, renderer });
@@ -1826,6 +1840,7 @@ function updateInput(dt) {
     const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
     movePlayer(kx, ky, dt);
   }
+  events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (dragging && moved < 40 && mouseOnDoors()));
   clampPlayer();
   flash.update(dt, torchShown);
   menu.update(dt);
@@ -1914,6 +1929,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch,
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

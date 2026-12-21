@@ -7,7 +7,7 @@ Live site: https://lilghost99.github.io/VR-Test/ (GitHub Pages from `main` / roo
 ## STATUS / where we are (update this with every push)
 Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-12-21):
 1. [DONE] Shorter nights: 9 / 11 / 13 / 15 stops (`stops` in progress.js), always from floor 20, skipping 0-2 storeys at random (`entry.to`, `game.shaft`). About 4-6.5 min per night. Test: `tools/pace.py`.
-2. [TODO] Events inside the cabin, 2-3 per night, random floors, one new kind per night, module `src/events.js`: stuck door (push the panels shut with your hands while something comes), blown fuse (dark until you swap it from the supply box), something on the roof (hatch opens; shut it or shoot), phone (a voice hints at the next floor, sometimes lies). Later: emergency brake, wipe the glass, odd floors.
+2. [IN PROGRESS] Events inside the cabin, random floors, one new kind per night, module `src/events.js` (+ `src/sfx_events.js`, `tools/events.py`; per night: `features.events` / `eventCount`; DEV page row EVENTS; tests run without events unless `game.eventsOn = true`). **Door: DONE** (night 1+). Still to do: phone (night 2), roof hatch (night 3), fuse (night 4). Original ideas: stuck door (push the panels shut with your hands while something comes), blown fuse (dark until you swap it from the supply box), something on the roof (hatch opens; shut it or shoot), phone (a voice hints at the next floor, sometimes lies). Later: emergency brake, wipe the glass, odd floors.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

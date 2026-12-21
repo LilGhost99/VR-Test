@@ -11,23 +11,23 @@ export const MAX_NIGHT = 99;
  *   impostors    how many "humans" in the schedule are not (0 = none)
  *   gun          the revolver and its rounds are in the supply box (gearbox.js: what lies in it follows these flags)
  *   flashlight   a flashlight in the box too, and the power fails on 3-5 floors of the run (flashlight.js)
+ *   events       kinds of trouble in the cabin tonight (events.js), the last one is tonight's new one; eventCount: how many
  *   monsterBias  added to the wanted monster difficulty (1..3 ramp) in buildSchedule: tougher mix
  * Card text (5x7 pixel font, keep `line` <= 36 chars): title card shown inside the cabin when the night starts; `intro` lines explain a new mechanic.
  */
 export const NIGHTS = [
   { n: 1, sub: '12:00 AM', line: 'Let humans in. Keep the rest out.',
-    features: { stops: 9, impostors: 0, gun: false, monsterBias: 0 } },
+    features: { stops: 9, impostors: 0, gun: false, monsterBias: 0, events: ['door'], eventCount: 1 } },
   { n: 2, sub: '12:00 AM', line: 'They learned to look like us.',
     intro: ['Some of them are not human.', 'Gun and rounds in the wall box.', 'Load it. Drag the bodies out.'],
-    features: { stops: 11, impostors: 1, gun: true, monsterBias: 0 } },
+    features: { stops: 11, impostors: 1, gun: true, monsterBias: 0, events: ['door'], eventCount: 1 } },
   { n: 3, sub: '12:00 AM', line: 'There are more of them tonight.',
-    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5 } },
+    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, events: ['door'], eventCount: 2 } },
   { n: 4, sub: '12:00 AM', line: "It knows which floor you're on.",
     intro: ['The power fails on some floors.', 'Flashlight in the box. X / PC F', 'Light their faces. Then decide.'],
     features: {
       stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true,
-      // backlog (HANDOFF.md ideas 2-3), off until they exist:
-      events: false,     // stalls between floors, footsteps on the roof, display shows "-6"
+      events: ['door'], eventCount: 2,
     } },
 ];
 

@@ -1,6 +1,7 @@
 // In-world menu that works in VR (laser pointer) and on flat screens (mouse).
 import * as THREE from 'three';
 import { loadProgress } from './progress.js';
+import { KIND_NAMES } from './events.js';
 import { DEV, dev, visitorList, visitorName, LENGTHS } from './dev.js';
 
 /**
@@ -330,7 +331,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.06, cycle('impostor', ['normal', 'first', 'none']));
     row("CAN'T DIE", dev.immortal ? 'ON' : 'OFF', -0.28, -0.06, cycle('immortal', [true, false]));
     row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, -0.06, cycle('ammo', [true, false]));
-    row('READY GEAR', dev.ready ? 'IN HAND, LOADED' : 'IN THE BOX', 0, -0.18, cycle('ready', [true, false]));
+    row('EVENTS', { normal: 'NORMAL', none: 'NEVER' }[dev.events] || dev.events.toUpperCase() + ', ALWAYS', 0.28, -0.18, cycle('events', ['normal', ...KIND_NAMES, 'none']));
+    row('READY GEAR', dev.ready ? 'IN HAND, LOADED' : 'IN THE BOX', -0.28, -0.18, cycle('ready', [true, false]));
     addButton('START TEST', -0.305, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.11 });
     addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07 });
   }
