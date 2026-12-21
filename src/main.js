@@ -1123,8 +1123,10 @@ const game = {
       }
     }
     // it stops pretending
-    // (caught in the middle of loading, it gives you one floor more)
-    if (L >= 5 && this.state === 'descending' && this.stateT > 2.2 && !(L === 5 && gear.loading())) this.passengerAttack(p);
+    // (never less than 25 s after its third floor, however fast you shut the doors, and one floor more if it catches you
+    // in the middle of loading: there is time to open the box and load)
+    if (L >= 3 && p.tellT == null) p.tellT = this.t;
+    if (L >= 5 && this.state === 'descending' && this.stateT > 2.2 && this.t - p.tellT > 25 && !(L === 5 && gear.loading())) this.passengerAttack(p);
   },
 
   /** 32x40 face paint: black eyes, a mouth that opens too far. */

@@ -21,12 +21,13 @@ const { D, H, W, lip } = BOX, LH = H - lip, LID_OPEN = 2.93;
 const GUN_AT = new THREE.Vector3(0.05, 0.262, 0.055), TORCH_AT = new THREE.Vector3(0.062, 0.058, 0.09), NOTE_AT = new THREE.Vector3(0.067, 0.15, 0.0);
 const roundAt = (i) => [0.062, 0.034, -0.052 - i * 0.0215];
 
-/** What the night puts in the box. need(features) -> is it there; c, r: where a hand reaches for it; box: what a pointer hits. */
+/** What the night puts in the box. need(features) -> is it there; c, r: where a hand reaches for it;
+ *  box: the thing itself, what a pointer hits first; area: around it (a near miss). */
 const ITEMS = {
-  note: { need: (f) => !f.gun && !f.flashlight, c: [0.05, 0.22, 0], r: 0.14, box: [0, 0.148, -0.09, D, 0.345, 0.09] },
-  gun: { need: (f) => !!f.gun, c: [0.05, 0.24, 0.01], r: 0.13, box: [0, 0.15, -0.175, D + 0.01, 0.345, 0.175] },
-  rounds: { need: (f) => !!f.gun, c: [0.062, 0.055, -0.1], r: 0.1, box: [0, 0.01, -0.18, D + 0.01, 0.145, -0.035] },
-  torch: { need: (f) => !!f.flashlight, c: [0.062, 0.06, 0.075], r: 0.1, box: [0, 0.01, -0.035, D + 0.01, 0.145, 0.18] },
+  note: { need: (f) => !f.gun && !f.flashlight, c: [0.05, 0.22, 0], r: 0.14, box: [0.05, 0.15, -0.075, 0.085, 0.34, 0.075], area: [0, 0.148, -0.09, D, 0.345, 0.09] },
+  gun: { need: (f) => !!f.gun, c: [0.05, 0.24, 0.01], r: 0.13, box: [0.03, 0.16, -0.13, 0.075, 0.33, 0.115], area: [0, 0.15, -0.175, D + 0.01, 0.345, 0.175] },
+  rounds: { need: (f) => !!f.gun, c: [0.062, 0.055, -0.1], r: 0.1, box: [0.048, 0.02, -0.175, 0.078, 0.078, -0.04], area: [0, 0.01, -0.18, D + 0.01, 0.145, -0.035] },
+  torch: { need: (f) => !!f.flashlight, c: [0.062, 0.06, 0.075], r: 0.1, box: [0.035, 0.02, -0.03, 0.095, 0.105, 0.17], area: [0, 0.01, -0.035, D + 0.01, 0.145, 0.18] },
 };
 
 // ---------------------------------------------------------------- paint
@@ -277,9 +278,11 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
       const cast = (b) => { b3.min.set(b[0], b[1], b[2]); b3.max.set(b[3], b[4], b[5]); return ray.intersectBox(b3, hit) ? hit.distanceTo(ray.origin) : null; };
       const max = 3;
       if (lid.a < 0.6) { const d = cast([0, 0, -W / 2, D + 0.035, H, W / 2]); return d != null && d < max ? { id: 'lid', d } : null; }
-      let best = null;
-      for (const id in ITEMS) { if (!avail[id]) continue; const d = cast(ITEMS[id].box); if (d != null && d < max && (!best || d < best.d)) best = { id, d }; }
-      if (best) return best;
+      for (const part of ['box', 'area']) { // seen at a slant the areas overlap: the thing itself wins, then the one whose middle is closest to the ray
+        let best = null;
+        for (const id in ITEMS) { if (!avail[id]) continue; const d = cast(ITEMS[id][part]); if (d == null || d > max) continue; const k = part === 'box' ? d : ray.distanceToPoint(v.fromArray(ITEMS[id].c)); if (!best || k < best.k) best = { id, d, k }; }
+        if (best) return best;
+      }
       const d = cast([0, 0, -W / 2, D + 0.01, H, W / 2]); if (d != null && d < max) return { id: 'box', d };
       const l = cast([0.02, H, -W / 2, D + 0.1, H + LH, W / 2]); return l != null && l < max ? { id: 'lid', d: l } : null;
     },
