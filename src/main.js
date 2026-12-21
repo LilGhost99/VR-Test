@@ -15,6 +15,7 @@ import { loadProgress, setCurrentNight, completeNight, featuresForNight, nightIn
 import { createNightCard } from './nightcard.js';
 import { buildPistol } from './gun.js';
 import { makeRagdoll, ZONE } from './ragdoll.js';
+import { createHaptics } from './haptics.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -92,6 +93,10 @@ function pcGun() {
   if (gun.root.parent !== camera) { camera.add(gun.root); gun.root.position.copy(PC_GUN.pos); gun.root.rotation.copy(PC_GUN.rot); }
 }
 pcGun();
+// controller vibration (off / low / full in the settings); silent while paused or in a menu
+const haptics = createHaptics({ session: () => renderer.xr.getSession(), level: () => menu.settings.vibration, active: () => !game.paused && !menu.visible });
+const handOf = (c) => (c && c.userData.input && c.userData.input.handedness) || undefined; // undefined: unknown
+const grabHand = (id) => handOf(controllers[['c0', 'c1'].indexOf(id)]) || 'none';        // 'pc' / 'dbg' grabs: no hand
 // a wasted bullet: a little star of sparks where it hits (shares the flash geometry / material)
 const spark = new THREE.Mesh(gun.flashGeo, gun.flashMat);
 spark.visible = false; spark.renderOrder = 5; scene.add(spark);
@@ -107,7 +112,7 @@ function onSelect(src) {
   audio.init();
   if (src) rayFrom(src);
   if (menu.visible) { menu.select(raycaster); return; }
-  if (hitsClose()) { game.pressClose(); return; }
+  if (hitsClose()) { game.pressClose(handOf(src)); return; }
   // right trigger with the pistol in hand: fire along the barrel
   const hand = src && src.userData.input && src.userData.input.handedness;
   if (hand === 'right' && hands.holding('right')) game.shoot(gun.ray(raycaster));
@@ -226,7 +231,7 @@ const game = {
   },
 
   openMenu(screen, data) {
-    panel.mesh.visible = false; nightCard.hide();
+    panel.mesh.visible = false; nightCard.hide(); haptics.stop();
     menu.show(screen, { night: this.night, ...data });
     camera.getWorldPosition(camWorld);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
@@ -301,7 +306,7 @@ const game = {
     this.autoCloseAt = null; this.paused = false; this.exploring = false;
     elev.group.position.y = 0; elev.group.rotation.z = 0;
     elev.clearDecals(); elev.setLight(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
-    audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater();
+    audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater(); haptics.stop();
     player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0);
   },
 
@@ -376,6 +381,7 @@ const game = {
     const u = Math.max(0, Math.min(1, this.stateT / T)); // stateT < 0: held (night title card)
     const s = COR.storey * (0.5 - 0.5 * Math.cos(Math.PI * u)); // ease in / ease out
     const speed = Math.sin(Math.PI * u);
+    if (this.stateT > 0 && this.stateT - this.dtLast <= 0) haptics.play('liftStart'); // first moving frame
     this.travel = s;
     if (this.corridor) this.corridor.group.position.y = s;
     if (this.nextCorridor) this.nextCorridor.group.position.y = s - COR.storey;
@@ -402,7 +408,7 @@ const game = {
     elev.setDisplay(this.floor);
     audio.setMoving(false);
     audio.ding();
-    audio.thunk();
+    audio.thunk(); haptics.play('liftStop');
     const entry = this.schedule.find((e) => e.floor === this.floor);
     if (!this.corridor || this.corridor.floor !== this.floor) {
       if (this.corridor) this.corridor.dispose();
@@ -468,9 +474,11 @@ const game = {
   /** True while someone getting off is still inside the cabin or in the doorway. */
   leaverInDoorway() { return this.passengers.some((p) => p.state === 'leaving' && p.z > -1.4); },
 
-  pressClose() {
+  /** hand: 'left' | 'right' when a controller pressed it. */
+  pressClose(hand) {
     elev.pressAnim(1); audio.later(() => elev.pressAnim(0), 150);
     if (this.paused || menuOpen()) return;
+    haptics.play('button', hand); // the same click whether or not the door obeys
     const canClose = this.state === 'open' || (this.state === 'opening' && this.floor !== 1);
     if (!canClose || this.leaverInDoorway()) { audio.buzz(); return; }
     const vv = this.visitor;
@@ -538,7 +546,7 @@ const game = {
     if (Math.abs(pres - (this.presence || 0)) > 0.05 || (pres === 0 && this.presence)) { this.presence = pres; audio.setPresence(pres); }
     if (atDoor && v.contact) {
       this.beatT = (this.beatT || 0) - dt;
-      if (this.beatT <= 0) { this.beatT = 0.85 - 0.25 * Math.min(1, v.slam.t / 6); audio.heartbeat(0.45 + 0.3 * Math.min(1, v.slam.t / 6)); }
+      if (this.beatT <= 0) { this.beatT = 0.85 - 0.25 * Math.min(1, v.slam.t / 6); const bk = 0.45 + 0.3 * Math.min(1, v.slam.t / 6); audio.heartbeat(bk); haptics.play('heartbeat', 'both', bk); }
     }
   },
 
@@ -719,6 +727,7 @@ const game = {
     const c = this.contactPoint(v);
     const p = new THREE.Vector3(c.x, c.y, DOOR_FACE_Z);
     const bleeds = this.attackStyle(v) === 'blood';
+    if (v.phase === 'rejected') haptics.impact(kind, k); // only ever after CLOSE
     const side = c.x < 0 ? -1 : 1;
     const punch = (amt) => { this.doorPunch = Math.max(this.doorPunch || 0, amt); this.doorPunchSide = side; this.doorShake = Math.max(this.doorShake || 0, amt * 1.2); };
     if (kind === 'slam') {
@@ -951,9 +960,9 @@ const game = {
   shoot(ray) {
     if (!this.gunOn() || this.paused || menuOpen()) return null;
     if (['intro', 'gameover', 'jumpscare'].includes(this.state)) return null;
-    if (this.ammo <= 0) { audio.dryClick(); gun.dry(); return 'empty'; }
+    if (this.ammo <= 0) { audio.dryClick(); gun.dry(); haptics.play('dry', 'right'); return 'empty'; }
     this.ammo--; gun.setAmmo(this.ammo);
-    gun.fire(); audio.gunshot();
+    gun.fire(); audio.gunshot(); haptics.play('shot', 'right');
     // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
     if (this.state !== 'descending') { elev.setLight(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') elev.setLight(1); }, 60); }
     this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
@@ -1057,7 +1066,7 @@ const game = {
     if (!best) return false;
     for (const [k, g] of this.grabs) if (g.b === best.b) this.grabs.delete(k); // one hand per body
     best.b.rd.grab(best.i, pos);
-    this.grabs.set(id, { b: best.b, i: best.i });
+    this.grabs.set(id, { b: best.b, i: best.i }); haptics.grab(grabHand(id));
     return true;
   },
   /** Grab the body particle closest to a ray (within 2 m, ~0.3 m off the ray); it then stays at that distance. */
@@ -1158,10 +1167,10 @@ const game = {
     const h = b.h;
     if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, false)); }
     const hp = c.clone();
-    audio.crack(hp); audio.growl(hp, 2.2); audio.setDread(0.8);
+    audio.crack(hp); audio.growl(hp, 2.2); audio.setDread(0.8); haptics.play('rise', 'both', T);
     b.rising = true;
     b.rd.startRise(T, yaw, {
-      twitch: () => { if (Math.random() < 0.6) audio.crack(hp); },
+      twitch: () => { if (Math.random() < 0.6) { audio.crack(hp); haptics.play('crack'); } },
       done: () => {
         this.removeBody(b, true);
         const o = b.inst.object;
@@ -1195,7 +1204,7 @@ const game = {
     const o = v.inst.object;
     this.scare = { v, t: 0, stage: 'cut', from: o.position.clone(), fromRy: o.rotation.y, last: o.position.clone() };
     this.callPhase(v, 'jumpscare');
-    elev.setLight(0.0); audio.lightPop();
+    elev.setLight(0.0); audio.lightPop(); haptics.scare('cut');
     audio.setDread(1); audio.setPresence && audio.setPresence(1);
     this.flickerT = 0;
   },
@@ -1207,6 +1216,7 @@ const game = {
     const T_CUT = 0.07, T_HIT = 0.29, T_FREEZE = 0.52, T_BLACK = 1.4, T_END = 1.75;
     const stage = t < T_CUT ? 'cut' : t < T_HIT ? 'lunge' : t < T_FREEZE ? 'freeze' : t < T_BLACK ? 'shake' : 'black';
     const entering = stage !== sc.stage; sc.stage = stage;
+    if (entering) haptics.scare(stage);
     if (entering && stage === 'lunge') { audio.scream ? audio.scream(1.45) : audio.screech(); }
     if (entering && stage === 'freeze') { this.fearPulse = 1; }
     if (entering && stage === 'black') { audio.lightPop(); }
@@ -1375,6 +1385,8 @@ const game = {
     if (this.state === 'open' && this.stateT < dt * 1.5 && this.passengers.length >= 3) {
       const p = this.passengers.find((q) => q.state === 'standing' && !q.impostor); if (p) this.passengerLeave(p);
     }
+    for (const [id, g] of this.grabs) if (g.b.rd) haptics.drag(grabHand(id), g.b.rd.particles[g.i].p, dt);
+    haptics.update(dt);
   },
 };
 window.GAME = game;
@@ -1496,7 +1508,7 @@ function updateInput(dt) {
     pauseHeld = pauseBtn;
     hands.update();
     for (const tip of hands.tips) {
-      if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; game.pressClose(); }
+      if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; const sl = hands.slots[hands.tips.indexOf(tip)]; game.pressClose(sl.source ? sl.source.handedness : undefined); }
     }
   }
   elev.setHover(hover);
@@ -1596,6 +1608,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, hands, makeRagdoll, buildPistol, elev,
+    gun, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput,
   };
 }
