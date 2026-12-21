@@ -36,7 +36,7 @@ See `tools/README.md`. Minimum after changes: `full.py` (win, no errors), `slam.
 
 ## Ideas backlog (in priority order)
 1. Impostor tells: Josh says they're fine (noticed ~floor 3). Next: tune the pistol/ragdoll/drag feel after he tests on the Quest (grip pose is crude; bodies slide out once pushed past the doors).
-2. Intercom — unlock on night 4 via `features.intercom` ("what's your name?" — monsters answer wrong) and a flashlight (`features.flashlight`; dark floors, light-hating monsters).
+2. (Intercom: Josh said NO, don't build it.) In progress: bigger door windows, controller haptics, flashlight on night 4. Old note: ("what's your name?" — monsters answer wrong) and a flashlight (`features.flashlight`; dark floors, light-hating monsters).
 3. Events between floors: elevator stalls, footsteps on the roof, display shows "-6".
 4. Meta Store prep: PWA manifest + service worker, package with Bubblewrap, sideload to the Quest; Josh creates the Meta developer account himself.
 
@@ -44,3 +44,5 @@ See `tools/README.md`. Minimum after changes: `full.py` (win, no errors), `slam.
 - Shoe textures are painted as a side view but mapped heel-to-toe (laces end up under the sole). Fixing = remap/repaint.
 - By contract `armR` is on +X = the character's anatomical LEFT, so `holdInHand('R')` puts objects in the left hand. Monster packs depend on it.
 - Every gunshot makes humans flinch but not impostors (a warning shot reveals one, costing the spare bullet). Remove the `fearPulse 0.35` line in `shoot()` if unwanted.
+- Monsters never teleport: when rejected they move to the glass (engine rush in `updateRejected`, or their own capped motion if `ownsTransform`). `tools/continuity.py` must stay ALL PASS. Packs with `ownsTransform` count as touching the door within 0.14 m.
+- Per-pack monster sounds live in `src/visitors/sfx_*.js`.

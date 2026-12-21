@@ -513,7 +513,7 @@ monster({
           h.torso.rotation.x = 0.15 + bend * 0.35; h.head.rotation.x = -0.15 - bend * 0.35;
           h.head.rotation.z = c < 1.6 ? Math.round(Math.sin(A.cyc * 2) * 2) * 0.12 : 0; // bird tilts
           for (const [arm, sd] of [[h.armL, -1], [h.armR, 1]]) {
-            arm.shoulder.rotation.x = (-1.9 + bend * 0.6 + (c > 1.75 ? smooth(1.75, 2.8, c) * 0.9 : 0)) * k;
+            arm.shoulder.rotation.x = (-1.9 + bend * 0.6 + (c > 1.75 ? smooth(1.75, 2.8, c) : A.cyc > 2.8 ? 1 - smooth(0, 0.7, c) : 0) * 0.9) * k;
             arm.shoulder.rotation.z = sd * 0.35 * k; arm.elbow.rotation.x = -0.7 * k;
           }
           clawL.set(1); clawR.set(1);

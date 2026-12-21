@@ -581,7 +581,8 @@ const game = {
       over -= push;
     }
     v.contact = over > -0.035;
-    v.touching = over > -0.004; // really against the glass (pushed back this frame)
+    // really against the glass (pushed back this frame); packs that place their own root keep a small stand-off
+    v.touching = over > (v.inst.ownsTransform ? -0.14 : -0.004);
     return v.contact;
   },
 
