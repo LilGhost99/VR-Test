@@ -1,19 +1,24 @@
-// Head, face texture and hair in the faceted low-poly / hand-painted pixel style.
+// Head and face texture in the faceted low-poly / hand-painted pixel style (hair and headwear: hair.js).
 // Skull = coarse sphere pushed into a long faceted head (flat shading shows every plane); the face is the
 // front patch of the same surface with a planar-UV 32x40 pixel texture painted in deliberate colour blocks.
-// Monsters repaint it through face.draw(fn) in the same 32x40 coordinates.
+// Monsters repaint it through face.draw(fn) in the same 32x40 coordinates. Every person has a set of face
+// traits (brows, lids, lips, nose, age, freckles...) drawn from opts.seed + opts.faceOpts; drawHumanFace() called
+// from inside face.draw() uses them by default, so whatever hides among people gets as varied a face as they do.
 import * as THREE from 'three';
-import { mat, canvasTex, finishTex, PAL, makeRng } from '../psx.js';
+import { mat, finishTex, PAL, makeRng } from '../psx.js';
+import { buildHair } from './hair.js';
 
 // ---------------------------------------------------------------- shape
 // Skull local frame: centre at (0,0,0); the skull mesh is placed at (0, 0.12, 0) in the head group.
 // Half extents kept from the previous head (monsters_nightmare mirrors them).
 const HW = 0.102, HH = 0.128, HD = 0.112;
+// jaw variants [how much it narrows, how late]: only the lower face changes, the eye area is the same on everyone
+const JAWS = { square: [0.3, 2.2], slim: [0.4, 1.8], round: [0.27, 3.4], long: [0.38, 2.6] };
 
 /** Map a unit-sphere direction to the head surface: long face, square jaw, cheekbones, flat front. */
-function shape(ux, uy, uz, out) {
+function shape(ux, uy, uz, out, jawK = JAWS.square) {
   const below = Math.max(0, -uy);
-  const jaw = 1 - 0.3 * Math.pow(below, 2.2);                 // square jaw that narrows late, at the chin
+  const jaw = 1 - jawK[0] * Math.pow(below, jawK[1]);         // narrows toward the chin
   let x = ux * HW * jaw;
   if (uz > 0 && Math.abs(ux) > 0.55 && uy > -0.45 && uy < 0.1) x *= 1.045; // cheekbones
   if (uy > 0.55) x *= 0.97;                                   // temples
@@ -27,15 +32,13 @@ function shape(ux, uy, uz, out) {
 }
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
-const SEG_W = 10, SEG_H = 8; // coarse on purpose: flat shading turns every quad into a visible facet
+const SEG_W = 12, SEG_H = 10; // coarse on purpose: flat shading turns every quad into a visible facet
 
-/**
- * Geometry from the triangles of a coarse unit sphere for which pred(centroid) holds, mapped through
- * shape(). uvMode 'planar' maps the 32x40 face canvas over x [-0.1,0.1], y [-0.125,0.125].
- */
-function buildPart(pred, { scale = 1, sy = scale, yOff = 0, push = 0, uvMode = 'sphere', shade = false, warp = null, segW = SEG_W, segH = SEG_H } = {}) {
-  const src = new THREE.SphereGeometry(1, segW, segH).toNonIndexed();
-  const P = src.attributes.position, UV = src.attributes.uv;
+/** Geometry from the triangles of a coarse unit sphere for which pred(centroid) holds, mapped through shape().
+ *  planar = UVs over the 32x40 face canvas (x [-0.1,0.1], y [-0.125,0.125]); otherwise baked vertex shading. */
+function buildPart(pred, jaw, { push = 0, planar = false } = {}) {
+  const src = new THREE.SphereGeometry(1, SEG_W, SEG_H).toNonIndexed();
+  const P = src.attributes.position;
   const pos = [], uvs = [], cols = [];
   for (let i = 0; i < P.count; i += 3) {
     _c.set(0, 0, 0);
@@ -45,21 +48,22 @@ function buildPart(pred, { scale = 1, sy = scale, yOff = 0, push = 0, uvMode = '
     for (let k = 0; k < 3; k++) {
       _v.set(P.getX(i + k), P.getY(i + k), P.getZ(i + k)).normalize();
       const ux = _v.x, uy = _v.y, uz = _v.z;
-      shape(ux, uy, uz, _v);
-      _v.x *= scale; _v.z *= scale; _v.y = _v.y * sy + yOff;
+      shape(ux, uy, uz, _v, jaw);
       if (push) { _v.x += ux * push; _v.y += uy * push; _v.z += uz * push; }
-      if (warp) warp(_v, ux, uy, uz);
       pos.push(_v.x, _v.y, _v.z);
-      if (uvMode === 'planar') uvs.push((_v.x + 0.1) / 0.2, (_v.y + 0.125) / 0.25);
-      else uvs.push(UV.getX(i + k) * 2, UV.getY(i + k));
-      if (shade) { const s = 0.6 + 0.4 * Math.max(0, Math.min(1, (uy + 0.6) / 1.4)); cols.push(s, s, s); }
+      uvs.push((_v.x + 0.1) / 0.2, (_v.y + 0.125) / 0.25);
+      const s = uy < -0.45 ? 0.86 - 0.3 * Math.min(1, (-uy - 0.45) * 1.8) * (uz > 0 ? 0.8 : 1) : uz < 0.45 ? 0.93 : 1; // under the jaw, behind the ears
+      cols.push(s, s, s);
     }
   }
   src.dispose();
+  return { pos, uvs, cols };
+}
+function toGeo({ pos, uvs, cols }, planar) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  if (shade) g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  if (!planar) g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   g.computeVertexNormals(); // non-indexed: per-face normals -> facets even before flatShading
   return g;
 }
@@ -70,62 +74,46 @@ const frontZ = (yLocal) => { const uy = Math.max(-1, Math.min(1, yLocal / HH)); 
 // shared geometries (built lazily once, never disposed per character)
 const G = {};
 function geo(key, fn) { if (!G[key]) { G[key] = fn(); G[key].userData.shared = true; } return G[key]; }
-const SKULL = () => geo('skull', () => buildPart(() => true));
-const FACE = () => geo('face', () => buildPart(isFace, { push: 0.0015, uvMode: 'planar' }));
+const FACE = (jaw) => geo('face_' + jaw, () => toGeo(buildPart(isFace, JAWS[jaw], { push: 0.0015, planar: true }), true));
+/** Skull + ears in one mesh (vertex colours bake the shade under the jaw and inside the ear). */
+const SKULL = (jaw, ear) => geo('skull_' + jaw + ear, () => {
+  const o = buildPart(() => true, JAWS[jaw]);
+  // ear: rim (outer edge), an inner bowl a step darker, a lobe. Profile in (z, y), tilted back, standing off the head
+  const k = ear === 'big' ? 1.22 : ear === 'small' ? 0.88 : 1;
+  const rim = [[0.013, 0.012], [0.007, 0.03], [-0.008, 0.034], [-0.021, 0.024], [-0.02, 0.004], [-0.009, -0.018], [0.004, -0.029], [0.011, -0.014]];
+  for (const s of [-1, 1]) {
+    const p = (i, out, sc) => { const [z, y] = rim[(i + 8) % 8]; const zz = z * sc * k, yy = y * sc * k; return [s * (HW * 0.965 + out + (-zz) * 0.42), yy - 0.002, zz - 0.012]; };
+    const tri = (a, b, c, sh, out = 1) => { const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]); for (const v of nx * s * out < 0 ? [a, c, b] : [a, b, c]) { o.pos.push(...v); o.uvs.push(0.5, 0.5); o.cols.push(sh, sh, sh); } };
+    const mid = [s * (HW * 0.965 + 0.006), 0.002, -0.014];
+    for (let i = 0; i < 8; i++) {
+      const a = p(i, 0.013, 1), b = p(i + 1, 0.013, 1), ia = p(i, 0.012, 0.66), ib = p(i + 1, 0.012, 0.66), ra = p(i, -0.012, 0.86), rb = p(i + 1, -0.012, 0.86);
+      tri(ia, a, b, 1.04); tri(ia, b, ib, 1.04);          // rim, facing out
+      tri(mid, ia, ib, 0.66);                             // bowl
+      tri(a, ra, b, 0.84); tri(b, ra, rb, 0.84);          // edge / back
+    }
+  }
+  return toGeo(o, false);
+});
 
-/** Prism nose: a triangular wedge, bridge flush with the face, tip sticking out ~2.4 cm. */
-const NOSE = () => geo('nose', () => {
-  const g = new THREE.BufferGeometry();
-  // back (on the face): top 0, bottom-left 1, bottom-right 2 ; ridge: top 3, tip 4 ; nostril wings 5, 6
+/** Faceted noses: a wedge whose bridge is flush with the face. [half width, length, tip out, bridge out, tip lift] */
+const NOSES = { straight: [0.0125, 0.052, 0.024, 0.006, 0.006], button: [0.012, 0.044, 0.02, 0.002, 0.011], hook: [0.013, 0.057, 0.029, 0.014, 0.0], wide: [0.0175, 0.05, 0.022, 0.003, 0.006], long: [0.012, 0.06, 0.028, 0.007, 0.003] };
+const NOSE = (kind) => geo('nose_' + kind, () => {
+  const [w, len, tip, br, lift] = NOSES[kind], top = 0.03, bot = top - len, m = (top + bot) / 2 + 0.003;
   const v = [
-    0, 0.030, 0.0, -0.012, -0.022, 0.0, 0.012, -0.022, 0.0,
-    0, 0.028, 0.004, 0, -0.016, 0.024,
-    -0.011, -0.024, 0.012, 0.011, -0.024, 0.012,
+    [0, top, 0], [-w, bot, 0], [w, bot, 0],                       // 0-2 on the face
+    [0, top - 0.004, 0.004], [0, m, 0.006 + br + tip * 0.3], [0, bot + lift, tip], // 3-5 ridge
+    [-w * 0.95, bot + 0.002, tip * 0.45], [w * 0.95, bot + 0.002, tip * 0.45], [0, bot + 0.001, tip * 0.72], // 6-8 wings + base
+    [-w * 0.5, m, 0.0], [w * 0.5, m, 0.0],                        // 9-10 sides of the bridge
   ];
   const tri = [
-    0, 1, 3, 1, 4, 3, 1, 5, 4,       // left flank
-    0, 3, 2, 2, 3, 4, 2, 4, 6,       // right flank
-    1, 2, 5, 2, 6, 5, 5, 6, 4,       // underside (nostrils)
+    [0, 9, 3, 0.95], [9, 4, 3, 0.98], [9, 1, 6, 0.9], [9, 6, 4, 0.96], [6, 5, 4, 1],     // left flank
+    [0, 3, 10, 0.95], [10, 3, 4, 0.98], [10, 7, 2, 0.9], [10, 4, 7, 0.96], [7, 4, 5, 1], // right flank
+    [6, 8, 5, 0.86], [7, 5, 8, 0.86], [1, 8, 6, 0.55], [1, 2, 8, 0.55], [2, 7, 8, 0.55], // tip + underside
   ];
-  const pos = [];
-  for (const i of tri) pos.push(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
+  const pos = [], cols = [], uvs = [];
+  for (const [a, b, c, s] of tri) for (const i of [a, b, c]) { pos.push(...v[i]); cols.push(s, s, s); uvs.push(0.5, 0.5); }
+  return toGeo({ pos, uvs, cols }, false);
 });
-/** Faceted ear: a bevelled slab (octagonal prism, thin). */
-const EAR = () => geo('ear', () => { const c = new THREE.CylinderGeometry(1, 0.85, 1, 6, 1); c.rotateZ(Math.PI / 2); return c.toNonIndexed(); });
-const BOXG = () => geo('box', () => new THREE.BoxGeometry(1, 1, 1));
-const CYL = () => geo('cyl', () => new THREE.CylinderGeometry(1, 1, 1, 8, 1));
-/** Hair lock: a tapered block (wide root, narrower tip) so tufts read as chunky strands. */
-const LOCK = () => geo('lock', () => {
-  const g = new THREE.CylinderGeometry(0.55, 1, 1, 4, 1); // 4 sides = a squared, tapered block
-  g.rotateY(Math.PI / 4); g.translate(0, 0.5, 0);           // root at the origin, grows along +Y
-  return g.toNonIndexed();
-});
-
-// hair shells (scaled copies of the skull surface, faceted)
-const HAIR = {
-  short: () => geo('h_short', () => buildPart((c) => (c.z < 0.3 ? c.y > -0.3 : c.y > 0.58) && !(Math.abs(c.x) > 0.8 && c.z > 0 && c.y < 0.35), { scale: 1.07, sy: 1.06, yOff: 0.006, shade: true })),
-  buzz: () => geo('h_buzz', () => buildPart((c) => (c.z < 0.3 ? c.y > -0.25 : c.y > 0.62) && !(Math.abs(c.x) > 0.8 && c.z > 0 && c.y < 0.4), { scale: 1.03, sy: 1.025, shade: true })),
-  bob: () => geo('h_bob', () => buildPart((c) => (c.z < 0.3 ? c.y > -0.72 : c.y > 0.54) && !(c.z > 0.3 && c.y < 0.54), { scale: 1.12, sy: 1.07, yOff: 0.004, shade: true })),
-  dome: () => geo('h_dome', () => buildPart((c) => c.y > 0.18, { scale: 1.16, sy: 1.12, yOff: 0.012, shade: true })),
-  cap: () => geo('h_cap', () => buildPart((c) => c.y > 0.3, { scale: 1.12, sy: 1.08, yOff: 0.008, shade: true })),
-};
-
-/** Hair texture: a few deliberate darker / lighter strand bands (16x16, crisp). */
-let hairTex = null;
-function hairBands() {
-  if (hairTex) return hairTex;
-  hairTex = canvasTex(16, 16, (g, w, h) => {
-    const rng = makeRng(41);
-    g.fillStyle = 'rgb(200,200,200)'; g.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 2) { const k = 165 + Math.floor(rng() * 60); g.fillStyle = `rgb(${k},${k},${k})`; g.fillRect(x, 0, 2, h); }
-    g.fillStyle = 'rgb(235,235,235)'; g.fillRect(3, 2, 1, 6); g.fillRect(10, 5, 1, 5);   // a couple of highlight strands
-    g.fillStyle = 'rgb(120,120,120)'; g.fillRect(6, 9, 2, 5); g.fillRect(13, 1, 1, 6);  // clumps
-  });
-  return hairTex;
-}
 
 // ---------------------------------------------------------------- face painting (32x40, real pixels)
 const FW = 32, FH = 40;
@@ -156,98 +144,163 @@ function skinRamp(base) {
   return { base, light, mid: mix(base, shadow, 0.35), shadow, deep: mul(shadow, 0.6) };
 }
 
+
+// ---------------------------------------------------------------- traits
+/** What makes this face this person's: drawn from the seed, overridden by opts.faceOpts. */
+export function faceTraits(opts = {}) {
+  const r = makeRng((Math.abs(opts.seed ?? 1) | 0) * 7919 + 13); r(); r(); r();
+  const pick = (a) => a[(r() * a.length) | 0];
+  const female = opts.female ?? ['bob', 'long', 'ponytail', 'wavy', 'bun', 'braids'].includes(opts.hairStyle);
+  const hair = parse(opts.hair != null ? '#' + opts.hair.toString(16).padStart(6, '0') : null, [61, 44, 32]);
+  const t = {
+    female,
+    browCss: rgbCss(mul(hair, 0.82)),
+    irisCss: pick(['#4a3020', '#5a3a22', '#3a2a20', '#5e5a34', '#48605c', '#5c4a2c', '#3e4e58']),
+    brow: female ? pick(['arch', 'arch', 'thin', 'flat']) : pick(['flat', 'slant', 'thick', 'flat', 'arch']),
+    lid: pick([0, 0, 1, 0]),                     // 1 = heavy lids
+    lips: female ? pick([1, 1, 2]) : pick([0, 0, 1]),
+    mouthW: pick([6, 6, 8]),
+    curl: pick([0, 0, -1, 1]),                   // mouth corners
+    cheek: pick([0, 0, 1]),                      // hollow cheeks
+    freckles: r() < 0.14, mole: r() < 0.2 ? pick([[8, 25], [23, 27], [21, 32], [10, 30]]) : null,
+    age: Math.max(0, pick([0, 0, 0, 0.25, 0.4, 0.6]) - (female ? 0.2 : 0)),
+    beard: female ? null : pick([null, null, null, 'stubble', 'stubble', 'moustache', 'goatee', 'full']),
+    beardCss: rgbCss(mul(hair, 0.95)),
+    jaw: female ? pick(['slim', 'slim', 'round']) : pick(['square', 'square', 'long', 'round']),
+    nose: female ? pick(['button', 'straight', 'straight', 'wide']) : pick(['straight', 'hook', 'wide', 'long', 'straight']),
+    ears: pick(['mid', 'mid', 'big', 'small']),
+    w: 0.965 + r() * 0.07, h: 0.975 + r() * 0.05,
+  };
+  Object.assign(t, opts.faceOpts || {});
+  if (t.beard === true) t.beard = 'stubble';
+  return t;
+}
+const rgbCss = (c) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+let current = null; // traits of the head being painted (set by face.draw)
+
 /**
- * Paints the default human face over (0,0,w,h) of g in hand-placed colour blocks.
- * o: skinCss, browCss, irisCss, mouthCss, eyeY (17), eyeSpread (6), beard, age (0..1), female.
+ * Paints a human face over (0,0,w,h) of g in hand-placed colour blocks.
+ * o: skinCss, browCss, irisCss, mouthCss, eyeY (17), eyeSpread (6), beard, age (0..1), female, the traits above, and
+ * for expressions: blink, half (sleepy), look (-1..1 pixels), mood ('worried' | 'raise' | 'frown' | 'smile').
  */
 export function drawHumanFace(g, w, h, o = {}) {
+  o = current ? { ...current, ...o } : o;
   const x = ox;
   const S = skinRamp(parse(o.skinCss, hexRgb(PAL.skin)));
-  const age = o.age ?? 0, fem = !!o.female;
+  const age = o.age ?? 0, fem = !!o.female, beard = o.beard === true ? 'stubble' : o.beard, mood = o.mood;
   const ey = Math.round(o.eyeY ?? 17), ex = Math.round(o.eyeSpread ?? 6);
   const L = 16 - ex, R = 16 + ex;               // eye centres (monsters expect 10 and 22)
+  const dark = S.base[0] * 0.3 + S.base[1] * 0.59 + S.base[2] * 0.11 < 95;
   const px = (c, X, Y, W = 1, H = 1) => { x.fillStyle = col(c); x.fillRect(X, Y, W, H); };
+  const both = (c, X, Y, W = 1, H = 1) => { px(c, X, Y, W, H); px(c, 32 - X - W, Y, W, H); }; // mirrored
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.imageSmoothingEnabled = false;
   x.clearRect(0, 0, FW, FH);
+  const half = mix(S.base, S.light, 0.5), edge = mix(S.base, S.mid, 0.5), warm = mix(S.base, [186, 92, 74], 0.22);
 
-  // ---- planes: base, lit front, shaded sides and temples (light from upper left)
+  // ---- planes: base, lit front with stepped corners, sides turning away (light from upper left)
   px(S.base, 0, 0, FW, FH);
-  px(S.light, 5, 4, 12, 9);                     // forehead, lit side
-  px(mix(S.base, S.light, 0.5), 17, 4, 9, 9);
-  px(S.mid, 0, 0, 3, FH); px(S.mid, 28, 0, 4, FH);                // side planes
-  px(S.shadow, 30, 6, 2, 28); px(S.mid, 26, 14, 2, 18);          // right side turns away (shadow side)
-  px(mix(S.mid, S.shadow, 0.4), 0, 0, FW, 3);                    // hairline shadow
-  // cheekbones: warm lit blocks, hollow below
-  px(S.light, 5, ey + 4, 5, 3); px(mix(S.base, S.light, 0.6), 22, ey + 4, 4, 2);
-  px(S.mid, 4, ey + 8, 5, 4); px(S.mid, 23, ey + 8, 5, 4);
-  if (fem) { px(mix(S.light, [200, 110, 100], 0.35), 5, ey + 5, 4, 2); px(mix(S.base, [200, 110, 100], 0.3), 23, ey + 5, 3, 2); }
+  px(half, 7, 4, 18, 7); px(half, 9, 3, 14, 1); px(S.light, 9, 5, 9, 4); px(S.light, 11, 9, 6, 1);  // forehead
+  px(edge, 0, 0, 3, FH); px(edge, 29, 0, 3, FH); px(edge, 3, 8, 1, 10); px(S.mid, 28, 8, 1, 14);   // side planes
+  px(mix(S.base, S.mid, 0.6), 0, 0, FW, 2);                                                         // hairline shadow
+  // cheeks: lit bone, a little blood under the skin, hollow below
+  both(half, 5, ey + 4, 6, 3); px(S.light, 6, ey + 4, 4, 2); px(half, 22, ey + 4, 4, 1);
+  if (!dark || fem) both(mix(warm, S.base, fem ? 0.1 : 0.45), 5, ey + 6, 4, 2);
+  both(edge, 4, ey + 9, 5, 3); both(o.cheek ? S.mid : edge, 5, ey + 10, 3, 4); if (o.cheek) both(mix(S.mid, S.shadow, 0.4), 5, ey + 9, 2, 3);
+  px(S.mid, 25, ey + 8, 3, 5);
+  // jaw turning under
+  px(edge, 3, FH - 6, 4, 3); px(S.mid, 25, FH - 6, 4, 3); both(S.mid, 0, FH - 4, 7, 4); both(mix(S.mid, S.shadow, 0.5), 0, FH - 2, 9, 2);
 
-  // ---- eye sockets + eyes (dark, heavy-lidded like the reference)
-  for (const cx of [L, R]) {
-    px(S.mid, cx - 4, ey - 3, 8, 6);                 // socket
-    px(S.shadow, cx - 3, ey - 1, 6, 3);              // deep socket
-    px(mix(S.shadow, S.mid, 0.5), cx - 3, ey + 2, 6, 1); // bags
-  }
-  const iris = parse(o.irisCss, [58, 40, 28]);
-  for (const cx of [L, R]) {
-    px(mix(hexRgb(PAL.bone), S.base, 0.3), cx - 2, ey, 4, 1);  // whites (a sliver, under a heavy lid)
-    px(mul(iris, 0.8), cx - (cx < 16 ? 0 : 1), ey, 2, 1);      // iris looking slightly inward
-    px(S.deep, cx - 3, ey - 1, 6, 1);                          // upper lid line
-    if (fem) { px(S.deep, cx + (cx < 16 ? -3 : 2), ey - 2, 1, 1); }
-  }
-  // ---- brows: thick, angular, slanting down toward the nose (tired / worried)
-  const brow = parse(o.browCss, [46, 32, 24]);
-  for (const [cx, dir] of [[L, -1], [R, 1]]) {
-    const th = fem ? 1 : 2;
-    for (let i = -4; i <= 3; i++) {
-      const bx = cx + i * dir;
-      const by = ey - 5 + (i >= 2 ? 1 : 0) - (i <= -3 ? 1 : 0); // inner end low, outer end lifts then drops
-      px(brow, bx, by, 1, th);
+  // ---- eye sockets
+  both(edge, L - 4, ey - 4, 8, 8); both(S.mid, L - 3, ey - 3, 6, 2);
+  px(S.mid, L + 3, ey - 4, 1, 5); px(S.mid, R - 4, ey - 4, 1, 5);           // sides of the bridge
+  both(mix(S.mid, S.shadow, age * 0.7), L - 2, ey + 2, 5, 1);               // lower lid
+  if (age > 0.3 || o.tired) { both(mix(S.mid, S.shadow, 0.1 + age * 0.35), L - 2, ey + 3, 5, 1); both(edge, L - 2, ey + 4, 4, 1); }
+
+  // ---- eyes: 6 x 3 px (lid line, white, iris), the same place and size on everyone
+  const iris = parse(o.irisCss, [74, 48, 32]), look = Math.max(-1, Math.min(1, Math.round(o.look || 0)));
+  const white = mix(mix(hexRgb(PAL.bone), S.base, 0.16), [120, 110, 96], 0.12), lash = mix(S.deep, [30, 22, 18], 0.5);
+  const closed = !!o.blink, heavy = !!o.lid || !!o.half;
+  for (const [cx, d] of [[L, -1], [R, 1]]) {
+    const x0 = d < 0 ? cx - 3 : cx - 3, inner = d < 0 ? cx + 2 : cx - 3, outer = d < 0 ? cx - 3 : cx + 2;
+    if (closed) {
+      px(mix(S.base, S.mid, 0.55), x0, ey - 2, 6, 3); px(lash, x0 + 1, ey + 1, 4, 1); px(S.shadow, outer, ey, 1, 1); if (fem) px(lash, outer, ey + 1, 1, 1);
+      continue;
     }
-    px(mul(brow, 1.25), cx + 3 * dir, ey - 4, 1, 1);
+    px(mix(S.mid, S.shadow, 0.5), x0, ey - 2, 6, 1);                                   // lid crease
+    px(white, x0 + (d < 0 ? 1 : 0), ey - 1, 5, 2); px(mul(white, 0.8), x0 + (d < 0 ? 1 : 0), ey - 1, 5, 1); // white, shaded by the lid
+    px(mix(warm, S.shadow, 0.3), inner, ey, 1, 1);                                     // tear duct
+    const ix = (d < 0 ? cx - 1 : cx - 1) + look;
+    px(iris, ix, ey - 1, 2, 2); px(mul(iris, 1.5), ix + (d < 0 ? 0 : 1), ey, 1, 1);   // iris, lit from below
+    px([24, 19, 16], ix + (d < 0 ? 1 : 0), ey - 1, 1, 1);                              // pupil
+    px(lash, x0, ey - 2, 6, 1); px(lash, outer, ey - 1, 1, 1);                         // upper lid
+    if (heavy) { px(mix(S.base, S.mid, 0.8), x0, ey - 2, 6, 1); px(lash, x0 + 1, ey - 1, 4, 1); px(iris, ix, ey, 2, 1); }
+    if (fem) { px(lash, outer + d, ey - 2, 1, 1); if (o.shadow) px(parse(o.shadow, S.shadow), x0, ey - 3, 6, 1); }
   }
-  // ---- nose: lit bridge block, shadow plane on the right, dark nostril line
-  px(S.light, 15, ey - 2, 2, 9);                    // bridge (warm block)
-  px(mix(S.light, S.base, 0.4), 14, ey + 3, 1, 4);
-  px(S.mid, 17, ey, 2, 8);                          // shadow side
-  px(S.shadow, 17, ey + 5, 2, 3);
-  px(S.light, 14, ey + 7, 4, 1);                    // tip
-  px(S.deep, 13, ey + 9, 2, 1); px(S.deep, 17, ey + 9, 3, 1); // nostrils
-  px(S.shadow, 14, ey + 10, 5, 1);                  // shadow under the nose
+
+  // ---- brows
+  const brow = parse(o.browCss, [46, 32, 24]), kind = o.brow || 'flat';
+  const lift = mood === 'raise' ? -1 : 0;
+  for (const [cx, d] of [[L, 1], [R, -1]]) for (let i = -4; i <= 3; i++) { // i: -4 outer end .. 3 inner end
+    let y = ey - 5 + lift, th = 2;
+    if (kind === 'arch') { y += i === -4 ? 0 : i <= 0 ? -1 : 0; th = fem ? 1 : 2; }
+    else if (kind === 'slant') { y += i >= 2 ? 1 : i <= -3 ? -1 : 0; if (fem) th = 1; }
+    else if (kind === 'thin') { y += i === -4 ? 1 : 0; th = 1; }
+    else if (kind === 'thick') { y += i === -4 ? 1 : 0; th = i === -4 ? 1 : 2; }
+    else y += i === -4 ? 1 : 0;
+    if (mood === 'worried') y += i >= 1 ? -1 : i <= -3 ? 1 : 0;
+    if (mood === 'frown') y += i >= 1 ? 1 : 0;
+    if (i === 3 && kind === 'thin') continue;
+    const bx = d > 0 ? cx + i : cx - 1 - i;
+    px(i % 3 === 0 ? mul(brow, 1.2) : brow, bx, y, 1, i === -4 && th > 1 ? 1 : th);
+    if (kind === 'thick' && i > -3 && i < 3 && i % 2) px(brow, bx, y - 1, 1, 1);
+  }
+  if (mood === 'frown') { px(S.mid, 15, ey - 5, 1, 2); px(S.mid, 17, ey - 5, 1, 2); }
+
+  // ---- nose: the bridge and wings behind the 3D wedge
+  px(half, 15, ey - 3, 2, 9); px(S.light, 15, ey, 1, 6);
+  px(S.mid, 17, ey - 1, 1, 7); px(S.mid, 18, ey + 4, 1, 4); px(edge, 13, ey + 4, 1, 4);
+  px(S.shadow, 13, ey + 8, 6, 1); px(S.deep, 14, ey + 8, 1, 1); px(S.deep, 17, ey + 8, 1, 1);
+  px(S.mid, 13, ey + 9, 6, 1);
 
   // ---- mouth (y ~28-30)
-  const my = ey + 12;
-  const lip = parse(o.mouthCss, fem ? [150, 78, 72] : mix(S.shadow, [120, 70, 60], 0.4));
-  px(S.mid, 15, my - 2, 2, 1);                      // philtrum
-  px(mul(lip, 0.85), 12, my, 8, 1);                 // mouth line / upper lip
-  px(mul(lip, 0.6), 13, my, 6, 1);
-  px(fem ? lip : mix(S.base, lip, 0.4), 13, my + 1, 6, 1); // lower lip
-  px(S.light, 14, my + 2, 4, 1);                    // lip highlight
-  px(S.mid, 11, my - 1, 1, 2); px(S.mid, 20, my - 1, 1, 2); // corners
-  px(S.mid, 12, my + 4, 8, 2);                      // under-lip / chin cleft shadow
-  px(S.light, 13, FH - 4, 6, 2);                    // chin highlight
+  const my = ey + 12, lips = o.lips ?? (fem ? 1 : 0), mw = o.mouthW ?? 6, m0 = 16 - mw / 2;
+  const lip = parse(o.mouthCss, mix(mix(S.shadow, S.base, dark ? 0.15 : 0.35), [168, 70, 62], fem ? 0.5 : 0.28));
+  const curl = mood === 'smile' ? 1 : mood === 'worried' || mood === 'sad' ? -1 : o.curl || 0;
+  px(edge, 15, my - 2, 2, 1);                                                         // philtrum
+  px(mul(lip, 0.92), m0 + 1, my - 1, mw - 2, 1); if (lips < 1) px(mix(lip, S.base, 0.55), m0 + 1, my - 1, mw - 2, 1);
+  px(mix(mul(lip, 0.5), S.deep, 0.5), m0, my, mw, 1);                                 // mouth line
+  px(lips ? mix(lip, S.light, 0.12) : mix(lip, S.base, 0.5), m0 + 1, my + 1, mw - 2, 1);
+  if (lips > 1) px(lip, m0 + 2, my + 2, mw - 4, 1);
+  px(mix(lip, S.light, 0.5), 15, my + 1, 2, 1);
+  both(mix(S.mid, S.shadow, 0.5), m0 - 1, my - curl, 1, 1); if (curl) both(mix(mul(lip, 0.7), S.mid, 0.35), m0 - 1, my - curl, 1, 1);
+  px(S.mid, 13, my + 3, 6, 1); px(half, 13, my + 5, 6, 3); px(S.light, 14, my + 5, 3, 2); // chin
 
-  // ---- jaw shadow / stubble as a stepped gradient
-  const stub = o.beard ? 1 : 0.45;
-  const steps = [[my + 3, 0.18], [my + 5, 0.3], [my + 7, 0.42], [FH - 2, 0.5]];
-  for (const [y0, k] of steps) {
-    const c = mix(S.base, mix(S.shadow, [60, 48, 38], 0.4), k * stub);
-    px(c, 3, y0, 7, 2); px(c, 22, y0, 7, 2);        // along the jaw
-    if (o.beard) px(c, 10, y0 + 1, 12, 1);          // under the mouth too
-  }
-  if (o.beard) {                                    // a few deliberate stubble blocks on the upper lip / chin
-    const sb = mix(S.shadow, [55, 42, 34], 0.5);
-    for (const [bx, by] of [[11, my - 1], [19, my - 1], [12, my + 5], [18, my + 5], [15, my + 6], [9, my + 2], [22, my + 2]]) px(sb, bx, by, 2, 1);
-  }
-  px(S.deep, 0, FH - 2, 4, 2); px(S.deep, 28, FH - 2, 4, 2); // jaw corners turn under
+  // ---- freckles, moles
+  if (o.freckles) for (const [a, b] of [[7, 5], [9, 6], [11, 5], [6, 7], [10, 8], [13, 6], [8, 8]]) { px(mix(S.base, S.shadow, 0.35), a, ey + b); px(mix(S.base, S.shadow, 0.35), 31 - a + (b & 1), ey + b); }
+  if (o.mole) px(mix(S.shadow, [50, 34, 28], 0.5), o.mole[0], o.mole[1]);
 
-  // ---- age
-  if (age > 0) {
-    const wr = mix(S.base, S.shadow, 0.35 + age * 0.4);
-    px(wr, 9, 6, 14, 1); px(wr, 10, 9, 12, 1);                     // forehead lines
-    px(wr, L - 5, ey, 1, 2); px(wr, R + 4, ey, 1, 2);              // crow's feet
-    px(wr, 11, ey + 8, 1, 4); px(wr, 20, ey + 8, 1, 4);            // nasolabial folds
+  // ---- beards: hair-coloured pixels, thinning at the edges; the mouth stays visible
+  if (beard) {
+    const bc = parse(o.beardCss, [58, 44, 34]), blend = beard === 'stubble' ? 0.3 : 0.86;
+    const put = (X, Y, k = 1) => { if (Y >= my - 1 && Y <= my + 1 && X >= m0 - (Y === my ? 1 : 0) && X < m0 + mw + (Y === my ? 1 : 0)) return; const v = ((X * 7 + Y * 13) % 5) / 5; px(mix(S.base, mul(bc, 0.85 + v * 0.35), blend * k), X, Y); };
+    if (beard === 'moustache' || beard === 'goatee' || beard === 'full') for (let X = 11; X <= 20; X++) { put(X, my - 2, X === 11 || X === 20 ? 0.6 : 1); if (X < 14 || X > 17 || beard === 'full') put(X, my - 1, 0.95); if (X === 11 || X === 20) put(X, my, 1); }
+    if (beard === 'goatee' || beard === 'full') for (let Y = my + 2; Y < FH; Y++) for (let X = 12; X <= 19; X++) if (!(Y === my + 2 && (X < 14 || X > 17))) put(X, Y);
+    if (beard === 'goatee') { put(11, my + 1); put(20, my + 1); put(11, my + 2); put(20, my + 2); }
+    if (beard === 'full' || beard === 'stubble') for (let Y = ey + 6; Y < FH; Y++) {
+      const reach = Y < my - 3 ? 3 : Y < my ? 5 : Y < my + 3 ? 9 : 14;
+      for (let X = 2; X < 2 + reach; X++) { const e = X === 1 + reach || Y === ey + 6 ? 0.55 : 1; if (beard === 'stubble' && (X + Y * 3) % 4 === 0) continue; put(X, Y, e); put(31 - X, Y, e); }
+    }
+    if (beard === 'stubble') for (let X = 11; X <= 20; X++) if (X % 3) put(X, my - 2, 0.9);
+  }
+
+  // ---- age: lines that deepen with the years
+  if (age > 0.2) {
+    const wr = mix(S.base, S.shadow, 0.2 + age * 0.35);
+    px(wr, 10, 6, 11, 1); if (age > 0.5) { px(wr, 9, 8, 14, 1); px(wr, 12, 4, 9, 1); }
+    both(wr, 10, ey + 8, 1, 2); both(wr, 9, ey + 10, 1, 3);                       // nose to mouth
+    if (age > 0.45) { both(wr, L - 5, ey - 1, 1, 1); both(wr, L - 5, ey + 1, 1, 1); both(wr, L - 4, ey + 2, 1, 1); } // crow's feet
+    if (age > 0.7) { both(wr, 11, my + 2, 1, 3); both(wr, 7, ey + 6, 1, 3); px(wr, 15, ey - 5, 1, 2); px(wr, 16, ey - 4, 1, 1); both(mix(S.base, S.shadow, 0.22), 5, 9, 2, 1); }
   }
 
   const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
@@ -256,123 +309,48 @@ export function drawHumanFace(g, w, h, o = {}) {
 }
 
 // ---------------------------------------------------------------- head builder
-function addMesh(parent, geometry, material, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(geometry, material);
-  m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz);
-  parent.add(m); return m;
-}
-
-/** Chunky tapered lock rooted at (x,y,z) on the head, length len, thickness w, tilted by rx/rz. */
-function lock(head, m, x, y, z, len, w, rx, rz, ry = 0) {
-  return addMesh(head, LOCK(), m, x, y, z, w, len, w * 0.8, rx, ry, rz);
-}
-
-/** Hair / headwear. Children of the head group (skull centre at y=0.12). */
-function buildHair(head, M, opts) {
-  const style = opts.hairStyle ?? 'short';
-  if (style === 'bald') return;
-  const B = BOXG();
-  if (style === 'helmet') {
-    const hc = opts.helmetColor ?? 0xb08f2a;
-    const hm = mat({ color: hc });
-    addMesh(head, HAIR.dome(), mat({ color: hc, vertexColors: true }), 0, 0.12, 0, 1.02, 1.02, 1.02);
-    addMesh(head, CYL(), hm, 0, 0.15, 0.005, 0.145, 0.012, 0.15);  // brim all round
-    addMesh(head, B, hm, 0, 0.245, 0, 0.03, 0.03, 0.2);              // ridge
-    return;
-  }
-  const hc = M.hair ? M.hair.color : new THREE.Color(opts.hair ?? 0x2e2219);
-  const hs = mat({ color: hc, map: hairBands(), vertexColors: true });       // shell
-  const hm = mat({ color: hc.clone().multiplyScalar(0.92), map: hairBands() }); // locks
-  if (style === 'cap') {
-    const cc = opts.capColor ?? 0x33372c;
-    addMesh(head, HAIR.buzz(), hs, 0, 0.12, 0, 1, 1, 1);
-    addMesh(head, HAIR.cap(), mat({ color: cc, vertexColors: true }), 0, 0.122, 0, 1.0, 1.0, 1.0);
-    const cm = mat({ color: new THREE.Color(cc).multiplyScalar(0.8) });
-    addMesh(head, B, cm, 0, 0.183, 0.125, 0.17, 0.012, 0.09, 0.12);  // brim
-    addMesh(head, B, cm, 0, 0.255, 0.0, 0.02, 0.012, 0.02);           // button
-    lock(head, hm, -0.1, 0.13, -0.02, 0.05, 0.03, 0, 2.6);             // hair poking out under the cap
-    return;
-  }
-  if (style === 'buzz') {
-    addMesh(head, HAIR.buzz(), hs, 0, 0.12, 0, 1, 1, 1);
-    lock(head, hm, 0.0, 0.235, 0.06, 0.035, 0.05, 0.9, 0);             // short front tuft
-    return;
-  }
-  if (style === 'bob' || style === 'long' || style === 'ponytail') {
-    if (style !== 'ponytail') {
-      addMesh(head, HAIR.bob(), hs, 0, 0.12, 0, 1, 1, 1);
-      const len = style === 'long' ? 0.34 : 0.14;
-      // faceted side curtains framing the face, ending in angled locks
-      addMesh(head, B, hm, -0.112, 0.17 - len / 2, 0.01, 0.026, len + 0.12, 0.16, 0, 0, 0.05);
-      addMesh(head, B, hm, 0.112, 0.17 - len / 2, 0.01, 0.026, len + 0.12, 0.16, 0, 0, -0.05);
-      addMesh(head, B, hm, 0, 0.13 - len / 2, -0.1, 0.22, len + 0.1, 0.05, -0.08);
-      lock(head, hm, -0.11, 0.1 - len, 0.04, 0.06, 0.03, Math.PI, 0.25);
-      lock(head, hm, 0.11, 0.1 - len, 0.04, 0.06, 0.03, Math.PI, -0.25);
-    } else {
-      addMesh(head, HAIR.short(), hs, 0, 0.12, 0, 1, 1, 1);
-      lock(head, hm, 0, 0.17, -0.12, 0.22, 0.05, -2.6, 0);              // tail hanging down the back
-      addMesh(head, B, hm, 0, 0.17, -0.125, 0.04, 0.03, 0.03);         // tie
-    }
-    // fringe: three angled locks swept across the forehead
-    lock(head, hm, -0.05, 0.235, 0.07, 0.07, 0.04, 1.9, -0.5);
-    lock(head, hm, 0.0, 0.24, 0.075, 0.06, 0.04, 1.95, 0.3);
-    lock(head, hm, 0.05, 0.232, 0.07, 0.05, 0.035, 1.9, 0.7);
-    return;
-  }
-
-  // 'short' / 'swoop' (default men's cut): faceted shell + messy chunky locks (like the reference)
-  addMesh(head, HAIR.short(), hs, 0, 0.12, 0, 1, 1, 1);
-  const messy = style === 'swoop' ? 1.25 : 1;
-  // crown volume: locks pointing up / back
-  lock(head, hm, -0.025, 0.232, 0.0, 0.042 * messy, 0.065, -0.45, 0.1);
-  lock(head, hm, 0.03, 0.236, -0.03, 0.038 * messy, 0.06, -0.75, -0.12);
-  // fringe falling over the forehead, swept to one side
-  lock(head, hm, -0.035, 0.235, 0.07, 0.075 * messy, 0.045, 2.0, -0.45);
-  lock(head, hm, 0.015, 0.24, 0.075, 0.065 * messy, 0.04, 2.05, 0.15);
-  // tufts sticking out over the ears (the reference's messy silhouette)
-  lock(head, hm, -0.098, 0.2, 0.01, 0.04 * messy, 0.032, 0.15, 2.15);
-  lock(head, hm, 0.098, 0.205, -0.015, 0.035 * messy, 0.028, 0.1, -2.1);
-}
-
-/** Builds skull, face, ears, nose and hair into the head group. Returns { skull, face }. */
+/** Builds skull, face, nose and hair into the head group. Returns { skull, face, hair, swing, traits }. */
 export function buildHead(head, M, opts = {}) {
-  const skull = new THREE.Mesh(SKULL(), M.skin);
+  const T = faceTraits(opts), jaw = JAWS[T.jaw] ? T.jaw : 'square';
+  head.scale.x *= T.w; head.scale.y *= T.h; // small, so anything monsters attach at fixed places still fits
+  const skinM = M.skinV || M.skin;
+  const skull = new THREE.Mesh(SKULL(jaw, T.ears), skinM);
   skull.position.set(0, 0.12, 0);
   head.add(skull);
-  // ears: bevelled slabs, a bit more pronounced and angled back (hidden with the skull)
-  addMesh(skull, EAR(), M.skin, -HW - 0.006, -0.002, -0.01, 0.012, 0.022, 0.032, 0, 0.35, 0.08);
-  addMesh(skull, EAR(), M.skin, HW + 0.006, -0.002, -0.01, 0.012, 0.022, 0.032, 0, -0.35, -0.08);
 
   // 32x40 real-pixel face texture
   const canvas = document.createElement('canvas'); canvas.width = FW; canvas.height = FH;
   const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
   const tex = finishTex(new THREE.CanvasTexture(canvas));
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  const faceMat = mat({ map: tex });
-  const mesh = new THREE.Mesh(FACE(), faceMat);
+  const mesh = new THREE.Mesh(FACE(jaw), mat({ map: tex }));
   mesh.position.set(0, 0.12, 0);
   head.add(mesh);
-  // prism nose (child of the face so monsters hiding the face hide it too)
-  const ny = -0.014;
-  addMesh(mesh, NOSE(), M.skin, 0, ny, frontZ(ny) - 0.001, 1, 1, 1);
+  // nose (child of the face so monsters hiding the face hide it too)
+  const ny = -0.014, nose = new THREE.Mesh(NOSE(NOSES[T.nose] ? T.nose : 'straight'), skinM);
+  nose.position.set(0, ny, frontZ(ny) - 0.001); mesh.add(nose);
 
   const skinHex = opts.skin ?? PAL.skin;
   const skinCss = '#' + skinHex.toString(16).padStart(6, '0');
-  const female = opts.female ?? ['bob', 'long', 'ponytail'].includes(opts.hairStyle);
+  const own = { skinCss, ...T };
   const face = {
-    mesh, canvas, ctx, tex,
-    /** fn(g, 32, 40): native 32x40 canvas, smoothing off. */
+    mesh, canvas, ctx, tex, traits: own,
+    /** Painted over every normal human expression (dirt, a cut, blush): fn(g, 32, 40, extra). */
+    overlay: opts.faceOverlay || null,
+    /** fn(g, 32, 40): native 32x40 canvas, smoothing off. drawHumanFace() inside fn starts from this person's traits. */
     draw(fn) {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-      fn(ctx, FW, FH);
+      const prev = current; current = own;
+      try { fn(ctx, FW, FH); } finally { current = prev; }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       tex.needsUpdate = true;
     },
-    human(extra = {}) { if (this.locked) return; this.draw((g, w, h) => drawHumanFace(g, w, h, { skinCss, female, ...opts.faceOpts, ...extra })); },
+    human(extra = {}) { if (this.locked) return; this.draw((g, w, h) => { drawHumanFace(g, w, h, extra); if (this.overlay) this.overlay(g, w, h, extra); }); },
   };
   if (opts.face) face.draw((g, w, h) => opts.face(g, w, h, { skinCss }));
   else face.human();
 
-  buildHair(head, M, opts);
-  return { skull, face };
+  const S = (ux, uy, uz, out) => shape(ux, uy, uz, out, JAWS[jaw]);
+  const { mesh: hair, swing } = buildHair(head, S, M, opts, T);
+  return { skull, face, hair, swing, traits: T };
 }

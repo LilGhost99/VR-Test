@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><title>People contact sheet</title><style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body><script type="module">
+// Contact sheet: one cell per person and view.
+// ?ids=a,b (default: every human) | ?n=12&seed=1 (random outfits) | &views=front,q,side,back,face,faceq,faceside,faceback,hand,shoe &cell=150 &cols=11 &seed=7
+import * as THREE from 'three';
+import { makeHumanoid, idlePose } from '../src/humanoid.js';
+import { outfit, makeCtx } from '../src/visitors/kit.js';
+import { makeRng } from '../src/psx.js';
+import { MONSTERS, HUMANS } from '../src/visitors/index.js';
+const P = new URLSearchParams(location.search), seed = +(P.get('seed') || 7), n = +(P.get('n') || 0);
+const views = (P.get('views') || 'front').split(','), cw = +(P.get('cell') || 150);
+const opts = P.get('opts') ? JSON.parse(P.get('opts')) : {};
+let ids = P.get('ids') ? P.get('ids').split(',') : HUMANS.map((d) => d.id);
+if (n) ids = Array.from({ length: n }, (_, i) => i);
+const ratio = { front: 2, q: 2, side: 2, back: 2, hand: 1, shoe: 0.7 }, cols = Math.min(ids.length, +(P.get('cols') || 11));
+const rows = Math.ceil(ids.length / cols), hOf = (v) => Math.round(cw * (ratio[v] || 1.15));
+const H = rows * views.reduce((a, v) => a + hOf(v), 0);
+const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); r.setSize(cw * cols, H); document.body.appendChild(r.domElement);
+r.setScissorTest(true); r.autoClear = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3c3e38);
+scene.add(new THREE.HemisphereLight(0xe8ead8, 0x4a4a40, 1.7));
+const dl = new THREE.DirectionalLight(0xfff4e0, 1.9); dl.position.set(-1, 1.6, 2.4); scene.add(dl);
+const cam = new THREE.PerspectiveCamera(20, 1, 0.05, 50);
+const info = {}, B = new THREE.Vector3();
+ids.forEach((id, i) => {
+  let obj, h;
+  if (n) { h = makeHumanoid({ ...outfit(makeRng(seed + i * 17)), ...opts }); obj = h.root; }
+  else { const d = [...MONSTERS, ...HUMANS].find((x) => x.id === id), inst = d.build(makeCtx(makeRng(seed + i))); obj = inst.object; h = inst.h;
+    const s = { t: 1, phase: 'wait', phaseT: 0.3, z: -1.75, dist: 1.5, walkPhase: 0, moving: false, player: new THREE.Vector3(0, 1.6, 1.5), lit: 0, dark: 0 };
+    if (h) idlePose(h, 0);
+    if (P.get('pose') !== '0' && !(d.kind === 'monster')) for (let k = 0; k < 20; k++) { if (h) idlePose(h, 0); inst.update && inst.update(1 / 60, s); } }
+  scene.add(obj); obj.updateMatrixWorld(true);
+  let calls = 0, tris = 0; obj.traverseVisible((o) => { if (o.isMesh) { calls++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+  info[id] = [calls, tris | 0];
+  let y = 0;
+  const cx = i % cols, cy = (i / cols) | 0;
+  for (const v of views) {
+    const hh = hOf(v), row = views.reduce((a, w) => a + hOf(w), 0) * cy;
+    const vx = cx * cw, vy = H - row - y - hh; y += hh;
+    r.setViewport(vx, vy, cw, hh); r.setScissor(vx, vy, cw, hh);
+    cam.aspect = cw / hh; const base = v.replace('face', '') || 'front', ang = { front: 0, q: 0.7, side: Math.PI / 2, back: Math.PI, hand: 0.5, shoe: 0.75 }[base] ?? 0;
+    let at, dist;
+    if (v.startsWith('face')) { (h ? h.skull : obj).getWorldPosition(B); at = B.clone(); at.y -= 0.02; dist = 1.75; cam.fov = 17; }
+    else if (v === 'hand') { h.armR.hand.getWorldPosition(B); at = B.clone(); at.y -= 0.02; dist = 1.1; cam.fov = 17; }
+    else if (v === 'shoe') { at = new THREE.Vector3(0, 0.07, 0.04); dist = 1.5; cam.fov = 13; }
+    else { at = new THREE.Vector3(0, 0.93, 0); dist = 5.6; cam.fov = 20.5; }
+    const pitch = v === 'shoe' ? 0.45 : v === 'back' ? 0.1 : 0.03;
+    cam.position.set(at.x + Math.sin(ang) * dist * Math.cos(pitch), at.y + Math.sin(pitch) * dist, at.z + Math.cos(ang) * dist * Math.cos(pitch)); cam.lookAt(at); cam.updateProjectionMatrix();
+    dl.position.copy(cam.position).add(new THREE.Vector3(Math.cos(ang) * -2, 1.6, Math.sin(ang) * 2)); dl.target.position.copy(at); dl.target.updateMatrixWorld();
+    r.render(scene, cam);
+  }
+  scene.remove(obj);
+});
+window.INFO = info; window.DONE = true;
+</script></body></html>
