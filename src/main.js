@@ -15,6 +15,7 @@ import { loadProgress, setCurrentNight, completeNight, featuresForNight, nightIn
 import { createNightCard } from './nightcard.js';
 import { buildPistol } from './gun.js';
 import { makeRagdoll, ZONE } from './ragdoll.js';
+import { createFlashlight, makeReact, applyReact, undoReact, scheduleOutages, OUTAGE, sfx as lightSfx } from './flashlight.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -35,7 +36,8 @@ scene.background = new THREE.Color(0x020202);
 // dark grey-olive exponential fog swallows the far end of each corridor
 scene.fog = new THREE.FogExp2(0x1a1c16, 0.085);
 // dim hemisphere fill (olive-grey sky / dark brown bounce): nothing ever goes pure black
-scene.add(new THREE.HemisphereLight(0x7a7d6c, 0x3b2c1f, 0.95));
+const hemi = new THREE.HemisphereLight(0x7a7d6c, 0x3b2c1f, 0.95);
+scene.add(hemi);
 
 const player = new THREE.Group(); // dolly
 player.position.set(0, 0, 0.3);
@@ -92,6 +94,8 @@ function pcGun() {
   if (gun.root.parent !== camera) { camera.add(gun.root); gun.root.position.copy(PC_GUN.pos); gun.root.rotation.copy(PC_GUN.rot); }
 }
 pcGun();
+// night 4+: the flashlight in the left hand (PC: bottom left). Not even in the scene on other nights.
+const flash = createFlashlight({ scene, camera, hands });
 // a wasted bullet: a little star of sparks where it hits (shares the flash geometry / material)
 const spark = new THREE.Mesh(gun.flashGeo, gun.flashMat);
 spark.visible = false; spark.renderOrder = 5; scene.add(spark);
@@ -110,6 +114,7 @@ function onSelect(src) {
   if (hitsClose()) { game.pressClose(); return; }
   // right trigger with the pistol in hand: fire along the barrel
   const hand = src && src.userData.input && src.userData.input.handedness;
+  if (hand === 'left' && src.userData.input.hand) { game.toggleFlash(); return; } // bare tracked hand: pinch = switch
   if (hand === 'right' && hands.holding('right')) game.shoot(gun.ray(raycaster));
 }
 /** PC: grab the body under the mouse (right button) or at the screen centre (E). */
@@ -144,6 +149,7 @@ window.addEventListener('pointerup', (e) => {
     raycaster.setFromCamera(ndc, camera);
     if (menu.visible) menu.select(raycaster);
     else if (hitsClose()) game.pressClose();
+    else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // touch screens: tap the torch
     else game.shoot(raycaster); // the shot goes from the camera through where you clicked
   }
 });
@@ -153,12 +159,16 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
   if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
+  if (e.code === 'KeyF' && !e.repeat) { audio.init(); game.toggleFlash(); }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE') game.grabEnd('pc'); });
 window.addEventListener('pointermove', (e) => {
   if (renderer.xr.isPresenting || !menu.visible) return;
   raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   menu.hover(raycaster);
+});
+window.addEventListener('pointermove', (e) => { // the flashlight points at the mouse (a finger only looks around)
+  if (e.pointerType === 'mouse') flash.setMouse((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
 });
 window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
@@ -197,6 +207,10 @@ function disposeObject(o) {
 }
 function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 const camWorld = new THREE.Vector3();
+const HEMI = hemi.intensity, CAB_COLOR = elev.light.color.clone(), CAB_DARK = new THREE.Color(0x9a3a26);
+const FOG_DARK = new THREE.Color(0x040403), _hp = new THREE.Vector3();
+/** What is left of the light on a floor without power: hemisphere fill, cabin emergency glow, the spill at the doors. */
+const DARK = { hemi: 0.1, cabin: 0.17, spill: 0.1 };
 
 const game = {
   state: 'intro', floor: START_FLOOR, t: 0, stateT: 0,
@@ -205,6 +219,7 @@ const game = {
   doorT: 0, doorTarget: 0, seed: (Date.now() & 0xffff) || 1,
   night: 1, features: featuresForNight(1), // set by start(); see progress.js
   bodies: [], grabs: new Map(), ammo: 3,
+  power: 1, outage: null, cabV: 1, // power cuts (night 4+)
 
   setState(s) { this.state = s; this.stateT = 0; },
 
@@ -275,13 +290,14 @@ const game = {
     const cand = this.schedule.filter((e, i) => i >= 2 && e.kind === 'human' && e.floor >= 7);
     const nImp = Math.min(cand.length, this.features.impostors || 0); // per night (progress.js)
     for (let i = 0; i < nImp; i++) { const e = cand.splice(Math.floor(rng() * cand.length), 1)[0]; e.impostor = true; }
+    if (this.features.flashlight) scheduleOutages(this.schedule, this.seed); // floors where the power dies (own random stream)
   },
 
   makeCorridorFor(floor) {
     const entry = this.schedule.find((e) => e.floor === floor);
     const rng = makeRng(entry ? entry.seed : floor * 77);
     const themes = Object.keys(THEMES);
-    const c = floor === 1 ? buildPatio(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor });
+    const c = floor === 1 ? buildPatio(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor, dark: !!(entry && entry.dark) });
     c.floor = floor;
     scene.add(c.group);
     return c;
@@ -289,6 +305,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
+    this.endOutage(); flash.set(false, true);
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = [];
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -300,7 +317,7 @@ const game = {
     this.halfway = false; this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
     this.autoCloseAt = null; this.paused = false; this.exploring = false;
     elev.group.position.y = 0; elev.group.rotation.z = 0;
-    elev.clearDecals(); elev.setLight(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
+    elev.clearDecals(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
     audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater();
     player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0);
   },
@@ -313,6 +330,7 @@ const game = {
     this.features = featuresForNight(this.night);
     setCurrentNight(this.night); // only sticks for unlocked nights
     this.resetRun();
+    this.applyFeatures();
     this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0, impostors: 0, kicked: 0 };
     this.glareUntil = 0;
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
@@ -334,6 +352,134 @@ const game = {
     this.stateT = info.intro.length ? -4 : -1.2;
   },
 
+  /** Things a night adds to / removes from the scene. Between runs only: the flashlight changes the light count. */
+  applyFeatures() {
+    const on = !!this.features.flashlight;
+    if (on === flash.enabled) return;
+    flash.setEnabled(on);
+    if (on) warmFlash(); // compile everything with the extra light now, not when the first visitor walks up
+  },
+  toggleFlash() {
+    if (!flash.enabled || this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
+    flash.toggle(); return flash.on;
+  },
+
+  // ---- power cuts (night 4+) ----
+  /** Every cabin light change goes through here: without power only the emergency glow is left.
+   *  v > 1 (gunshot flare) is seen in full either way. */
+  cabin(v) {
+    this.cabV = v;
+    const p = this.power;
+    if (p >= 1) { elev.setLight(v); return; }
+    elev.setLight(v > 1 ? v : v * p + DARK.cabin * (1 - p));
+    elev.light.color.copy(CAB_COLOR).lerp(CAB_DARK, v > 1 ? 0 : 1 - p);
+    if (v <= 1) elev.lightPanel.material.color.multiplyScalar(0.12 + 0.88 * p);
+  },
+  setPower(p) {
+    if (p === this.power) return;
+    this.power = p;
+    hemi.intensity = HEMI * (DARK.hemi + (1 - DARK.hemi) * p);
+    if (p >= 1) elev.light.color.copy(CAB_COLOR);
+    this.cabin(this.cabV);
+  },
+  beginOutage() {
+    this.outage = { t: 0, stage: 'dying', corridor: this.corridor };
+    audio.lightPop();
+  },
+  /** Back to mains at once (game over, restart, menu). */
+  endOutage() {
+    if (this.outage && this.outage.corridor) this.outage.corridor.setPower(1);
+    this.outage = null; this.fogP = null; this.fogFrom = null;
+    this.setPower(1);
+  },
+  /** The cabin has shut and is leaving: the lights stutter back on (the storey left behind stays dark). */
+  restorePower() { if (this.outage && this.outage.stage !== 'back') { this.outage.stage = 'back'; this.outage.t = 0; } },
+  updateOutage(dt) {
+    const o = this.outage;
+    if (!o) {
+      if (this.entry && this.entry.dark && !this.entry.outDone && this.corridor && this.corridor.floor === this.entry.floor
+        && (this.state === 'opening' || this.state === 'open') && this.doorT > 0.55) { this.entry.outDone = true; this.beginOutage(); }
+      return;
+    }
+    if (this.state === 'jumpscare') return; // the scare owns the lights
+    const t0 = o.t; o.t += dt;
+    if (o.stage === 'dying') {
+      const p = OUTAGE.die(o.t); this.setPower(p); if (o.corridor.setPower) o.corridor.setPower(p);
+      if (o.t >= OUTAGE.dieT) {
+        o.stage = 'out'; this.setPower(0); o.corridor.setPower(0);
+        audio.lightPop(); lightSfx.powerDown();
+        this.fearPulse = Math.max(this.fearPulse || 0, 0.45); // the people with you flinch; whatever isn't people doesn't
+      }
+    } else if (o.stage === 'back') {
+      if (t0 < 0.5 && o.t >= 0.5) lightSfx.powerUp();
+      this.setPower(OUTAGE.back(o.t));
+      if (o.t >= OUTAGE.backT) { this.outage = null; this.setPower(1); }
+    }
+  },
+  dark() { return !!this.outage && this.outage.stage === 'out'; },
+
+  /** Flat screen: distance to whatever the view points at (a passenger's face, the cabin wall, or down the hall). */
+  torchReach() {
+    camera.getWorldPosition(camWorld); camera.getWorldDirection(_fv);
+    let best = _fv.z < -0.6 ? (this.doorT > 0.5 ? 5 : 1.3) : 1.1;
+    for (const p of this.passengers) {
+      _cv.copy(p.inst.object.position).sub(camWorld); _cv.y = 0; const d = _cv.length();
+      if (d > 0.1 && d < 2 && (_cv.x * _fv.x + _cv.z * _fv.z) / d > 0.9 * Math.hypot(_fv.x, _fv.z)) best = Math.min(best, d);
+    }
+    return best;
+  },
+
+  /** How lit a person / thing is by the flashlight. Eyes level; the chest counts for a bit less. */
+  litOf(inst) {
+    if (!flash.on || !flash.enabled) return 0;
+    if (inst.h && inst.h.head) inst.h.head.localToWorld(_hp.set(0, 0.12, 0));
+    else { inst.object.getWorldPosition(_hp); _hp.y += 1.4; }
+    const face = flash.lit(_hp); _hp.y -= 0.4;
+    return Math.max(face, flash.lit(_hp) * 0.6);
+  },
+  /** Reflexes + eyelids / eye shine, after everybody has been posed this frame. */
+  updateReactions(dt) {
+    if (!flash.enabled) return;
+    let squinter = null, shiner = null;
+    const each = (r, inst, active) => {
+      if (!r) return;
+      if (active || r.k > 0.01) applyReact(r, inst.h, dt, active);
+      const h = inst.h;
+      if (!active || r.k < 0.3 || !flash.on || !h || !h.face || !h.face.mesh.visible) return;
+      if (r.kind === 'shine') { if (!shiner || r.lit > shiner.lit) { shiner = r; r.h = h; } r.shown = true; }
+      else if (r.kind !== 'blank' && r.kind !== 'hate' && (!squinter || r.lit > squinter.lit)) { squinter = r; r.h = h; }
+    };
+    const v = this.visitor;
+    if (v && !v.entered) each(v.react, v.inst, v.phase === 'approach' || v.phase === 'wait' || v.phase === 'enter');
+    for (const p of this.passengers) each(p.react, p.inst, !p.unmasked && !(p.fear > 0.3));
+    flash.eyes(squinter, shiner);
+  },
+  /** A light-hater on a dark floor: true = it is held still this frame. When the light leaves it, it hurries for a moment. */
+  lightHold(v, dt) {
+    const r = v.react;
+    v.rush = v.rush || 1;
+    if (!r || r.kind !== 'hate' || !['approach', 'wait', 'enter'].includes(v.phase)) { v.rush = 1; return false; }
+    if (!this.dark()) { r.held = false; v.rush = 1; return false; }
+    if (r.lit > 0.35 || (r.held && r.lit > 0.2)) {
+      r.holdT = (r.holdT || 0) + dt;
+      if (r.holdT > 0.12) { r.held = true; r.froze = true; r.hurry = 1.7; v.rush = 1; return true; }
+    } else { r.held = false; r.holdT = 0; }
+    r.hurry = Math.max(0, (r.hurry || 0) - dt);
+    v.rush += ((r.hurry > 0 ? 2.9 : 1) - v.rush) * Math.min(1, dt * 5);
+    return false;
+  },
+  /** On a dark floor nobody steps in before you have had time to find them with the light. */
+  darkWait(v) { return this.dark() ? 1.2 + (v.react && v.react.seenT < 1 ? 2.8 : 0) : 0; },
+  /** A line for the death screen about what the flashlight showed, or would have. */
+  lightTip(v) {
+    const r = v && v.react; if (!r) return null;
+    if (r.froze) return 'It stood still in the light. It hurried in the dark.';
+    if (r.shown) return 'Its eyes shone back at your flashlight.';
+    if (v.sawDark && r.seenT < 0.5) return 'You never put the light on its face.';
+    if (v.sawDark && r.kind === 'blank') return 'The light in its face did not bother it.';
+    return null;
+  },
+
   next() {
     if (this.state === 'intro' || this.state === 'gameover' || this.state === 'win') { audio.click(); this.start(); }
   },
@@ -353,6 +499,7 @@ const game = {
     }
     for (const id of [...this.grabs.keys()]) this.grabEnd(id);
     this.setState('descending');
+    this.restorePower();
     this.doorTarget = 0;
     audio.setMoving(true);
     audio.thunk();
@@ -384,7 +531,7 @@ const game = {
     elev.group.position.y = (Math.sin(this.t * 9.1) * 0.0012 + Math.sin(this.t * 3.7) * 0.0008) * (0.25 + speed);
     elev.group.rotation.z = Math.sin(this.t * 2.3) * 0.0007 * speed;
     if (this.stateT >= 0 && this.stateT < 0.25) elev.group.position.y -= Math.sin(this.stateT / 0.25 * Math.PI) * 0.006; // start jolt
-    if (Math.random() < 0.008 * speed) elev.setLight(0.35); else elev.setLight(1);
+    if (Math.random() < 0.008 * speed) this.cabin(0.35); else this.cabin(1);
     if (u > 0.5 && !this.halfway) { this.halfway = true; elev.setDisplay(this.floor - 1, '▼'); }
     if (u >= 1) {
       this.halfway = false;
@@ -430,6 +577,7 @@ const game = {
       def, inst, rng, phase: 'approach', phaseT: 0, t: 0, z: SPAWN_Z, x: rng.range(-0.15, 0.15),
       walkPhase: 0, lastStep: 0, active: false, entered: false, impostor, vel: 0,
     };
+    if (flash.enabled) v.react = makeReact(def, impostor, seed);
     inst.object.position.set(v.x, 0, v.z);
     if (!inst.ownsTransform) inst.object.rotation.y = 0;
     v.shown = inst.object.position.clone(); v.shownRy = inst.object.rotation.y; // continuity guard (see keepContinuous)
@@ -454,6 +602,7 @@ const game = {
     camera.getWorldPosition(camWorld);
     const o = v.inst.object.position, S = this._s || (this._s = { player: new THREE.Vector3(), cam: camera });
     S.t = v.t; S.phase = v.phase; S.phaseT = v.phaseT; S.z = v.z; S.walkPhase = v.walkPhase; S.moving = v.moving;
+    S.lit = v.react ? v.react.lit : 0; S.dark = this.dark();
     S.scareT = this.scare ? this.scare.t : 0; S.scareStage = this.scare ? this.scare.stage : null; S.vel = v.vel || 0;
     S.dist = Math.hypot(o.x - camWorld.x, o.z - camWorld.z); S.player.copy(camWorld);
     return S;
@@ -494,8 +643,14 @@ const game = {
   updateVisitor(dt) {
     const v = this.visitor; if (!v) return;
     const inst = v.inst, o = inst.object;
+    if (v.react) {
+      undoReact(v.react);
+      v.react.lit = this.doorT > 0.3 ? this.litOf(inst) : 0;
+      if (this.dark()) v.sawDark = true;
+      if (this.lightHold(v, dt)) { v.vel = 0; v.moving = false; return; } // caught in the light: not a hair moves
+    }
     v.t += dt; v.phaseT += dt;
-    const speed = inst.speed ?? 1.1;
+    const speed = (inst.speed ?? 1.1) * (v.rush || 1);
     v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
       if (this.doorT > 0.5 || v.z > -12) { // starts walking once the doors open
@@ -503,7 +658,7 @@ const game = {
         if (v.z >= STOP_Z) { this.callPhase(v, 'wait'); v.vel = 0; }
       }
     } else if (v.phase === 'wait') {
-      if (v.phaseT > (inst.waitTime ?? 2.5) && this.state === 'open') this.callPhase(v, 'enter');
+      if (v.phaseT > (inst.waitTime ?? 2.5) + (v.react ? this.darkWait(v) : 0) && this.state === 'open') this.callPhase(v, 'enter');
     } else if (v.phase === 'enter') {
       v.z = Math.min(ENTER_Z, v.z + 1.0 * dt); v.moving = true;
       if (v.z > -1.15 && this.state === 'open') {
@@ -758,7 +913,7 @@ const game = {
     if (this.passengers.length >= PASSENGER_SPOTS.length) this.passengerLeave(this.passengers.find((q) => !q.impostor && q.state !== 'leaving') || this.passengers[0]); // the impostor never volunteers to get off
     const used = new Set(this.passengers.map((p) => p.spot));
     const spot = PASSENGER_SPOTS.findIndex((_, i) => !used.has(i));
-    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0 });
+    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0, react: v.react });
     this.callPhase(v, 'inside');
     this.visitor = null;
     // close automatically after someone boards
@@ -818,6 +973,7 @@ const game = {
   updatePassengers(dt) {
     for (const p of this.passengers.slice()) {
       const o = p.inst.object, h = p.inst.h;
+      if (p.react) { undoReact(p.react); p.react.lit = this.litOf(p.inst); }
       p.t += dt;
       let tx, tz;
       // ---- fear: ONLY once the door has shut (it must not give the answer away while you're still deciding).
@@ -896,7 +1052,7 @@ const game = {
         this.passengers.splice(this.passengers.indexOf(p), 1);
         if (p.z < -10) disposeObject(o); // otherwise it rides away with its storey and is freed with it
       }
-      try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera }); } catch (e) { /* ignore */ }
+      try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera, lit: p.react ? p.react.lit : 0, dark: this.dark() }); } catch (e) { /* ignore */ }
       if (h && p.state === 'standing') this.passengerLife(p, h, o, dt);
       if (p.impostor) this.impostorTick(p, h, o, dt);
       if (p.unmasked) o.rotation.y = Math.atan2(camWorld.x - o.position.x, camWorld.z - o.position.z); // backs out, eyes on you
@@ -955,7 +1111,7 @@ const game = {
     this.ammo--; gun.setAmmo(this.ammo);
     gun.fire(); audio.gunshot();
     // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
-    if (this.state !== 'descending') { elev.setLight(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') elev.setLight(1); }, 60); }
+    if (this.state !== 'descending') { this.cabin(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') this.cabin(1); }, 60); }
     this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
     return this.tryKick(ray);
   },
@@ -1190,6 +1346,8 @@ const game = {
   jumpscare() {
     const v = this.visitor;
     this.setState('jumpscare');
+    if (v.react) undoReact(v.react);
+    if (this.outage) elev.light.color.copy(CAB_COLOR); // the scare lights are the normal ones, the hall behind stays dark
     v.entered = true;
     attachUpright(scene, v.inst.object);
     const o = v.inst.object;
@@ -1264,12 +1422,14 @@ const game = {
       disposeObject(o);
       vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
       elev.group.position.set(0, 0, 0);
-      elev.setLight(0.05);
       this.scare = null;
       this.setState('gameover');
+      const tip = this.lightTip(sc.v);
+      this.endOutage(); flash.set(false, true);
+      elev.setLight(0.05);
       audio.setDread(0.3); audio.setPresence && audio.setPresence(0);
       const d = sc.v.def;
-      this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: d.hint || 'It was not human.', stats: { ...this.stats } });
+      this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: d.hint || 'It was not human.', tip, stats: { ...this.stats } });
     }
   },
 
@@ -1285,14 +1445,24 @@ const game = {
   applyCorridorLights() {
     const c = this.activeCorridor();
     if (!c) return;
+    const p = c.power ?? 1; // 0 while this storey has no power
     for (let i = 0; i < corridorLights.length; i++) {
       const L = corridorLights[i], sp = c.lightSpecs[i];
       if (!sp) { L.intensity = 0; continue; }
       if (i === 0 && !c.theme.outdoor) L.position.set(DOOR_LAMP.x, DOOR_LAMP.y + c.group.position.y, DOOR_LAMP.z);
       else L.position.set(sp.x, sp.y + c.group.position.y, sp.z);
       L.color.setHex(sp.color); L.intensity = sp.base * sp.k;
+      if (p < 1) {
+        L.intensity *= p;
+        if (i === 0) L.intensity = Math.max(L.intensity, sp.base * (this.jolt ? 0.7 : DARK.spill));
+        else if (i === 1 && p < 0.5 && c.emergency) { const e = c.emergency; L.position.set(e.x, e.y + c.group.position.y, e.z); L.color.setHex(e.color); L.intensity = e.base; }
+      }
     }
-    if (c !== this.fogFrom) { this.fogFrom = c; scene.fog.color.setHex(c.theme.fog); scene.background.setHex(c.theme.fog); }
+    if (p !== this.fogP) { // the fog goes black with the lights
+      this.fogP = p; this.fogFrom = c;
+      scene.fog.color.setHex(c.theme.fog).lerp(FOG_DARK, 1 - p); scene.background.copy(scene.fog.color);
+    } else if (p < 1) { this.fogFrom = c; }
+    else if (c !== this.fogFrom) { this.fogFrom = c; scene.fog.color.setHex(c.theme.fog); scene.background.setHex(c.theme.fog); }
   },
 
   update(dt) {
@@ -1321,10 +1491,12 @@ const game = {
     } else { elev.doorL.position.z = elev.doorR.position.z = -1.065; elev.doorL.rotation.y = elev.doorR.rotation.y = 0; this.doorRing = 0; }
     if (this.flickerT > 0 && !['jumpscare', 'gameover', 'descending'].includes(this.state)) {
       this.flickerT -= dt;
-      if (this.flickerT <= 0) { this.flickerK = 0; elev.setLight(1); }
+      if (this.flickerT <= 0) { this.flickerK = 0; this.jolt = 0; this.cabin(1); }
       else { // stutter: mostly dark with brief buzzing returns
         const on = Math.sin(this.t * 61) > 0.35 || Math.sin(this.t * 23.7) > 0.8;
-        elev.setLight(on ? 0.85 : 1 - this.flickerK * 0.92);
+        // no power: the blow jolts the dead tube awake instead, so you see what is hitting the door
+        this.jolt = on && this.dark() ? 1 : 0; // (the lamp over the doors too, see applyCorridorLights)
+        if (this.dark()) this.cabin(on ? 1.01 : 1); else this.cabin(on ? 0.85 : 1 - this.flickerK * 0.92);
       }
     }
 
@@ -1364,8 +1536,10 @@ const game = {
         break;
       case 'jumpscare': this.updateJumpscare(dt); break;
     }
+    this.updateOutage(dt);
     if (this.state !== 'jumpscare') this.updateVisitor(dt);
     this.updatePassengers(dt);
+    this.updateReactions(dt);
     this.updateBodies(dt);
     gun.update(dt);
     if (this.corridor) this.corridor.update(dt);
@@ -1397,6 +1571,14 @@ function menuOpen() { return menu.visible; }
 let warmed = false;
 function warmup() {
   if (warmed) return; warmed = true;
+  warmPass();
+  // night 4 is next (or unlocked): also build the shader variants with the flashlight's extra light now, while idle
+  if (loadProgress().unlocked >= 3 && !flash.enabled) { flash.setEnabled(true); warmFlash(); flash.setEnabled(false); }
+}
+// one hidden material per shader variant, kept alive so three.js doesn't throw the compiled program away
+let flashWarm = false; const keepAlive = [];
+function warmFlash() { if (flashWarm) return; flashWarm = true; warmPass(true); }
+function warmPass(keep = false) {
   const tmp = new THREE.Group(); tmp.position.set(0, -60, 0); scene.add(tmp);
   // also every material variant that only shows up mid-game: door decals, hands, the menu
   for (const k of ['blood', 'scratch', 'fog', 'smudge']) elev.addDecal(k, 0.2, 1.5);
@@ -1410,7 +1592,13 @@ function warmup() {
   try { renderer.compile(scene, camera); } catch (e) { console.warn('warmup compile failed', e); }
   elev.clearDecals();
   if (!menuWasOpen) menu.hide();
-  tmp.traverse((n) => { if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose()); });
+  const kept = new Set();
+  tmp.traverse((n) => {
+    if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => {
+      const pr = keep && renderer.properties.get(m).currentProgram;
+      if (pr && !kept.has(pr)) { kept.add(pr); keepAlive.push(m); } else if (!keepAlive.includes(m)) m.dispose();
+    });
+  });
   tmp.removeFromParent();
 }
 // warm up while the page is idle on the landing screen, not when the headset session starts
@@ -1423,7 +1611,7 @@ let pokeCooldown = 0;
 const CAB_LIMIT = { x: 0.78, zMin: -0.82, zMax: 0.82 };
 const _mvF = new THREE.Vector3(), _mvR = new THREE.Vector3();
 const headW = new THREE.Vector3();
-let snapReady = true, pauseHeld = false;
+let snapReady = true, pauseHeld = false, torchHeld = false;
 function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
@@ -1457,9 +1645,11 @@ function updateInput(dt) {
   let hover = false;
   pokeCooldown -= dt;
   gun.root.visible = game.gunOn() && !menu.visible && !game.paused && !['intro', 'gameover'].includes(game.state);
+  const torchShown = flash.enabled && !menu.visible && !game.paused && !['intro', 'gameover', 'jumpscare'].includes(game.state);
   if (renderer.xr.isPresenting) {
     elev.closeHit.getWorldPosition(btnPos);
-    let pauseBtn = false;
+    let pauseBtn = false, torchBtn = false;
+    const leftHand = hands.slots.some((s) => s.source && s.source.handedness === 'left');
     for (const c of controllers) {
       const src = c.userData.input, gp = src && src.gamepad;
       if (gp && !menu.visible && game.state !== 'jumpscare') {
@@ -1471,6 +1661,7 @@ function updateInput(dt) {
         } else if (Math.abs(ax) > 0.2) turnPlayer(-ax * 2.2 * dt);
       }
       if (gp && gp.buttons[5] && gp.buttons[5].pressed) pauseBtn = true; // B or Y button
+      if (gp && gp.buttons[4] && gp.buttons[4].pressed && (src.handedness === 'left' || !leftHand)) torchBtn = true; // X: flashlight (A if there is no left controller)
       if (gp && gp.buttons[1]) c.userData.squeeze = gp.buttons[1].value > 0.5 || (c.userData.squeeze && gp.buttons[1].value > 0.3);
       rayFrom(c);
       if (menu.visible) {
@@ -1494,14 +1685,18 @@ function updateInput(dt) {
     }
     if (pauseBtn && !pauseHeld) { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
     pauseHeld = pauseBtn;
+    if (torchBtn && !torchHeld) game.toggleFlash();
+    torchHeld = torchBtn;
+    if (flash.enabled && !leftHand) flash.holdHead();
     hands.update();
     for (const tip of hands.tips) {
       if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; game.pressClose(); }
     }
   }
-  elev.setHover(hover);
+  elev.setHover(hover || game.dark()); // CLOSE glows on its battery when the power is out
   if (!renderer.xr.isPresenting) {
     pcGun();
+    if (flash.enabled) flash.holdPC(game.torchReach());
     const g = game.grabs.get('pc');
     if (g && g.dirLocal) {
       camera.getWorldPosition(_palm); camera.getWorldQuaternion(_gq);
@@ -1514,6 +1709,7 @@ function updateInput(dt) {
     movePlayer(kx, ky, dt);
   }
   clampPlayer();
+  flash.update(dt, torchShown);
   menu.update(dt);
 }
 
@@ -1539,6 +1735,7 @@ const flatBtn = document.getElementById('flat');
 renderer.xr.addEventListener('sessionstart', () => {
   ui.style.display = 'none';
   gun.root.removeFromParent(); gun.root.rotation.set(0, 0, 0); // the right hand picks it up
+  flash.root.removeFromParent();
   audio.init();
   setTimeout(() => game.toTitle(), 200);
 });
@@ -1571,7 +1768,10 @@ renderer.setAnimationLoop(DEBUG && params.has('still') ? null : frame);
 if (DEBUG) {
   window.DBG = {
     /** Jump straight to a floor with a given visitor id and simulate t seconds. */
-    setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0 } = {}) {
+    setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0, dark = false, night = null, torch = null, impostor = false } = {}) {
+      if (night != null) { game.night = night; game.features = featuresForNight(night); }
+      game.endOutage(); game.applyFeatures(); if (game.corridor && !!game.corridor.emergency !== dark) { game.corridor.dispose(); game.corridor = null; }
+      if (torch != null) flash.set(torch, true);
       ui.style.display = 'none';
       panel.mesh.visible = false; elev.setLight(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false; elev.group.position.set(0, 0, 0);
       if (game.scare) game.scare.v.inst.object.removeFromParent(); game.scare = null;
@@ -1580,22 +1780,22 @@ if (DEBUG) {
       game.buildSchedule();
       const pool = kind === 'monster' ? MONSTERS : HUMANS;
       const def = id ? [...MONSTERS, ...HUMANS].find((d) => d.id === id) : pool[0];
-      game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed: 1234 }];
-      game.floor = floor + 1; game.passengers = [];
+      game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed: 1234, dark, impostor }];
+      game.floor = floor + 1; game.passengers = []; game.autoCloseAt = null;
       for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear(); game.ammo = 3; gun.setAmmo(3);
       game.arrive();
       yaw = y; pitch = p;
       const step = 1 / 60;
-      for (let i = 0; i < t / step; i++) { camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); game.update(step); }
+      for (let i = 0; i < t / step; i++) { camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); if (flash.enabled) updateInput(step); game.update(step); }
       camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
       renderer.render(scene, camera);
       return { state: game.state, phase: game.visitor && game.visitor.phase, z: game.visitor && game.visitor.z };
     },
-    step(t) { const s = 1 / 60; for (let i = 0; i < t / s; i++) { camera.updateMatrixWorld(); game.update(s); } renderer.render(scene, camera); return game.state; },
+    step(t) { const s = 1 / 60; for (let i = 0; i < t / s; i++) { camera.updateMatrixWorld(); if (flash.enabled) updateInput(s); game.update(s); } renderer.render(scene, camera); return game.state; },
     look(y, p) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); renderer.render(scene, camera); },
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, hands, makeRagdoll, buildPistol, elev,
+    gun, hands, makeRagdoll, buildPistol, elev, flash, updateInput, hemi, corridorLights, menu,
   };
 }

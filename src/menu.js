@@ -261,14 +261,16 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'The doors open on every floor.', size: 0.03 },
       { text: 'Someone walks toward you.', size: 0.03, gap: 0.02 },
       { text: 'Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
-      { text: 'If it is NOT human, press CLOSE.', size: 0.034, color: '#ff8a1e', glow: '#802000', gap: 0.025 },
+      { text: 'If it is NOT human, press CLOSE.', size: 0.034, color: '#ff8a1e', glow: '#802000', gap: 0.015 },
       { text: 'CLOSE: touch it, or point + pull the trigger', size: 0.029, color: '#b8ada0' },
       { text: 'Left stick: walk     Right stick: turn', size: 0.029, color: '#b8ada0' },
-      { text: 'B / Y: pause         (PC: WASD, click, Esc)', size: 0.029, color: '#b8ada0', gap: 0.02 },
+      { text: 'B / Y: pause         (PC: WASD, click, Esc)', size: 0.029, color: '#b8ada0', gap: 0.012 },
       { text: 'From NIGHT 2: someone inside is wrong? Shoot it', size: 0.027, color: '#b8ada0' },
-      { text: '(R trigger). Grip the body, drag it out the open doors.', size: 0.027, color: '#b8ada0', gap: 0.015 },
+      { text: '(R trigger). Grip the body, drag it out the open doors.', size: 0.027, color: '#b8ada0', gap: 0.01 },
+      { text: 'From NIGHT 4: the power fails. Flashlight: X on the', size: 0.027, color: '#b8ada0' },
+      { text: 'left controller (PC: F). Light up their faces.', size: 0.027, color: '#b8ada0', gap: 0.01 },
       { text: 'Look closely. Some of them are very good at it.', size: 0.027, color: '#a33', bold: false },
-    ], 0.02, 0.62);
+    ], 0.01, 0.65);
     addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
   }
 
@@ -333,7 +335,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addText(statsLines(data.stats), -0.07, 0.2);
     addButton('TRY AGAIN', -0.255, act('restart'), { w: 0.5, x: -0.28, sub: `NIGHT ${data.night || 1}` });
     addButton('MAIN MENU', -0.255, act('title'), { w: 0.5, x: 0.28 });
-    addText([{ text: 'It is still in the elevator with you.', size: 0.02, color: '#5a1a1a', bold: false }], -0.42, 0.05);
+    // data.tip: what the flashlight showed (or would have shown)
+    addText([data.tip ? { text: data.tip, size: 0.025, color: '#c9a080', bold: false } : { text: 'It is still in the elevator with you.', size: 0.02, color: '#5a1a1a', bold: false }], -0.42, 0.05);
   }
 
   function buildWin() {

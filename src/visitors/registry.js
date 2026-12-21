@@ -6,6 +6,8 @@
 //     name: 'The Smiler',          // shown on the death screen
 //     difficulty: 1 | 2 | 3,       // 1 = obvious, 3 = very subtle (monsters only)
 //     hint: 'Its smile never moved.', // shown on death screen: what should have tipped you off
+//     light: 'blank',              // optional, reaction to the flashlight (see flashlight.js): 'squint' | 'hand' | 'flinch' |
+//                                  //   'late' | 'blank' | 'shine' (eyes reflect) | 'hate' (freezes while lit, hurries when not)
 //     build(ctx) => instance
 //   }
 //
@@ -22,7 +24,8 @@
 //     waitTime: 2.5,            // seconds it stands at the door before stepping in
 //     gait: 'default'|'custom', // 'custom' = you animate limbs yourself in update()
 //     ownsTransform: false,     // true = engine will NOT set object.position.x / rotation.y
-//     update(dt, s) {},         // every frame. s = { t, phase, phaseT, z, dist, walkPhase, moving, player (Vector3 head pos, world), cam }
+//     update(dt, s) {},         // every frame. s = { t, phase, phaseT, z, dist, walkPhase, moving, player (Vector3 head pos, world), cam,
+//                           //   lit (0..1: the player's flashlight is on its face), dark (the power is out on this floor) }
 //     onPhase(phase, s) {},     // 'approach' | 'wait' | 'enter' | 'rejected' | 'inside' | 'jumpscare' | 'leaving'
 //     step(s) {},               // optional custom footstep sound (called on each footfall)
 //   }

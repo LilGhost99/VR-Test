@@ -1,6 +1,7 @@
 // Corridor outside the elevator, rebuilt for every floor. Runs from z = -1.12 to z = -1.12 - LEN.
 import * as THREE from 'three';
-import { mat, flat, TEX, PAL } from './psx.js';
+import { mat, flat, TEX, PAL, canvasTex } from './psx.js';
+import { pixelText } from './cabin/panel.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -114,10 +115,11 @@ export function buildCorridor(theme, rng, opts = {}) {
   const floorM = mat({ map: tiled(floorTex, w / 1.2, len / 1.2) });
   g.add(box(floorM, w, 0.05, len, 0, -0.025, zc));
   // wet sheen strip down the middle (fake reflection)
+  let sheenM = null;
   if (T.floor !== 'carpet') {
     const sheen = new THREE.Mesh(new THREE.PlaneGeometry(0.7, len),
       new THREE.MeshBasicMaterial({ color: 0xd9dfc2, transparent: true, opacity: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    sheen.rotation.x = -Math.PI / 2; sheen.position.set(0, 0.012, zc); g.add(sheen);
+    sheenM = sheen.material; sheen.rotation.x = -Math.PI / 2; sheen.position.set(0, 0.012, zc); g.add(sheen);
   }
   g.add(box(mat({ map: tiled(TEX.ceiling(), w / 1.5, len / 1.5) }), w, 0.05, len, 0, h + 0.025, zc));
 
@@ -151,6 +153,7 @@ export function buildCorridor(theme, rng, opts = {}) {
   const housingM = mat({ color: 0x4a4d45, metal: true });
   g.add(box(housingM, 0.72, 0.07, 0.13, 0, 2.47, start - 0.085));
   const tube = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.05), flat({ color: PAL.fluoro }));
+  const tubeM = tube.material;
   tube.position.set(0, 2.425, start - 0.1); g.add(tube);
   g.add(box(nearM, (w - 1.1) / 2, h, 0.04, -(0.55 + (w - 1.1) / 4), h / 2, start + 0.0));
   g.add(box(nearM, (w - 1.1) / 2, h, 0.04, (0.55 + (w - 1.1) / 4), h / 2, start + 0.0));
@@ -222,19 +225,37 @@ export function buildCorridor(theme, rng, opts = {}) {
     // closed landing doors of the floor above are not needed: the floor above is the previous corridor
   }
   if (opts.extra) opts.extra(g);
+  // floors where the power will fail (night 4+): a battery EXIT sign hangs far down the hall; its red glow is all that's left
+  let exitM = null;
+  const emergency = opts.dark ? { x: 0, y: h - 0.45, z: start - 9.2, color: 0xa02418, base: 1.5 } : null;
+  if (opts.dark) {
+    const t = canvasTex(28, 11, (x, cw, ch) => { x.fillStyle = '#4a0f0a'; x.fillRect(0, 0, cw, ch); x.fillStyle = '#6e1a10'; x.fillRect(0, 0, cw, 1); x.fillRect(0, ch - 1, cw, 1); pixelText(x, 'EXIT', cw / 2, 2, '#ff6a48', { align: 'center' }); });
+    t.userData.owned = true;
+    exitM = flat({ map: t, fog: false, color: 0x777777 });
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.196), exitM); s.position.set(0, h - 0.2, start - 9.5); g.add(s);
+  }
 
   // one mesh per material: ~40-50 draw calls -> ~15
   const owned = bakeStatic(g);
 
-  let flickT = 0;
+  let flickT = 0, power = 1, flick = 1;
+  const glow = () => {
+    fixLive.color.setHex(T.light).multiplyScalar(flick * (0.06 + 0.94 * power));
+    if (power < 1 || tubeM.userData.dim) { tubeM.color.setHex(PAL.fluoro).multiplyScalar(0.06 + 0.94 * power); tubeM.userData.dim = power < 1; }
+    if (sheenM) sheenM.opacity = 0.05 * (0.1 + 0.9 * power);
+    if (exitM) exitM.color.setScalar(power < 0.5 ? 1 : 0.45);
+  };
   return {
-    group: g, theme: T, lightSpecs, height: h,
+    group: g, theme: T, lightSpecs, height: h, emergency,
+    /** 1 = mains, 0 = power cut (main.js scales the real lights and the fog by it). */
+    get power() { return power; },
+    setPower(k) { if (k !== power) { power = k; glow(); } },
     update(dt) {
       flickT -= dt;
       if (flickT < 0) {
         flickT = rng.range(0.05, 0.4);
         lightSpecs[1].k = rng() < 0.12 ? rng.range(0.1, 0.6) : 1;
-        fixLive.color.setHex(T.light).multiplyScalar(rng() < 0.04 ? 0.3 : 1); // all live tubes share one material
+        flick = rng() < 0.04 ? 0.3 : 1; glow(); // all live tubes share one material
       }
     },
     dispose() {

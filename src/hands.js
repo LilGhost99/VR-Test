@@ -77,12 +77,13 @@ function buildHand(side) {
   return {
     root, fingers, thumbBase, indexTip: fingers[0].tip,
     /** Holding something (the pistol): hand aligned with the ray, fist round the grip, index on the trigger. */
-    pose(trigger, squeeze, thumbDown, holding = false) {
+    pose(trigger, squeeze, thumbDown, holding = false, point = false) {
       if (holding) {
         root.rotation.x = 0;
         hand.position.set(GRIP_HAND.x * s, GRIP_HAND.y, GRIP_HAND.z);
         const c2 = (f, k1, k2) => { f.knuckle.rotation.y = s * k1; f.mid.rotation.y = s * k2; };
-        c2(fingers[0], 0.55 + trigger * 0.45, 0.9 + trigger * 0.4); // index curled onto the trigger
+        if (point) c2(fingers[0], 0.12 + trigger * 0.5, 0.1 + trigger * 0.6); // flashlight: index stays out, to press CLOSE
+        else c2(fingers[0], 0.55 + trigger * 0.45, 0.9 + trigger * 0.4); // index curled onto the trigger
         for (let i = 1; i < 4; i++) c2(fingers[i], 1.35, 1.5);      // wrapped round the grip
         thumbBase.rotation.set(0.1, 0.75 * s, 0);                    // along the far side of the frame
         return;
@@ -132,16 +133,19 @@ export function createHands(renderer, parent) {
   }
 
   const tipPos = [new THREE.Vector3(), new THREE.Vector3()];
-  let held = null; // { side, obj } — the pistol, carried by that hand's controller
+  // what each hand's controller carries: { side, obj, pos, tracked } — the pistol (right), the flashlight (left)
+  const held = { left: null, right: null };
   return {
     slots,
     /** Put obj (e.g. the pistol) in the 'right' / 'left' controller hand; null to take it away. */
-    setHeld(side, obj) {
-      if (held && held.obj !== obj) held.obj.removeFromParent();
-      held = obj ? { side, obj } : null;
+    /** opts.pos: where it sits in the target-ray space; opts.tracked: a bare tracked hand carries it too. */
+    setHeld(side, obj, opts = {}) {
+      const h = held[side];
+      if (h && h.obj !== obj) h.obj.removeFromParent();
+      held[side] = obj ? { side, obj, pos: opts.pos || GUN_OFFSET, tracked: !!opts.tracked } : null;
     },
     /** The held object is attached and visible (in this hand) right now. */
-    holding(side) { return !!(held && held.side === side && held.obj.parent && held.obj.visible && held.slot && !held.slot.tracked); },
+    holding(side) { const h = held[side]; return !!(h && h.obj.parent && h.obj.visible && h.slot && !h.slot.tracked); },
     /** World positions of the index fingertips (null entries when that hand is absent). */
     tips: [null, null],
     update() {
@@ -149,8 +153,14 @@ export function createHands(renderer, parent) {
       slots.forEach((slot, i) => {
         this.tips[i] = null;
         if (!slot.source) return;
+        const mine = held[slot.source.handedness];
+        const carry = () => {
+          if (mine.obj.parent !== slot.grip) { slot.grip.add(mine.obj); mine.obj.position.copy(mine.pos); mine.obj.rotation.set(0, 0, 0); }
+          mine.slot = slot;
+        };
         if (slot.tracked) {
-          if (held && held.slot === slot) { held.obj.removeFromParent(); held.slot = null; } // no pistol on bare tracked hands
+          if (mine && mine.tracked) carry();
+          else if (mine && mine.slot === slot) { mine.obj.removeFromParent(); mine.slot = null; } // no pistol on bare tracked hands
           // hand tracking: one skin box per joint (lazy, joints appear after the first frames)
           if (slot.model) slot.model.root.visible = false;
           const joints = slot.xrHand.joints || {};
@@ -181,12 +191,8 @@ export function createHands(renderer, parent) {
           const b = gp ? gp.buttons : [];
           const trig = b[0] ? b[0].value : 0, sq = b[1] ? b[1].value : 0;
           const thumbDown = !!(b[3] && b[3].touched) || !!(b[4] && b[4].touched) || !!(b[5] && b[5].touched);
-          const mine = held && slot.source.handedness === held.side;
-          if (mine) {
-            if (held.obj.parent !== slot.grip) { slot.grip.add(held.obj); held.obj.position.copy(GUN_OFFSET); }
-            held.slot = slot;
-          }
-          slot.model.pose(trig, sq, thumbDown, mine && held.obj.visible);
+          if (mine) carry();
+          slot.model.pose(trig, sq, thumbDown, !!mine && mine.obj.visible, slot.source.handedness === 'left');
           slot.model.indexTip.getWorldPosition(tipPos[i]); this.tips[i] = tipPos[i];
         }
       });
