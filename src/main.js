@@ -1853,7 +1853,7 @@ renderer.setAnimationLoop(DEBUG && params.has('still') ? null : frame);
 if (DEBUG) {
   window.DBG = {
     /** Jump straight to a floor with a given visitor id and simulate t seconds. */
-    setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0, dark = false, night = null, torch = null, impostor = false } = {}) {
+    setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0, dark = false, night = null, torch = null, impostor = false, seed = 1234 } = {}) {
       if (night != null) { game.night = night; game.features = featuresForNight(night); }
       game.endOutage(); game.applyFeatures(); if (game.corridor && !!game.corridor.emergency !== dark) { game.corridor.dispose(); game.corridor = null; }
       ui.style.display = 'none';
@@ -1864,7 +1864,7 @@ if (DEBUG) {
       game.buildSchedule();
       const pool = kind === 'monster' ? MONSTERS : HUMANS;
       const def = id ? [...MONSTERS, ...HUMANS].find((d) => d.id === id) : pool[0];
-      game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed: 1234, dark, impostor }];
+      game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed, dark, impostor }];
       game.floor = floor + 1; game.passengers = []; game.autoCloseAt = null;
       for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear();
       gear.reset(game.features, 3); gear.ready(); // everything in hand and loaded
