@@ -127,7 +127,7 @@ async def checks(pg, errs):
       c0.rotation.set(0, 0.5, 0); LT.step(2); const d1 = DBG.flash.dir.clone(); c0.rotation.set(0, 0, 0); LT.step(2); res.follows = +d1.angleTo(DBG.flash.dir).toFixed(2);
       // left grip still drags a body
       g.passengers.push({ inst: g.visitor.inst, spot: 0, t: 0, x: -0.3, z: 0, state: 'standing', wp: 0, impostor: false, floors: 0, react: g.visitor.react }); const p = g.passengers[0]; g.visitor = null; DBG.scene.attach(p.inst.object); p.inst.object.position.set(-0.3, 0, 0); g.autoCloseAt = null;
-      const b = g.shotPassenger(p, new T.Vector3(-0.3, 1.2, 0), new T.Vector3(0, 0, -1)); LT.step(150);
+      const b = g.shotPassenger(p, new T.Vector3(-0.3, 1.2, 0), new T.Vector3(0, 0, 1)); LT.step(150); // (falls into the cabin: shot toward the open doors it sometimes slid out)
       const pt = b.rd.particles[b.rd.idx.neck].p; c0.position.copy(pt).sub(R.xr.getController(0).parent.position); c0.position.y += 0.04; c0.position.z -= 0.05; press(L, 1, true); LT.step(3); res.grab = g.grabs.has('c0');
       const y0 = b.rd.particles[b.rd.idx.neck].p.y; for (let i = 0; i < 40; i++) { c0.position.y += 0.012; LT.step(); } res.lifted = +(b.rd.particles[b.rd.idx.neck].p.y - y0).toFixed(2); res.stillOn = DBG.flash.on; press(L, 1, false); LT.step(2); res.released = !g.grabs.has('c0');
       // the left index finger presses CLOSE with the torch in that hand
