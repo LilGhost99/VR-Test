@@ -123,110 +123,137 @@ function cached(key, fn) {
   return texCache.get(key);
 }
 
+// ---------- hand-painted pixel helpers (deliberate colour blocks, not per-pixel noise) ----------
+function shade(hex, k) { // k < 1 darker, > 1 lighter (clamped, never pure black/white)
+  const c = hexToRgb(hex).map((v) => Math.max(14, Math.min(232, Math.round(v * k))));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+/** Base fill + a few rectangles of slightly lighter / darker paint, aligned to a pixel grid. */
+export function paintBlocks(g, w, h, base, rng, { n = 14, min = 2, max = 8, spread = 0.08 } = {}) {
+  g.fillStyle = shade(base, 1); g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    const bw = min + Math.floor(rng() * (max - min)), bh = min + Math.floor(rng() * (max - min));
+    g.fillStyle = shade(base, 1 + (rng() - 0.5) * 2 * spread);
+    g.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), bw, bh);
+  }
+}
+/** Fake ambient occlusion painted as stepped dark bands at the bottom (and optionally top) of a surface. */
+export function aoBands(g, w, h, { bottom = 4, top = 0, step = 2, color = 'rgba(20,18,12,', max = 0.45 } = {}) {
+  for (let i = 0; i < bottom; i++) { g.fillStyle = color + (max * (1 - i / bottom)) + ')'; g.fillRect(0, h - (i + 1) * step, w, step); }
+  for (let i = 0; i < top; i++) { g.fillStyle = color + (max * 0.6 * (1 - i / top)) + ')'; g.fillRect(0, i * step, w, step); }
+}
+/** Rust: blocky patches concentrated low and in the corners, with a few short vertical runs. */
+export function rustBlocks(g, w, h, rng, { amount = 10, low = 0.7 } = {}) {
+  for (let i = 0; i < amount; i++) {
+    const corner = rng() < 0.5;
+    const x = corner ? (rng() < 0.5 ? 0 : w - 6) + Math.floor(rng() * 4) : Math.floor(rng() * w);
+    const y = Math.floor(h * low + rng() * h * (1 - low)) - 2;
+    g.fillStyle = shade(PAL.rust, 0.85 + rng() * 0.35); g.fillRect(x, y, 2 + Math.floor(rng() * 4), 2 + Math.floor(rng() * 3));
+    if (rng() < 0.5) { g.fillStyle = shade(PAL.rust, 0.75); g.fillRect(x + 1, y - 3 - Math.floor(rng() * 8), 1, 4 + Math.floor(rng() * 6)); }
+  }
+}
+
 export const TEX = {
-  steel: () => cached('steel', () => canvasTex(128, 128, (g, w, h) => {
+  // dirty greenish steel cabin panels: vertical brushed blocks, seams, rivets, rust at the bottom
+  steel: () => cached('steel', () => canvasTex(64, 64, (g, w, h) => {
     const rng = makeRng(7);
-    noiseFill(g, w, h, 0x6a6d72, 8, rng);
-    // brushed horizontal grain
-    for (let y = 0; y < h; y++) { g.fillStyle = rgb(255, 255, 255, rng() * 0.06); g.fillRect(0, y, w, 1); }
-    // soft vertical sheen bands (like the reference cabin)
-    for (let x = 0; x < w; x++) {
-      const b = Math.sin((x / w) * Math.PI * 2) * 0.1 + Math.sin((x / w) * Math.PI * 6 + 1) * 0.04;
-      g.fillStyle = b > 0 ? rgb(255, 240, 220, b) : rgb(0, 0, 0, -b);
-      g.fillRect(x, 0, 1, h);
-    }
-    // panel seams + rivets
-    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, 0, 1, h); g.fillRect(w / 2, 0, 1, h);
-    g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(1, 0, 1, h); g.fillRect(w / 2 + 1, 0, 1, h);
-    g.fillStyle = 'rgba(20,20,20,0.6)';
-    for (let y = 4; y < h; y += 20) { g.fillRect(4, y, 2, 2); g.fillRect(w / 2 + 4, y, 2, 2); g.fillRect(w / 2 - 6, y, 2, 2); g.fillRect(w - 6, y, 2, 2); }
-    // rust streaks running down from the rivets, grime at the bottom
-    for (let i = 0; i < 14; i++) {
-      const x = (rng() * w) | 0, y0 = (rng() * h * 0.6) | 0, len = 8 + rng() * 50;
-      const gr = g.createLinearGradient(0, y0, 0, y0 + len);
-      gr.addColorStop(0, 'rgba(110,55,20,0.55)'); gr.addColorStop(1, 'rgba(110,55,20,0)');
-      g.fillStyle = gr; g.fillRect(x, y0, 1 + (rng() * 2 | 0), len);
-    }
-    const gb = g.createLinearGradient(0, h * 0.75, 0, h);
-    gb.addColorStop(0, 'rgba(30,20,10,0)'); gb.addColorStop(1, 'rgba(30,20,10,0.55)');
-    g.fillStyle = gb; g.fillRect(0, h * 0.75, w, h * 0.25);
-    stains(g, w, h, rng, 6, '#5a3014', 2);
+    g.fillStyle = shade(PAL.steel, 1); g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 2) { g.fillStyle = shade(PAL.steel, 0.94 + rng() * 0.12); g.fillRect(x, 0, 2, h); } // brushed strokes
+    for (let i = 0; i < 6; i++) { g.fillStyle = shade(PAL.steel, 1.12); g.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 1, 6 + Math.floor(rng() * 10)); } // scratches
+    g.fillStyle = shade(PAL.steel, 0.55); g.fillRect(0, 0, 1, h); g.fillRect(w / 2, 0, 1, h);       // panel seams
+    g.fillStyle = shade(PAL.steel, 1.25); g.fillRect(1, 0, 1, h); g.fillRect(w / 2 + 1, 0, 1, h);
+    for (let y = 4; y < h; y += 16) for (const x of [3, w / 2 - 4, w / 2 + 3, w - 4]) { g.fillStyle = shade(PAL.steel, 0.6); g.fillRect(x, y, 2, 2); g.fillStyle = shade(PAL.steel, 1.3); g.fillRect(x, y, 1, 1); }
+    rustBlocks(g, w, h, rng, { amount: 9, low: 0.72 });
+    aoBands(g, w, h, { bottom: 4, step: 2 });
   })),
-  diamondPlate: () => cached('dplate', () => canvasTex(64, 64, (g, w, h) => {
+  // cabin floor: olive-grey diamond plate with grime in the corners
+  diamondPlate: () => cached('dplate', () => canvasTex(32, 32, (g, w, h) => {
     const rng = makeRng(21);
-    noiseFill(g, w, h, 0x4a4b4d, 10, rng);
-    for (let y = 0; y < h; y += 8) for (let x = (y / 8) % 2 ? 4 : 0; x < w; x += 8) {
-      g.fillStyle = 'rgba(200,200,200,0.35)'; g.fillRect(x, y + 1, 3, 1);
-      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x + 1, y + 2, 3, 1);
+    g.fillStyle = shade(PAL.baseboard, 1); g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) for (let x = (y / 4) % 2 ? 2 : 0; x < w; x += 4) {
+      g.fillStyle = shade(PAL.baseboard, 1.3); g.fillRect(x, y, 2, 1);
+      g.fillStyle = shade(PAL.baseboard, 0.7); g.fillRect(x + 1, y + 1, 2, 1);
     }
-    stains(g, w, h, rng, 14, '#1a1410', 6);
-    stains(g, w, h, rng, 6, '#5a3014', 3);
+    for (let i = 0; i < 5; i++) { g.fillStyle = shade(PAL.baseboard, 0.75); g.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 3, 2); }
   })),
-  slab: (n) => cached('slab' + n, () => canvasTex(128, 64, (g, w, h) => {
+  slab: (n) => cached('slab' + n, () => canvasTex(64, 32, (g, w, h) => {
     const rng = makeRng(31 + n);
-    noiseFill(g, w, h, 0x4d4a45, 22, rng);
-    stains(g, w, h, rng, 16, '#1d1a16', 6);
-    // hazard stripe along the landing sill
-    for (let x = -h; x < w; x += 12) { g.fillStyle = '#b8902a'; g.beginPath(); g.moveTo(x, h - 10); g.lineTo(x + 6, h - 10); g.lineTo(x + 12, h - 2); g.lineTo(x + 6, h - 2); g.fill(); }
-    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, h - 11, w, 1); g.fillRect(0, h - 2, w, 2);
-    // stencilled floor number
-    g.fillStyle = 'rgba(210,200,180,0.75)'; g.font = 'bold 26px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(String(n).padStart(2, '0'), w / 2, 24);
-    drips(g, w, h, rng, 14, '#151310');
+    paintBlocks(g, w, h, 0x5a5a50, rng, { n: 16 });
+    for (let x = -h; x < w; x += 8) { g.fillStyle = shade(0xa08a3a, 1); g.beginPath(); g.moveTo(x, h - 6); g.lineTo(x + 4, h - 6); g.lineTo(x + 8, h - 1); g.lineTo(x + 4, h - 1); g.fill(); }
+    g.fillStyle = shade(PAL.charcoal, 0.8); g.fillRect(0, h - 7, w, 1); g.fillRect(0, h - 1, w, 1);
+    g.fillStyle = shade(PAL.bone, 0.85); g.font = 'bold 14px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(n).padStart(2, '0'), w / 2, 12);
+    rustBlocks(g, w, h, rng, { amount: 5, low: 0.4 });
   })),
-  concrete: (tint = 0x6a6458, key = 'c') => cached('concrete' + key + tint, () => canvasTex(64, 64, (g, w, h) => {
+  // plaster / concrete walls: painted blocks, stains, stepped AO at the bottom
+  concrete: (tint = PAL.wallUpper, key = 'c') => cached('concrete' + key + tint, () => canvasTex(64, 64, (g, w, h) => {
     const rng = makeRng(tint & 0xffff);
-    noiseFill(g, w, h, tint, 22, rng);
-    stains(g, w, h, rng, 30, '#2a2620', 6);
-    drips(g, w, h, rng, 22, '#1d1a15');
+    paintBlocks(g, w, h, tint, rng, { n: 22, min: 2, max: 10, spread: 0.07 });
+    for (let i = 0; i < 4; i++) { g.fillStyle = shade(tint, 0.82); g.fillRect(Math.floor(rng() * w), Math.floor(rng() * h * 0.6), 1, 6 + Math.floor(rng() * 14)); } // water runs
+    for (let i = 0; i < 3; i++) { g.fillStyle = shade(tint, 0.86); const x = Math.floor(rng() * w), y = Math.floor(rng() * h); g.fillRect(x, y, 6, 4); g.fillRect(x + 1, y - 1, 4, 6); } // damp patches
+    aoBands(g, w, h, { bottom: 5, top: 2, step: 2 });
   })),
-  wallLower: (tint = 0x3d5245) => cached('wl' + tint, () => canvasTex(64, 64, (g, w, h) => {
+  wallLower: (tint = PAL.baseboard) => cached('wl' + tint, () => canvasTex(32, 32, (g, w, h) => {
     const rng = makeRng(tint & 0xfff);
-    noiseFill(g, w, h, tint, 18, rng);
-    stains(g, w, h, rng, 24, '#121510', 5);
+    paintBlocks(g, w, h, tint, rng, { n: 10, spread: 0.06 });
+    g.fillStyle = shade(tint, 1.25); g.fillRect(0, 0, w, 1); g.fillStyle = shade(tint, 0.7); g.fillRect(0, 1, w, 1); // top lip
+    rustBlocks(g, w, h, rng, { amount: 3, low: 0.6 });
+    aoBands(g, w, h, { bottom: 3, step: 2 });
   })),
-  tile: () => cached('tile', () => canvasTex(64, 64, (g, w, h) => {
+  // floor tiles: joints + grime collected in the corners
+  tile: () => cached('tile', () => canvasTex(32, 32, (g, w, h) => {
     const rng = makeRng(3);
-    noiseFill(g, w, h, 0x3a3a38, 16, rng);
-    g.fillStyle = '#1b1b1a';
-    for (let i = 0; i <= 4; i++) { g.fillRect(0, i * 16, w, 1); g.fillRect(i * 16, 0, 1, h); }
-    stains(g, w, h, rng, 20, '#0d0c0b', 6);
-    stains(g, w, h, rng, 8, '#8f8f86', 3); // wet highlights
+    for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
+      const b = 0.92 + rng() * 0.14;
+      g.fillStyle = shade(PAL.baseboard, b); g.fillRect(tx * 16, ty * 16, 16, 16);
+      g.fillStyle = shade(PAL.baseboard, b * 1.1); g.fillRect(tx * 16 + 2, ty * 16 + 2, 6, 3); // painted highlight
+      g.fillStyle = shade(PAL.baseboard, b * 0.82); g.fillRect(tx * 16 + 1, ty * 16 + 13, 3, 2); // grime in a corner
+    }
+    g.fillStyle = shade(PAL.baseboard, 0.55); g.fillRect(0, 0, w, 1); g.fillRect(0, 16, w, 1); g.fillRect(0, 0, 1, h); g.fillRect(16, 0, 1, h);
   })),
-  wetConcrete: () => cached('wet', () => canvasTex(64, 64, (g, w, h) => {
+  wetConcrete: () => cached('wet', () => canvasTex(32, 32, (g, w, h) => {
     const rng = makeRng(11);
-    noiseFill(g, w, h, 0x2e2d2b, 14, rng);
-    stains(g, w, h, rng, 22, '#0e0d0c', 8);
-    stains(g, w, h, rng, 14, '#77746c', 4);
+    paintBlocks(g, w, h, 0x45483f, rng, { n: 12, spread: 0.1 });
+    for (let i = 0; i < 4; i++) { g.fillStyle = shade(0x45483f, 1.25); g.fillRect(Math.floor(rng() * w), Math.floor(rng() * h), 4, 1); } // wet glints
+    g.fillStyle = shade(0x45483f, 0.7); g.fillRect(0, 0, w, 1); g.fillRect(0, 0, 1, h); // slab joints
   })),
-  carpet: () => cached('carpet', () => canvasTex(64, 64, (g, w, h) => {
+  carpet: () => cached('carpet', () => canvasTex(32, 32, (g, w, h) => {
     const rng = makeRng(5);
-    noiseFill(g, w, h, 0x4a1012, 26, rng);
-    stains(g, w, h, rng, 18, '#1a0405', 7);
+    paintBlocks(g, w, h, 0x4e2a24, rng, { n: 10, spread: 0.1 });
+    g.fillStyle = shade(0x4e2a24, 0.75); for (let i = 0; i < w; i += 8) { g.fillRect(i, 0, 1, h); g.fillRect(0, i, w, 1); }
+    g.fillStyle = shade(0x6b5a2e, 0.9); for (let y = 4; y < h; y += 8) for (let x = 4; x < w; x += 8) g.fillRect(x - 1, y - 1, 2, 2); // worn pattern dots
   })),
-  wood: () => cached('wood', () => canvasTex(32, 64, (g, w, h) => {
+  wood: () => cached('wood', () => canvasTex(16, 32, (g, w, h) => {
     const rng = makeRng(9);
-    noiseFill(g, w, h, 0x4a3324, 14, rng);
-    for (let x = 0; x < w; x += 2) { g.fillStyle = rgb(0, 0, 0, rng() * 0.25); g.fillRect(x, 0, 1, h); }
-    stains(g, w, h, rng, 6, '#140b06', 4);
+    paintBlocks(g, w, h, 0x5c4330, rng, { n: 6, spread: 0.06 });
+    for (let x = 0; x < w; x += 4) { g.fillStyle = shade(0x5c4330, 0.8); g.fillRect(x, 0, 1, h); }
+    aoBands(g, w, h, { bottom: 2, step: 2 });
   })),
-  door: (tint = 0x4b3a2e) => cached('door' + tint, () => canvasTex(32, 64, (g, w, h) => {
+  // apartment doors: painted panels with bevel blocks, brass knob, scuffs at the bottom
+  door: (tint = 0x5a4230) => cached('door' + tint, () => canvasTex(16, 32, (g, w, h) => {
     const rng = makeRng(tint & 0xfff);
-    noiseFill(g, w, h, tint, 14, rng);
-    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.strokeRect(3.5, 4.5, w - 7, 24); g.strokeRect(3.5, 34.5, w - 7, 25);
-    g.fillStyle = '#b8a070'; g.fillRect(w - 7, 32, 3, 3);
-    stains(g, w, h, rng, 10, '#120c08', 4);
+    paintBlocks(g, w, h, tint, rng, { n: 5, spread: 0.05 });
+    for (const [y, ph] of [[3, 11], [17, 12]]) {
+      g.fillStyle = shade(tint, 0.7); g.fillRect(3, y, w - 6, ph);
+      g.fillStyle = shade(tint, 1.18); g.fillRect(3, y, w - 6, 1); g.fillRect(3, y, 1, ph);
+      g.fillStyle = shade(tint, 0.95); g.fillRect(4, y + 1, w - 8, ph - 2);
+    }
+    g.fillStyle = shade(0x9a8050, 1); g.fillRect(w - 4, 16, 2, 2);
+    aoBands(g, w, h, { bottom: 2, step: 1 });
   })),
-  ceiling: () => cached('ceil', () => canvasTex(64, 64, (g, w, h) => {
+  ceiling: () => cached('ceil', () => canvasTex(32, 32, (g, w, h) => {
     const rng = makeRng(13);
-    noiseFill(g, w, h, 0x2d2c2a, 12, rng);
-    g.fillStyle = '#151413';
-    for (let i = 0; i <= 2; i++) { g.fillRect(0, i * 32, w, 1); g.fillRect(i * 32, 0, 1, h); }
-    stains(g, w, h, rng, 14, '#3d2a15', 6);
+    for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
+      g.fillStyle = shade(PAL.ceiling, 0.94 + rng() * 0.1); g.fillRect(tx * 16, ty * 16, 16, 16);
+      for (let i = 0; i < 5; i++) { g.fillStyle = shade(PAL.ceiling, 0.85); g.fillRect(tx * 16 + Math.floor(rng() * 14), ty * 16 + Math.floor(rng() * 14), 1, 1); } // acoustic pits
+    }
+    g.fillStyle = shade(PAL.ceiling, 0.6); g.fillRect(0, 0, w, 1); g.fillRect(0, 16, w, 1); g.fillRect(0, 0, 1, h); g.fillRect(16, 0, 1, h);
+    g.fillStyle = shade(PAL.rust, 1.1); g.fillRect(18, 4, 6, 4); g.fillRect(19, 3, 4, 6); // water stain
   })),
-  pipe: () => cached('pipe', () => canvasTex(16, 32, (g, w, h) => {
+  pipe: () => cached('pipe', () => canvasTex(8, 16, (g, w, h) => {
     const rng = makeRng(17);
-    noiseFill(g, w, h, 0x4c4a44, 18, rng);
-    stains(g, w, h, rng, 8, '#5a2e12', 3);
+    paintBlocks(g, w, h, PAL.steel, rng, { n: 3 });
+    g.fillStyle = shade(PAL.steel, 1.3); g.fillRect(2, 0, 1, h);
+    rustBlocks(g, w, h, rng, { amount: 2, low: 0.2 });
   })),
 };

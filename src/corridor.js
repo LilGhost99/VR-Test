@@ -1,6 +1,6 @@
 // Corridor outside the elevator, rebuilt for every floor. Runs from z = -1.12 to z = -1.12 - LEN.
 import * as THREE from 'three';
-import { mat, flat, TEX } from './psx.js';
+import { mat, flat, TEX, PAL } from './psx.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -81,12 +81,14 @@ export function disposeOwned(own) {
 
 export const COR = { start: -1.12, len: 22, w: 2.4, h: 2.9, storey: 3.8 };
 
+// One palette for every storey (aged beige walls, olive-grey floors, stained ceilings, greenish fluorescent).
+// Themes only vary trim, floor finish and props, so the whole building reads as one place.
 export const THEMES = {
-  apartment: { wall: 0x6b6252, lower: null, floor: 'wetConcrete', ceilH: 2.8, doorTint: 0x3f3329, light: 0xffd9a8, fog: 0x060504 },
-  utility: { wall: 0x55524c, lower: null, floor: 'wetConcrete', ceilH: 2.9, doorTint: 0x3a3d40, light: 0xffc890, fog: 0x050505, pipes: true, cabinets: true },
-  hotel: { wall: 0x6e5a3e, lower: 'wood', floor: 'carpet', ceilH: 2.7, doorTint: 0x4a2f22, light: 0xffc38a, fog: 0x070403, windows: true },
-  hospital: { wall: 0x8a8576, lower: 0x3d5245, floor: 'tile', ceilH: 2.8, doorTint: 0x5b5446, light: 0xdfe8ff, fog: 0x050606, wheelchair: true },
-  office: { wall: 0x6f6a5d, lower: 0x4a4436, floor: 'tile', ceilH: 2.7, doorTint: 0x4c4033, light: 0xf0e6c8, fog: 0x050505, windows: true },
+  apartment: { wall: PAL.wallUpper, lower: null, floor: 'wetConcrete', ceilH: 2.8, doorTint: 0x5a4230, light: PAL.fluoro, fog: 0x1a1c16 },
+  utility: { wall: 0x7a7866, lower: null, floor: 'wetConcrete', ceilH: 2.9, doorTint: 0x4a4e46, light: PAL.fluoro, fog: 0x181a15, pipes: true, cabinets: true },
+  hotel: { wall: 0x8a8068, lower: 'wood', floor: 'carpet', ceilH: 2.7, doorTint: 0x4e3424, light: 0xd8d6b8, fog: 0x1b1a14, windows: true },
+  hospital: { wall: 0x939079, lower: PAL.baseboard, floor: 'tile', ceilH: 2.8, doorTint: 0x6a6450, light: PAL.fluoro, fog: 0x191c17, wheelchair: true },
+  office: { wall: PAL.wallUpper, lower: 0x5a5a4a, floor: 'tile', ceilH: 2.7, doorTint: 0x564434, light: PAL.fluoro, fog: 0x1a1c16, windows: true },
 };
 
 export function buildCorridor(theme, rng, opts = {}) {
@@ -102,42 +104,50 @@ export function buildCorridor(theme, rng, opts = {}) {
   // wet sheen strip down the middle (fake reflection)
   if (T.floor !== 'carpet') {
     const sheen = new THREE.Mesh(new THREE.PlaneGeometry(0.7, len),
-      new THREE.MeshBasicMaterial({ color: 0xfff1d8, transparent: true, opacity: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      new THREE.MeshBasicMaterial({ color: 0xd9dfc2, transparent: true, opacity: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     sheen.rotation.x = -Math.PI / 2; sheen.position.set(0, 0.012, zc); g.add(sheen);
   }
   g.add(box(mat({ map: tiled(TEX.ceiling(), w / 1.5, len / 1.5) }), w, 0.05, len, 0, h + 0.025, zc));
 
   const wallTex = TEX.concrete(T.wall, 'w');
-  const wallM = mat({ map: tiled(wallTex, len / 2, h / 2) });
+  const wallM = mat({ map: tiled(wallTex, len / 2, 1) }); // one texture height per wall: painted AO sits at the floor
   const lowerM = T.lower === 'wood' ? mat({ map: tiled(TEX.wood(), len * 2, 1) })
-    : T.lower ? mat({ map: tiled(TEX.wallLower(T.lower), len / 2, 0.5) }) : null;
+    : T.lower ? mat({ map: tiled(TEX.wallLower(T.lower), len / 1.5, 1) }) : null;
   for (const s of [-1, 1]) {
     if (T.windows && s === -1) {
       // window wall: low wall + glass strips + pillars
       g.add(box(lowerM || wallM, 0.06, 1.0, len, s * (w / 2 + 0.03), 0.5, zc));
       g.add(box(wallM, 0.06, h - 2.2, len, s * (w / 2 + 0.03), 2.2 + (h - 2.2) / 2, zc));
       const glass = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.2),
-        new THREE.MeshBasicMaterial({ color: 0x0a0d14, side: THREE.DoubleSide }));
+        new THREE.MeshBasicMaterial({ color: 0x14170f, side: THREE.DoubleSide }));
       glass.rotation.y = Math.PI / 2; glass.position.set(s * (w / 2 + 0.06), 1.6, zc); g.add(glass);
-      const pm = mat({ color: 0x2a2724 });
+      const pm = mat({ color: 0x3a3b33 });
       for (let z = start - 0.5; z > zEnd; z -= 1.6) g.add(box(pm, 0.1, 1.2, 0.08, s * (w / 2 - 0.01), 1.6, z));
     } else {
       g.add(box(wallM, 0.06, h, len, s * (w / 2 + 0.03), h / 2, zc));
       if (lowerM) g.add(box(lowerM, 0.02, 1.0, len, s * (w / 2 - 0.005), 0.5, zc));
     }
   }
+  // baseboard (zocalo) with real relief along both walls
+  const baseM = mat({ map: tiled(TEX.wallLower(PAL.baseboard), len / 1.2, 1) });
+  for (const s of [-1, 1]) g.add(box(baseM, 0.03, 0.13, len, s * (w / 2 - 0.015), 0.065, zc));
   // far end wall
   g.add(box(wallM, w, h, 0.06, 0, h / 2, zEnd - 0.03));
   // near wall around the elevator opening
-  const nearM = mat({ color: 0x1b1a18 });
+  const nearM = mat({ map: tiled(wallTex, 1, 1) });
+  // fluorescent fixture mounted on the wall above the elevator doors (the light that falls on whoever waits there)
+  const housingM = mat({ color: 0x4a4d45, metal: true });
+  g.add(box(housingM, 0.72, 0.07, 0.13, 0, 2.47, start - 0.085));
+  const tube = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.05), flat({ color: PAL.fluoro }));
+  tube.position.set(0, 2.425, start - 0.1); g.add(tube);
   g.add(box(nearM, (w - 1.1) / 2, h, 0.04, -(0.55 + (w - 1.1) / 4), h / 2, start + 0.0));
   g.add(box(nearM, (w - 1.1) / 2, h, 0.04, (0.55 + (w - 1.1) / 4), h / 2, start + 0.0));
   g.add(box(nearM, 1.1, h - 2.1, 0.04, 0, 2.1 + (h - 2.1) / 2, start + 0.0));
 
   // doors along the corridor
   const doorM = mat({ map: TEX.door(T.doorTint) });
-  const frameM = mat({ color: 0x1c1a17 });
-  const darkM = flat({ color: 0x020202 });
+  const frameM = mat({ color: 0x3a3b33 });
+  const darkM = flat({ color: PAL.ink });
   const sideDoors = [];
   for (let z = start - 2.5; z > zEnd + 1.5; z -= rng.range(2.6, 4.2)) {
     for (const s of [-1, 1]) {
@@ -182,7 +192,7 @@ export function buildCorridor(theme, rng, opts = {}) {
   }
 
   // ceiling light fixtures + a few real lights (Quest budget: 3)
-  const fixLive = flat({ color: T.light }), fixDead = flat({ color: 0x222222 });
+  const fixLive = flat({ color: T.light }), fixDead = flat({ color: 0x3a3b33 });
   const fixGeo = new THREE.PlaneGeometry(0.5, 0.18);
   const lightZs = [start - 1.6, start - 8, start - 15];
   for (let z = start - 1.6; z > zEnd; z -= 3.2) {

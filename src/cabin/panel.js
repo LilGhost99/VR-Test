@@ -1,271 +1,305 @@
-// Elevator control panel (brushed stainless, slightly grimy, 90s/2000s). Local origin: on the front wall
-// surface, x = 0 is the panel centre line; the panel faces +Z (into the cabin). y = height from the floor.
+// Elevator control panel — faceted low-poly + hand-painted pixel textures (dirty greenish steel, amber light).
+// Local origin: on the front wall surface, x = 0 is the panel centre line; the panel faces +Z (into the cabin).
+// y = height from the floor.
 // API: buildPanel() -> { group, closeHit, setDisplay(n, arrow), setHover(on), press(action) }
+// Also exports the pixel fonts (pixelText / pixelTextWidth) used by the cabin signage.
 import * as THREE from 'three';
-import { mat, flat, canvasTex, makeRng } from '../psx.js';
+import { mat, flat, canvasTex, PAL, css } from '../psx.js';
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-function box(m, w, h, d, x, y, z) { const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b; }
+// ============================== pixel fonts ==============================
+const F57 = {
+  A: '01110,10001,10001,11111,10001,10001,10001', B: '11110,10001,10001,11110,10001,10001,11110',
+  C: '01110,10001,10000,10000,10000,10001,01110', D: '11110,10001,10001,10001,10001,10001,11110',
+  E: '11111,10000,10000,11110,10000,10000,11111', F: '11111,10000,10000,11110,10000,10000,10000',
+  G: '01110,10001,10000,10111,10001,10001,01111', H: '10001,10001,10001,11111,10001,10001,10001',
+  I: '01110,00100,00100,00100,00100,00100,01110', J: '00111,00010,00010,00010,00010,10010,01100',
+  K: '10001,10010,10100,11000,10100,10010,10001', L: '10000,10000,10000,10000,10000,10000,11111',
+  M: '10001,11011,10101,10101,10001,10001,10001', N: '10001,10001,11001,10101,10011,10001,10001',
+  O: '01110,10001,10001,10001,10001,10001,01110', P: '11110,10001,10001,11110,10000,10000,10000',
+  Q: '01110,10001,10001,10001,10101,10010,01101', R: '11110,10001,10001,11110,10100,10010,10001',
+  S: '01111,10000,10000,01110,00001,00001,11110', T: '11111,00100,00100,00100,00100,00100,00100',
+  U: '10001,10001,10001,10001,10001,10001,01110', V: '10001,10001,10001,10001,10001,01010,00100',
+  W: '10001,10001,10001,10101,10101,10101,01010', X: '10001,10001,01010,00100,01010,10001,10001',
+  Y: '10001,10001,01010,00100,00100,00100,00100', Z: '11111,00001,00010,00100,01000,10000,11111',
+  0: '01110,10001,10011,10101,11001,10001,01110', 1: '00100,01100,00100,00100,00100,00100,01110',
+  2: '01110,10001,00001,00010,00100,01000,11111', 3: '11111,00010,00100,00010,00001,10001,01110',
+  4: '00010,00110,01010,10010,11111,00010,00010', 5: '11111,10000,11110,00001,00001,10001,01110',
+  6: '00110,01000,10000,11110,10001,10001,01110', 7: '11111,00001,00010,00100,01000,01000,01000',
+  8: '01110,10001,10001,01110,10001,10001,01110', 9: '01110,10001,10001,01111,00001,00010,01100',
+  "'": '00100,00100,01000,00000,00000,00000,00000', '!': '00100,00100,00100,00100,00100,00000,00100',
+  '.': '00000,00000,00000,00000,00000,01100,01100', '-': '00000,00000,00000,11111,00000,00000,00000',
+  '/': '00001,00010,00010,00100,01000,01000,10000', ':': '00000,01100,01100,00000,01100,01100,00000',
+  ',': '00000,00000,00000,00000,01100,00100,01000', '?': '01110,10001,00001,00010,00100,00000,00100',
+};
+const F35 = {
+  A: '010,101,111,101,101', B: '110,101,110,101,110', C: '011,100,100,100,011', D: '110,101,101,101,110',
+  E: '111,100,110,100,111', F: '111,100,110,100,100', G: '011,100,101,101,011', H: '101,101,111,101,101',
+  I: '111,010,010,010,111', J: '001,001,001,101,010', K: '101,101,110,101,101', L: '100,100,100,100,111',
+  M: '101,111,111,101,101', N: '110,101,101,101,101', O: '010,101,101,101,010', P: '110,101,110,100,100',
+  Q: '010,101,101,110,011', R: '110,101,110,101,101', S: '011,100,010,001,110', T: '111,010,010,010,010',
+  U: '101,101,101,101,111', V: '101,101,101,101,010', W: '101,101,111,111,101', X: '101,101,010,101,101',
+  Y: '101,101,010,010,010', Z: '111,001,010,100,111',
+  0: '111,101,101,101,111', 1: '010,110,010,010,111', 2: '110,001,010,100,111', 3: '110,001,010,001,110',
+  4: '101,101,111,001,001', 5: '111,100,110,001,110', 6: '011,100,111,101,111', 7: '111,001,010,010,010',
+  8: '111,101,111,101,111', 9: '111,101,111,001,110',
+  '.': '000,000,000,000,010', '-': '000,000,111,000,000', '/': '001,001,010,100,100', "'": '010,010,000,000,000',
+  '!': '010,010,010,000,010', ':': '000,010,000,010,000', ',': '000,000,000,010,100',
+};
+const FONTS = { '5x7': { g: F57, w: 5, h: 7 }, '3x5': { g: F35, w: 3, h: 5 } };
 
-// ---- layout (metres) ----
+/** Width in pixels of `text` in a pixel font (1 px spacing). */
+export function pixelTextWidth(text, font = '5x7', scale = 1) {
+  const f = FONTS[font];
+  return Math.max(0, text.length * (f.w + 1) - 1) * scale;
+}
+/**
+ * Draw `text` as deliberate pixel blocks. align: 'left' | 'center' | 'right' around x. y = top.
+ * shadow: optional colour drawn 1 px down/right first (engraved / printed look).
+ */
+export function pixelText(g, text, x, y, color, { font = '5x7', scale = 1, align = 'left', shadow = null } = {}) {
+  const f = FONTS[font];
+  const w = pixelTextWidth(text, font, scale);
+  let x0 = Math.round(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x);
+  const pass = (col, ox, oy) => {
+    g.fillStyle = col;
+    let cx = x0 + ox;
+    for (const ch of text.toUpperCase()) {
+      const glyph = f.g[ch];
+      if (glyph) {
+        glyph.split(',').forEach((row, ry) => {
+          for (let rx = 0; rx < row.length; rx++) if (row[rx] === '1') g.fillRect(cx + rx * scale, y + oy + ry * scale, scale, scale);
+        });
+      }
+      cx += (f.w + 1) * scale;
+    }
+  };
+  if (shadow) pass(shadow, scale, scale);
+  pass(color, 0, 0);
+  return w;
+}
+
+// ============================== layout (metres) ==============================
 const PW = 0.26, PH = 0.96, PY = 1.26;          // faceplate size / centre
-const PX = 1000;                                 // texture pixels per metre
-const T = 0.012;                                 // faceplate thickness (front face at z = T)
-const DISP = { y: 1.575, w: 0.15, h: 0.082 };
+const P = 400;                                   // faceplate texture pixels per metre (2.5 mm pixels)
+const BACK_T = 0.008, FACE_T = 0.008;            // backing frame + faceplate thickness
+const FZ = BACK_T + FACE_T;                      // faceplate front surface
+const DISP = { y: 1.575, w: 0.15, h: 0.075 };
 const FLOOR_ROWS = [1.455, 1.385, 1.315];
 const FLOOR_LABELS = [['20', '15'], ['10', '5'], ['2', '1']];
 const DOOR_Y = 1.18, ALARM_Y = 1.075, KEY_Y = 0.975, GRILLE_Y = 0.94;
-const BTN_R = 0.024;
+const FB = 0.036;                                // floor button size
 
-/** faceplate-local metres -> canvas pixels */
-const cx = (x) => (x + PW / 2) * PX;
-const cy = (y) => (PY + PH / 2 - y) * PX;
+const px = (x) => Math.round((x + PW / 2) * P);
+const py = (y) => Math.round((PY + PH / 2 - y) * P);
 
-function stainlessFace() {
-  return canvasTex(Math.round(PW * PX), Math.round(PH * PX), (g, w, h) => {
-    const rng = makeRng(42);
-    // base brushed steel
-    const img = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) {
-      const row = (rng() - 0.5) * 18;            // horizontal brushing: per-row tone
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        const band = Math.sin(x / w * Math.PI * 2.2 + 0.6) * 10; // soft sheen
-        const n = row + band + (rng() - 0.5) * 10 + 150;
-        img.data[i] = n; img.data[i + 1] = n + 1; img.data[i + 2] = n + 4; img.data[i + 3] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
-    // grime toward the edges / bottom
-    const edge = g.createLinearGradient(0, 0, 0, h);
-    edge.addColorStop(0, 'rgba(40,32,20,0.18)'); edge.addColorStop(0.15, 'rgba(0,0,0,0)');
-    edge.addColorStop(0.8, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(45,35,20,0.35)');
-    g.fillStyle = edge; g.fillRect(0, 0, w, h);
-    // bevel
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h);
-    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, h - 3, w, 3); g.fillRect(w - 3, 0, 3, h);
-    // screws
-    const screw = (x, y) => {
-      g.fillStyle = '#5c5e62'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill();
-      g.fillStyle = '#b4b6ba'; g.beginPath(); g.arc(x - 1, y - 1, 5.5, 0, 7); g.fill();
-      g.strokeStyle = '#3a3b3e'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 4, y + 2); g.lineTo(x + 4, y - 2); g.stroke();
+// palette shades (all derived from the shared palette, no pure black / white)
+const C = {
+  steelDk: '#454a42', steel: css(PAL.steel), steelLt: '#6f7469', steelHi: '#858a7d',
+  frame: '#2b2e28', ink: css(PAL.ink), rust: css(PAL.rust), rustDk: '#553522', rustLt: '#87593a',
+  grime: '#3d3b30', amber: '#e3962f', amberLt: '#f2bd6a', amberDk: '#8a5418', amberBg: '#2a1c10',
+  btn: '#8b8f82', btnLt: '#a4a798', btnDk: '#5d6157', ochre: '#b48a2c', ochreLt: '#cda24a', ochreDk: '#7a5c1c',
+};
+
+// ============================== textures ==============================
+function faceplateTex() {
+  const W = Math.round(PW * P), H = Math.round(PH * P); // 104 x 384
+  return canvasTex(W, H, (g) => {
+    // vertical brushed bands, painted as deliberate 2–5 px columns in three steel tones
+    const tones = [C.steel, C.steelDk, C.steel, C.steelLt, C.steel, C.steel, C.steelDk];
+    let x = 0, k = 0;
+    while (x < W) { const bw = 2 + ((k * 7) % 4); g.fillStyle = tones[k % tones.length]; g.fillRect(x, 0, bw, H); x += bw; k++; }
+    // broad sheen bands (lighter 1/3 across, darker toward the right edge)
+    g.fillStyle = 'rgba(160,168,150,0.10)'; g.fillRect(18, 0, 22, H);
+    g.fillStyle = 'rgba(20,22,18,0.16)'; g.fillRect(W - 20, 0, 20, H);
+    // grime building up toward the bottom: stepped bands, not noise
+    [[H - 70, 0.08], [H - 48, 0.12], [H - 30, 0.18], [H - 14, 0.26]].forEach(([y, a]) => { g.fillStyle = `rgba(50,44,30,${a})`; g.fillRect(0, y, W, H - y); });
+    // scratches: a few deliberate diagonal hairlines in the light tone
+    g.fillStyle = C.steelHi;
+    [[10, 300, 14, 1], [60, 250, 22, -1], [78, 120, 10, 1], [30, 210, 9, -1], [88, 330, 16, -1]].forEach(([sx, sy, len, d]) => {
+      for (let i = 0; i < len; i++) g.fillRect(sx + i * d, sy + i, 1, 1);
+    });
+    // rust: blocks in the bottom corners and runs from the lower screws
+    const rustBlob = (x0, y0, cells) => cells.forEach(([dx, dy, c]) => { g.fillStyle = c; g.fillRect(x0 + dx * 2, y0 + dy * 2, 2, 2); });
+    const R = C.rust, Rd = C.rustDk, Rl = C.rustLt;
+    rustBlob(3, H - 22, [[0, 0, R], [1, 0, Rd], [0, 1, Rd], [1, 1, R], [2, 1, R], [0, 2, R], [1, 2, Rl], [2, 2, Rd], [3, 2, R], [0, 3, Rd], [1, 3, R], [2, 3, R], [3, 3, Rd], [4, 3, R], [0, 4, R], [1, 4, Rd], [2, 4, R], [3, 4, R], [4, 4, Rd], [5, 4, R]]);
+    rustBlob(W - 13, H - 18, [[3, 0, R], [4, 0, Rd], [2, 1, R], [3, 1, Rl], [4, 1, R], [1, 2, R], [2, 2, Rd], [3, 2, R], [4, 2, R], [0, 3, Rd], [1, 3, R], [2, 3, R], [3, 3, Rd], [4, 3, R]]);
+    g.fillStyle = 'rgba(110,69,46,0.55)';
+    [[7, 12, 22], [W - 8, 12, 14], [7, H - 40, 18], [W - 8, H - 40, 10]].forEach(([rx, ry, len]) => g.fillRect(rx, ry, 1, len));
+    // bevel: 2 px light top/left, dark bottom/right
+    g.fillStyle = C.steelHi; g.fillRect(0, 0, W, 2); g.fillRect(0, 0, 2, H);
+    g.fillStyle = C.frame; g.fillRect(0, H - 2, W, 2); g.fillRect(W - 2, 0, 2, H);
+    // screws: 3x3 pixel heads with a slot
+    const screw = (sx, sy) => {
+      g.fillStyle = C.frame; g.fillRect(sx - 2, sy - 2, 5, 5);
+      g.fillStyle = C.btnLt; g.fillRect(sx - 1, sy - 1, 3, 3);
+      g.fillStyle = C.steelDk; g.fillRect(sx - 1, sy, 3, 1);
     };
-    screw(16, 16); screw(w - 16, 16); screw(16, h - 16); screw(w - 16, h - 16);
-    // engraved maker plate
-    const mpY = cy(1.705);
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(28, mpY - 18, w - 56, 36);
-    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 2; g.strokeRect(28, mpY - 18, w - 56, 36);
-    g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(29, mpY + 17, w - 58, 1);
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#2a2a2c'; g.font = 'bold 15px "Arial Black", Arial, sans-serif';
-    g.fillText('HARTWELL LIFT CO.', w / 2, mpY - 5);
-    g.font = 'bold 10px Arial, sans-serif'; g.fillText('8 PERSONS  ·  630 KG', w / 2, mpY + 10);
-    // display recess outline
-    g.fillStyle = '#1b1b1d';
-    g.fillRect(cx(-DISP.w / 2) - 8, cy(DISP.y + DISP.h / 2) - 8, DISP.w * PX + 16, DISP.h * PX + 16);
-    // engraved group frames
-    const frame = (y0, y1) => {
-      g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(24, cy(y0), w - 48, cy(y1) - cy(y0));
-      g.strokeStyle = 'rgba(255,255,255,0.18)'; g.strokeRect(26, cy(y0) + 2, w - 48, cy(y1) - cy(y0));
-    };
-    frame(1.495, 1.275); frame(1.225, 1.135);
-    // braille dots beside each floor button
-    g.fillStyle = 'rgba(70,70,74,0.9)';
-    FLOOR_ROWS.forEach((y) => [-1, 1].forEach((s) => {
-      const bx = cx(s * 0.045) + (s < 0 ? -40 : 32);
-      for (let k = 0; k < 4; k++) if ((k * 7 + y * 100) % 3 > 0.8) { g.beginPath(); g.arc(bx + (k % 2) * 6, cy(y) - 6 + Math.floor(k / 2) * 6, 2, 0, 7); g.fill(); }
-    }));
-    // labels
-    g.fillStyle = '#26272a'; g.font = 'bold 12px Arial, sans-serif';
-    g.fillText('OPEN', cx(-0.05), cy(DOOR_Y - 0.037));
-    g.fillText('CLOSE', cx(0.05), cy(DOOR_Y - 0.037));
-    g.fillText('ALARM', cx(0), cy(ALARM_Y - 0.04));
-    g.font = 'bold 10px Arial, sans-serif';
-    g.fillText('INDEPENDENT', cx(-0.055), cy(KEY_Y - 0.036));
-    g.fillText('EMERGENCY', cx(0.055), cy(GRILLE_Y + 0.05));
-    g.fillText('PHONE', cx(0.055), cy(GRILLE_Y - 0.05));
-    // key switch escutcheon
-    g.fillStyle = '#4a4b4e'; g.beginPath(); g.arc(cx(-0.055), cy(KEY_Y), 20, 0, 7); g.fill();
-    g.fillStyle = '#9a9ca0'; g.beginPath(); g.arc(cx(-0.055), cy(KEY_Y), 16, 0, 7); g.fill();
-    g.fillStyle = '#26272a'; g.font = 'bold 9px Arial'; g.fillText('OFF', cx(-0.055) - 26, cy(KEY_Y) - 16); g.fillText('ON', cx(-0.055) + 24, cy(KEY_Y) - 16);
-    // phone speaker grille
-    for (let r = -3; r <= 3; r++) for (let c = -3; c <= 3; c++) {
-      if (r * r + c * c > 11) continue;
-      g.fillStyle = '#141416'; g.beginPath(); g.arc(cx(0.055) + c * 9, cy(GRILLE_Y) + r * 9, 3, 0, 7); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(cx(0.055) + c * 9 - 2, cy(GRILLE_Y) + r * 9 + 3, 4, 1);
+    screw(7, 7); screw(W - 8, 7); screw(7, H - 8); screw(W - 8, H - 8);
+    // maker plate (engraved)
+    const mY = py(1.705);
+    g.fillStyle = C.steelDk; g.fillRect(12, mY - 6, W - 24, 12);
+    g.fillStyle = C.steelHi; g.fillRect(12, mY + 6, W - 24, 1);
+    g.fillStyle = C.frame; g.fillRect(12, mY - 6, W - 24, 1);
+    pixelText(g, 'HARTWELL LIFT', W / 2, mY - 3, C.steelHi, { font: '3x5', align: 'center', shadow: C.frame });
+    // engraved labels
+    const lab = (t, x0, y0) => pixelText(g, t, px(x0), py(y0), C.ink, { font: '3x5', align: 'center', shadow: C.steelHi });
+    lab('OPEN', -0.05, DOOR_Y - 0.03);
+    lab('CLOSE', 0.05, DOOR_Y - 0.03);
+    lab('ALARM', 0, ALARM_Y - 0.032);
+    lab('KEY', -0.055, KEY_Y - 0.024);
+    lab('PHONE', 0.055, GRILLE_Y + 0.05);
+    // emergency phone grille: 5x4 grid of pixel holes
+    for (let r = -2; r <= 1; r++) for (let c = -2; c <= 2; c++) {
+      const hx = px(0.055) + c * 4, hy = py(GRILLE_Y) + r * 4;
+      g.fillStyle = C.ink; g.fillRect(hx, hy, 2, 2);
+      g.fillStyle = C.steelHi; g.fillRect(hx, hy + 2, 2, 1);
     }
-    // inspection sticker
-    const isY = cy(0.83);
-    g.fillStyle = '#d8cfa8'; g.fillRect(48, isY - 22, w - 96, 44);
-    g.strokeStyle = '#8a1a1a'; g.lineWidth = 2; g.strokeRect(51, isY - 19, w - 102, 38);
-    g.fillStyle = '#4a1010'; g.font = 'bold 10px Arial'; g.fillText('CERTIFICATE OF INSPECTION', w / 2, isY - 8);
-    g.fillStyle = '#333'; g.font = '9px Arial'; g.fillText('EXPIRES  03 / 1998', w / 2, isY + 8);
-    g.fillStyle = 'rgba(90,60,20,0.35)'; g.fillRect(48, isY + 10, w - 96, 12); // water damage
-    // fingerprint smudges around the buttons, scratches
-    for (let i = 0; i < 40; i++) {
-      g.fillStyle = `rgba(60,50,40,${0.04 + rng() * 0.06})`;
-      g.beginPath(); g.ellipse(cx((rng() - 0.5) * 0.18), cy(1.05 + rng() * 0.45), 4 + rng() * 9, 3 + rng() * 6, rng() * 3, 0, 7); g.fill();
-    }
-    g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1;
-    for (let i = 0; i < 14; i++) { const x = rng() * w, y = rng() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 50, y + (rng() - 0.5) * 12); g.stroke(); }
+    // recessed floor-button field: darker panel with a 1 px inner shadow
+    const fx0 = px(-0.085), fx1 = px(0.085), fy0 = py(1.495), fy1 = py(1.275);
+    g.fillStyle = 'rgba(30,32,26,0.35)'; g.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    g.fillStyle = C.frame; g.fillRect(fx0, fy0, fx1 - fx0, 1); g.fillRect(fx0, fy0, 1, fy1 - fy0);
+    g.fillStyle = C.steelHi; g.fillRect(fx0, fy1, fx1 - fx0, 1); g.fillRect(fx1, fy0, 1, fy1 - fy0 + 1);
+    // braille dots beside the door buttons
+    g.fillStyle = C.steelHi; [[0, 0], [2, 0], [0, 2], [2, 4]].forEach(([bx, by]) => g.fillRect(px(0.105) + bx, py(DOOR_Y + 0.01) + by, 1, 1));
+    // expired inspection sticker (low, left)
+    const sx = px(-0.11), sy = py(0.86);
+    g.fillStyle = '#8f8a6c'; g.fillRect(sx, sy, 22, 14);
+    g.fillStyle = '#6e1f18'; g.fillRect(sx, sy, 22, 4);
+    pixelText(g, '1999', sx + 11, sy + 7, C.ink, { font: '3x5', align: 'center' });
   });
 }
 
-/** Round mushroom button face: convex shading + printed number, optional lit ring. */
-function roundFaceTex(label, { lit = false, color = null, icon = null } = {}) {
-  return canvasTex(64, 64, (g, w, h) => {
-    const c = w / 2;
-    g.clearRect(0, 0, w, h);
-    if (lit) { // glowing amber ring
-      g.fillStyle = '#ff9a2a'; g.beginPath(); g.arc(c, c, 32, 0, 7); g.fill();
-      g.fillStyle = '#ffd08a'; g.beginPath(); g.arc(c, c, 29, 0, 7); g.fill();
-    } else {
-      g.fillStyle = '#3c3d40'; g.beginPath(); g.arc(c, c, 32, 0, 7); g.fill();
-    }
-    const grad = g.createRadialGradient(c - 8, c - 10, 2, c, c, 27);
-    if (color) { grad.addColorStop(0, '#fff2a0'); grad.addColorStop(0.6, color); grad.addColorStop(1, '#8a6a10'); }
-    else { grad.addColorStop(0, '#f2f2ee'); grad.addColorStop(0.55, '#c4c4bf'); grad.addColorStop(1, '#7c7c78'); }
-    g.fillStyle = grad; g.beginPath(); g.arc(c, c, 26, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 1.5; g.beginPath(); g.arc(c, c, 26, 0, 7); g.stroke();
-    g.textAlign = 'center'; g.textBaseline = 'middle';
+/** Square button face (16x16): bevelled metal with a pixel number, or amber when lit. */
+function squareFaceTex(label, { lit = false, color = null, icon = null } = {}) {
+  return canvasTex(16, 16, (g) => {
+    const base = lit ? C.amber : color === 'ochre' ? C.ochre : C.btn;
+    const lt = lit ? C.amberLt : color === 'ochre' ? C.ochreLt : C.btnLt;
+    const dk = lit ? C.amberDk : color === 'ochre' ? C.ochreDk : C.btnDk;
+    g.fillStyle = base; g.fillRect(0, 0, 16, 16);
+    // stepped bevel: 2 rings of light (top/left) and shadow (bottom/right)
+    g.fillStyle = lt; g.fillRect(0, 0, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(1, 1, 14, 1); g.fillRect(1, 1, 1, 14);
+    g.fillStyle = dk; g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 16); g.fillRect(1, 14, 14, 1); g.fillRect(14, 1, 1, 14);
     if (icon === 'bell') {
-      g.fillStyle = '#2a2008';
-      g.beginPath(); g.moveTo(c - 13, c + 9); g.quadraticCurveTo(c - 11, c - 15, c, c - 15); g.quadraticCurveTo(c + 11, c - 15, c + 13, c + 9); g.closePath(); g.fill();
-      g.fillRect(c - 15, c + 8, 30, 4); g.beginPath(); g.arc(c, c + 14, 4, 0, 7); g.fill();
-    } else {
-      g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = 'bold 26px Arial, sans-serif'; g.fillText(label, c + 1, c + 2);
-      g.fillStyle = '#1c1c1e'; g.fillText(label, c, c + 1);
+      g.fillStyle = C.ink;
+      [[7, 3, 2, 1], [6, 4, 4, 1], [5, 5, 6, 4], [4, 9, 8, 1], [3, 10, 10, 1], [7, 11, 2, 2]].forEach(([x, y, w, h]) => g.fillRect(x, y, w, h));
+    } else if (label) {
+      const ink = lit ? '#4a2a0c' : C.ink;
+      pixelText(g, label, 8, 5, ink, { font: '3x5', align: 'center', shadow: lit ? C.amberLt : C.btnLt });
     }
   });
 }
 
-/** Rectangular door button face with a pictogram. */
+/** Rectangular door button face (24x16) with a pixel pictogram: open = <|>, close = >|<. */
 function doorFaceTex(kind) {
-  return canvasTex(96, 64, (g, w, h) => {
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#ececea'); grad.addColorStop(0.5, '#c2c2bd'); grad.addColorStop(1, '#8a8a86');
-    g.fillStyle = grad; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3);
-    g.fillStyle = '#1c1c1e';
-    const m = w / 2, y = h / 2;
-    g.fillRect(m - 2, y - 18, 4, 36); // centre line
-    const tri = (tx, dir) => { g.beginPath(); g.moveTo(tx, y); g.lineTo(tx - dir * 16, y - 13); g.lineTo(tx - dir * 16, y + 13); g.closePath(); g.fill(); };
-    if (kind === 'open') { tri(m - 30, -1); tri(m + 30, 1); }      // ◀ | ▶
-    else { tri(m - 6, 1); tri(m + 6, -1); }                         // ▶ | ◀
+  return canvasTex(24, 16, (g) => {
+    g.fillStyle = C.btn; g.fillRect(0, 0, 24, 16);
+    g.fillStyle = C.btnLt; g.fillRect(0, 0, 24, 1); g.fillRect(0, 0, 1, 16); g.fillRect(1, 1, 22, 1);
+    g.fillStyle = C.btnDk; g.fillRect(0, 15, 24, 1); g.fillRect(23, 0, 1, 16); g.fillRect(1, 14, 22, 1);
+    g.fillStyle = C.ink;
+    g.fillRect(11, 4, 2, 8); // the door split bar
+    const tri = (x, dir) => { for (let i = 0; i < 4; i++) g.fillRect(dir > 0 ? x + i : x - i, 4 + i, 1, 8 - i * 2); };
+    if (kind === 'open') { tri(9, -1); tri(14, 1); } else { tri(5, 1); tri(18, -1); }
   });
 }
 
+// ============================== geometry helpers ==============================
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+function box(m, w, h, d, x, y, z) { const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b; }
+/** Raised frame of 4 strips around a w×h opening: real low-poly relief around wells, display, etc. */
+function frameStrips(group, m, w, h, t, depth, x, y, z) {
+  group.add(box(m, w + 2 * t, t, depth, x, y + h / 2 + t / 2, z));
+  group.add(box(m, w + 2 * t, t, depth, x, y - h / 2 - t / 2, z));
+  group.add(box(m, t, h, depth, x - w / 2 - t / 2, y, z));
+  group.add(box(m, t, h, depth, x + w / 2 + t / 2, y, z));
+}
+
+// ============================== build ==============================
 export function buildPanel() {
   const cp = new THREE.Group();
+  const frameM = mat({ color: 0x2b2e28, metal: true });       // dark steel frame / well rims
+  const sideM = mat({ color: PAL.steel, metal: true });
+  const faceM = mat({ map: faceplateTex(), metal: true });
 
-  // ---- faceplate (stainless front, dark edges) ----
-  const faceMat = mat({ map: stainlessFace() });
-  const edgeMat = mat({ color: 0x55575b });
-  const plate = new THREE.Mesh(BOX, [edgeMat, edgeMat, edgeMat, edgeMat, faceMat, edgeMat]);
-  plate.scale.set(PW, PH, T); plate.position.set(0, PY, T / 2);
+  // backing frame (proud of the wall) + faceplate with its own thickness: two stepped layers of relief
+  cp.add(box(frameM, PW + 0.024, PH + 0.024, BACK_T, 0, PY, BACK_T / 2));
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(PW, PH, FACE_T), [sideM, sideM, sideM, sideM, faceM, sideM]);
+  plate.position.set(0, PY, BACK_T + FACE_T / 2);
   cp.add(plate);
 
-  // ---- floor display: recessed, amber dot-matrix that glows ----
-  const DW = 150, DH = 82;
-  const dispCanvas = document.createElement('canvas'); dispCanvas.width = DW; dispCanvas.height = DH;
-  const dispTex = new THREE.CanvasTexture(dispCanvas);
-  dispTex.magFilter = THREE.LinearFilter; dispTex.minFilter = THREE.LinearFilter; dispTex.generateMipmaps = false;
-  dispTex.colorSpace = THREE.SRGBColorSpace;
-  cp.add(box(mat({ color: 0x141416 }), DISP.w + 0.012, DISP.h + 0.012, 0.004, 0, DISP.y, T + 0.001)); // bezel
+  // ---- display: recessed amber pixel screen inside a raised bezel ----
+  frameStrips(cp, frameM, DISP.w, DISP.h, 0.008, 0.008, 0, DISP.y, FZ + 0.004);
+  const dispTex = canvasTex(32, 16, () => {});
+  const dg = dispTex.image.getContext('2d'); dg.imageSmoothingEnabled = false;
   const disp = new THREE.Mesh(new THREE.PlaneGeometry(DISP.w, DISP.h), flat({ map: dispTex }));
-  disp.position.set(0, DISP.y, T + 0.0048); cp.add(disp);
-  // glass glare strip
-  const glare = new THREE.Mesh(new THREE.PlaneGeometry(DISP.w, DISP.h * 0.35),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05, depthWrite: false }));
-  glare.position.set(0, DISP.y + DISP.h * 0.28, T + 0.006); cp.add(glare);
-
-  const grid = document.createElement('canvas'); grid.width = 30; grid.height = 15;
-  const gx = grid.getContext('2d', { willReadFrequently: true });
+  disp.position.set(0, DISP.y, FZ + 0.0015); cp.add(disp);
   function setDisplay(n, arrow = '') {
-    // rasterise the text at 30x15 cells, then draw each cell as a glowing amber dot
-    gx.clearRect(0, 0, 30, 15);
-    gx.fillStyle = '#fff'; gx.font = 'bold 14px Arial, sans-serif'; gx.textAlign = 'center'; gx.textBaseline = 'middle';
-    gx.fillText(String(n).padStart(2, '0'), 19, 8);
-    if (arrow === '▼' || arrow === '▲') {
-      gx.beginPath();
-      if (arrow === '▼') { gx.moveTo(1, 4); gx.lineTo(9, 4); gx.lineTo(5, 11); } else { gx.moveTo(1, 11); gx.lineTo(9, 11); gx.lineTo(5, 4); }
-      gx.closePath(); gx.fill();
+    dg.fillStyle = C.amberBg; dg.fillRect(0, 0, 32, 16);
+    // faint "unlit" dot grid so it reads as a dot-matrix display
+    dg.fillStyle = '#35241a'; for (let y = 1; y < 16; y += 2) for (let x = 1; x < 32; x += 2) dg.fillRect(x, y, 1, 1);
+    const txt = String(n).padStart(2, '0');
+    // soft glow pass (darker amber, offset) then the bright core
+    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pixelText(dg, txt, 21 + ox, 4 + oy, C.amberDk, { align: 'center' });
+    pixelText(dg, txt, 21, 4, C.amberLt, { align: 'center' });
+    if (arrow) {
+      const down = arrow !== '▲';
+      dg.fillStyle = C.amber;
+      for (let i = 0; i < 4; i++) {
+        const w = down ? 7 - i * 2 : 1 + i * 2;
+        dg.fillRect(5 - Math.floor(w / 2), 6 + i, w, 1);
+      }
     }
-    const on = gx.getImageData(0, 0, 30, 15).data;
-    const x = dispCanvas.getContext('2d');
-    x.fillStyle = '#0d0603'; x.fillRect(0, 0, DW, DH);
-    const cw = DW / 30, ch = DH / 15;
-    for (let j = 0; j < 15; j++) for (let i = 0; i < 30; i++) {
-      const lit = on[(j * 30 + i) * 4 + 3] > 100;
-      const px = i * cw + cw / 2, py = j * ch + ch / 2;
-      if (lit) {
-        x.shadowColor = '#ff6a00'; x.shadowBlur = 6; x.fillStyle = '#ffb040';
-      } else { x.shadowBlur = 0; x.fillStyle = '#2a1206'; }
-      x.beginPath(); x.arc(px, py, cw * 0.36, 0, 7); x.fill();
-    }
-    x.shadowBlur = 0;
     dispTex.needsUpdate = true;
   }
   setDisplay(20);
 
   // ---- buttons ----
-  const rimGeo = new THREE.CylinderGeometry(BTN_R * 1.2, BTN_R * 1.28, 0.006, 20); rimGeo.rotateX(Math.PI / 2); // axis -> Z
-  const capGeo = new THREE.CylinderGeometry(BTN_R, BTN_R, 0.008, 20); capGeo.rotateX(Math.PI / 2);
-  const faceGeo = new THREE.CircleGeometry(BTN_R * 1.04, 20);                       // faces +Z, into the cabin
-  const rimMat = mat({ color: 0x6a6c70 });
-  const capMat = mat({ color: 0xa8a8a4 });
   const buttons = {};
-  function roundButton(name, x, y, faceMat) {
-    const holder = new THREE.Group(); holder.position.set(x, y, T); cp.add(holder);
-    const rim = new THREE.Mesh(rimGeo, rimMat); rim.position.z = 0.003; holder.add(rim);
-    const btn = new THREE.Group(); holder.add(btn);
-    const cap = new THREE.Mesh(capGeo, capMat); cap.position.z = 0.007; btn.add(cap);
-    const face = new THREE.Mesh(faceGeo, faceMat); face.position.z = 0.0125; btn.add(face);
-    buttons[name] = { btn, rest: 0 };
-    return { holder, btn, face };
+  const pressables = [];
+  /** A square or rectangular button: dark well rim + a protruding box button with a painted face. */
+  function button(name, x, y, w, h, faceMat) {
+    frameStrips(cp, frameM, w + 0.006, h + 0.006, 0.005, 0.006, x, y, FZ + 0.003);
+    const sideMat = mat({ color: 0x6b6f64, metal: true });
+    const btn = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.01), [sideMat, sideMat, sideMat, sideMat, faceMat, sideMat]);
+    const rest = FZ + 0.005;
+    btn.position.set(x, y, rest);
+    cp.add(btn);
+    buttons[name] = { btn, rest, faceMat };
+    pressables.push(btn);
+    return btn;
   }
   FLOOR_ROWS.forEach((y, r) => FLOOR_LABELS[r].forEach((label, c) => {
     const lit = label === '1';
-    const fm = lit ? flat({ map: roundFaceTex(label, { lit: true }) }) : mat({ map: roundFaceTex(label) });
-    roundButton(label, c ? 0.045 : -0.045, y, fm);
+    button('floor' + label, c ? 0.045 : -0.045, y, FB, FB, mat({ map: squareFaceTex(label, { lit }), emissive: lit ? 0x3a2008 : 0x000000 }));
   }));
-  roundButton('alarm', 0, ALARM_Y, mat({ map: roundFaceTex('', { color: '#e8b820', icon: 'bell' }) }));
+  button('open', -0.05, DOOR_Y, 0.06, 0.04, mat({ map: doorFaceTex('open') }));
+  const closeFaceMat = mat({ map: doorFaceTex('close'), emissive: 0x000000 });
+  button('close', 0.05, DOOR_Y, 0.06, 0.04, closeFaceMat);
+  button('alarm', 0, ALARM_Y, 0.04, 0.04, mat({ map: squareFaceTex('', { color: 'ochre', icon: 'bell' }) }));
 
-  // rectangular door buttons
-  const dbGeo = new THREE.BoxGeometry(0.074, 0.046, 0.008);
-  const dbFaceGeo = new THREE.PlaneGeometry(0.07, 0.042);
-  const dbBodyMat = mat({ color: 0x8e8e8a });
-  let closeFaceMat = null;
-  for (const [kind, x] of [['open', -0.05], ['close', 0.05]]) {
-    const holder = new THREE.Group(); holder.position.set(x, DOOR_Y, T); cp.add(holder);
-    holder.add(box(rimMat, 0.082, 0.054, 0.004, 0, 0, 0.002)); // bezel
-    const btn = new THREE.Group(); holder.add(btn);
-    const body = new THREE.Mesh(dbGeo, dbBodyMat); body.position.z = 0.006; btn.add(body);
-    const fm = mat({ map: doorFaceTex(kind), emissive: 0x000000 });
-    if (kind === 'close') closeFaceMat = fm;
-    const face = new THREE.Mesh(dbFaceGeo, fm); face.position.z = 0.0118; btn.add(face);
-    buttons[kind] = { btn, rest: 0 };
-  }
+  // ---- key switch: hexagonal lock cylinder + brass key ----
+  const key = new THREE.Group(); key.position.set(-0.055, KEY_Y, FZ); cp.add(key);
+  const kGeo = new THREE.CylinderGeometry(0.011, 0.012, 0.008, 6); kGeo.rotateX(Math.PI / 2);
+  const lock = new THREE.Mesh(kGeo, mat({ color: 0x777b6f, metal: true })); lock.position.z = 0.004; key.add(lock);
+  const keyBlade = box(mat({ color: 0x9c7a34 }), 0.005, 0.02, 0.016, 0, 0, 0.016); keyBlade.rotation.z = -0.6; key.add(keyBlade);
 
-  // key switch: chrome cylinder with a key in it
-  const key = new THREE.Group(); key.position.set(-0.055, KEY_Y, T); cp.add(key);
-  const kGeo = new THREE.CylinderGeometry(0.011, 0.012, 0.01, 14); kGeo.rotateX(Math.PI / 2);
-  const kc = new THREE.Mesh(kGeo, mat({ color: 0xc8c8c4 })); kc.position.z = 0.005; key.add(kc);
-  const keyBlade = box(mat({ color: 0xb08a3a }), 0.004, 0.022, 0.018, 0, 0, 0.018); keyBlade.rotation.z = -0.6; key.add(keyBlade);
+  // ---- grille: small raised speaker frame ----
+  frameStrips(cp, frameM, 0.05, 0.04, 0.004, 0.004, 0.055, GRILLE_Y - 0.002, FZ + 0.002);
 
-  // invisible generous hit box in front of CLOSE (VR pointing / poking)
+  // generous invisible hit box for VR pointing / poking at CLOSE
   const closeHit = box(new THREE.MeshBasicMaterial({ visible: false }), 0.13, 0.1, 0.12, 0.05, DOOR_Y, 0.05);
   closeHit.userData.action = 'close';
   cp.add(closeHit);
 
+  const timers = new Map();
   return {
     group: cp, closeHit,
     setDisplay,
     setHover(on) { closeFaceMat.emissive.setHex(on ? 0x5a3a14 : 0x000000); },
     press(action) {
       const b = buttons[action] || buttons.close;
-      b.btn.position.z = -0.005;
-      setTimeout(() => { b.btn.position.z = 0; }, 160);
+      b.btn.position.z = b.rest - 0.006; // pushes into its well
+      clearTimeout(timers.get(b));
+      timers.set(b, setTimeout(() => { b.btn.position.z = b.rest; }, 160));
     },
   };
 }

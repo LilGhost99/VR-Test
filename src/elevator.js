@@ -1,6 +1,6 @@
 // The elevator cabin. Player stands near the origin facing -Z (the doors).
 import * as THREE from 'three';
-import { mat, flat, TEX, canvasTex } from './psx.js';
+import { mat, flat, TEX, canvasTex, PAL } from './psx.js';
 import { buildPanel } from './cabin/panel.js';
 import { buildSigns } from './cabin/signs.js';
 
@@ -19,7 +19,7 @@ export function buildElevator() {
   const sideM = mat({ map: tiled(steel, 3, 1) });
   const floorM = mat({ map: tiled(TEX.diamondPlate(), 3, 3) });
   const ceilM = mat({ map: tiled(TEX.ceiling(), 2, 2) });
-  const trimM = mat({ color: 0x2a2b2e });
+  const trimM = mat({ color: 0x3a3e36, metal: true });
 
   const { w, d, h, doorW, doorH, frontZ } = CAB;
   g.add(box(floorM, w, 0.05, d, 0, -0.025, 0));
@@ -27,11 +27,19 @@ export function buildElevator() {
   g.add(box(sideM, 0.05, h, d, -w / 2 - 0.025, h / 2, 0));
   g.add(box(sideM, 0.05, h, d, w / 2 + 0.025, h / 2, 0));
   g.add(box(wallM, w, h, 0.05, 0, h / 2, d / 2 + 0.025));
-  // handrail
-  const railM = mat({ color: 0x8a8a86 });
-  g.add(box(railM, w - 0.2, 0.04, 0.04, 0, 0.95, d / 2 - 0.06));
-  g.add(box(railM, 0.04, 0.04, d - 0.3, -w / 2 + 0.06, 0.95, 0.1));
-  g.add(box(railM, 0.04, 0.04, d - 0.3, w / 2 - 0.06, 0.95, 0.1));
+  // handrail on brackets (steel edge: the only slightly brighter metal in the cabin)
+  const railM = mat({ color: 0x8b9184, metal: true });
+  const bracketM = mat({ color: 0x4a4e45, metal: true });
+  g.add(box(railM, w - 0.2, 0.045, 0.045, 0, 0.95, d / 2 - 0.07));
+  g.add(box(railM, 0.045, 0.045, d - 0.3, -w / 2 + 0.07, 0.95, 0.1));
+  g.add(box(railM, 0.045, 0.045, d - 0.3, w / 2 - 0.07, 0.95, 0.1));
+  for (const x of [-0.65, 0, 0.65]) g.add(box(bracketM, 0.03, 0.03, 0.06, x, 0.95, d / 2 - 0.03));
+  for (const z of [-0.55, 0.1, 0.75]) for (const sx of [-1, 1]) g.add(box(bracketM, 0.06, 0.03, 0.03, sx * (w / 2 - 0.03), 0.95, z));
+  // diamond-plate kick plates around the base of the walls (real relief, catches the light)
+  const kickM = mat({ map: tiled(TEX.diamondPlate(), 4, 0.25), metal: true });
+  g.add(box(kickM, w - 0.02, 0.16, 0.012, 0, 0.08, d / 2 - 0.006));
+  g.add(box(kickM, 0.012, 0.16, d - 0.02, -w / 2 + 0.006, 0.08, 0));
+  g.add(box(kickM, 0.012, 0.16, d - 0.02, w / 2 - 0.006, 0.08, 0));
 
   // front wall with door opening
   const sideW = (w - doorW) / 2;
@@ -44,12 +52,15 @@ export function buildElevator() {
   g.add(box(trimM, 0.07, doorH + 0.02, 0.12, -doorW / 2 - 0.015, doorH / 2 - 0.01, fz + 0.005));
   g.add(box(trimM, 0.07, doorH + 0.02, 0.12, doorW / 2 + 0.015, doorH / 2 - 0.01, fz + 0.005));
   g.add(box(trimM, doorW + 0.16, 0.07, 0.12, 0, doorH + 0.015, fz + 0.005));
-  // threshold
-  g.add(box(mat({ color: 0x3a3a3a }), doorW, 0.02, 0.2, 0, 0.0, fz - 0.05));
+  // threshold: aluminium-ish sill with two door-guide rails (grooves) running across it
+  g.add(box(mat({ color: 0x5c6157, metal: true }), doorW + 0.1, 0.02, 0.2, 0, 0.0, fz - 0.05));
+  const grooveM = mat({ color: 0x1f2119 });
+  g.add(box(grooveM, doorW + 0.1, 0.008, 0.012, 0, 0.011, fz - 0.04));
+  g.add(box(grooveM, doorW + 0.1, 0.008, 0.012, 0, 0.011, fz - 0.09));
 
   // sliding doors with windows (outside the front wall so they slide behind it)
   const doorM = mat({ map: tiled(steel, 1, 1) });
-  const glassM = new THREE.MeshBasicMaterial({ color: 0x8899aa, transparent: true, opacity: 0.12, depthWrite: false });
+  const glassM = new THREE.MeshBasicMaterial({ color: 0x9aa38f, transparent: true, opacity: 0.12, depthWrite: false });
   function panel(side) {
     const p = new THREE.Group();
     const pw = doorW / 2 + 0.02, win = { w: 0.22, y0: 1.15, y1: 1.85 };
@@ -61,7 +72,7 @@ export function buildElevator() {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(win.w, win.y1 - win.y0), glassM);
     glass.position.set(0, (win.y0 + win.y1) / 2, 0.005); p.add(glass);
     // window frame
-    const wf = mat({ color: 0x6d6d6a });
+    const wf = mat({ color: 0x6a6f63, metal: true });
     p.add(box(wf, win.w + 0.03, 0.02, 0.05, 0, win.y0, 0));
     p.add(box(wf, win.w + 0.03, 0.02, 0.05, 0, win.y1, 0));
     p.position.set(side * pw / 2, 0, fz - 0.065);
@@ -72,7 +83,7 @@ export function buildElevator() {
   const doorL = panel(-1), doorR = panel(1);
   g.add(doorL, doorR);
   // hide the slid-open door panels behind a pocket wall on the outside
-  const pocketM = mat({ color: 0x141414 });
+  const pocketM = mat({ color: 0x1d1f19 });
   g.add(box(pocketM, sideW + 0.1, h, 0.006, -(doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.093));
   g.add(box(pocketM, sideW + 0.1, h, 0.006, (doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.093));
 
@@ -85,9 +96,15 @@ export function buildElevator() {
   g.add(signs.group);
 
   // ---- light ----
-  const lightPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), flat({ color: 0xd8d2c0 }));
-  lightPanel.rotation.x = Math.PI / 2; lightPanel.position.set(0, h - 0.002, 0.1); g.add(lightPanel);
-  const light = new THREE.PointLight(0xd9dfc2, 3.0, 6, 1.6); // dim greenish-white fluorescent
+  // recessed fluorescent fixture: steel frame + diffuser
+  const lightPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), flat({ color: PAL.fluoro }));
+  lightPanel.rotation.x = Math.PI / 2; lightPanel.position.set(0, h - 0.012, 0.1); g.add(lightPanel);
+  const fixM = mat({ color: 0x4a4e45, metal: true });
+  g.add(box(fixM, 0.9, 0.025, 0.04, 0, h - 0.012, 0.1 - 0.145));
+  g.add(box(fixM, 0.9, 0.025, 0.04, 0, h - 0.012, 0.1 + 0.145));
+  g.add(box(fixM, 0.04, 0.025, 0.25, -0.43, h - 0.012, 0.1));
+  g.add(box(fixM, 0.04, 0.025, 0.25, 0.43, h - 0.012, 0.1));
+  const light = new THREE.PointLight(0xd9dfc2, 2.3, 6, 1.6); // dim greenish-white fluorescent
   light.position.set(0, h - 0.2, 0.1); g.add(light);
 
   // ---- marks left on the outside of the door windows (they stay for the whole ride) ----
@@ -186,6 +203,6 @@ export function buildElevator() {
     },
     setHover(on) { ctrlPanel.setHover(on); },
     pressAnim(t) { if (t > 0) ctrlPanel.press('close'); },
-    setLight(v) { light.intensity = 3.2 * v; lightPanel.material.color.setScalar(0.15 + 0.7 * v); },
+    setLight(v) { light.intensity = 2.3 * v; lightPanel.material.color.setHex(PAL.fluoro).multiplyScalar(0.2 + 0.8 * Math.min(1, v)); },
   };
 }

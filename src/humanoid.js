@@ -76,7 +76,7 @@ function merge(geos) {
 function unitY(g, center, len) { g.translate(0, -center, 0); g.scale(1, 1 / len, 1); g.computeVertexNormals(); return g; }
 
 const GEO = new Map();
-function cached(key, fn) { if (!GEO.has(key)) GEO.set(key, fn()); return GEO.get(key); }
+function cached(key, fn) { if (!GEO.has(key)) { const g = fn(); g.userData.shared = true; GEO.set(key, g); } return GEO.get(key); }
 
 // ---- body parts (all built in the joint's local space) ----
 

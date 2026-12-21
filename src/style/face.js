@@ -64,7 +64,7 @@ const frontZ = (yLocal) => { const uy = Math.max(-1, Math.min(1, yLocal / HH)); 
 
 // shared geometries (built lazily once)
 const G = {};
-function geo(key, fn) { return G[key] || (G[key] = fn()); }
+function geo(key, fn) { if (!G[key]) { G[key] = fn(); G[key].userData.shared = true; } return G[key]; }
 const SKULL = () => geo('skull', () => buildPart(() => true));
 const FACE = () => geo('face', () => buildPart(isFace, { push: 0.0015, uvMode: 'planar' }));
 const EAR = () => geo('ear', () => new THREE.SphereGeometry(1, 6, 4));

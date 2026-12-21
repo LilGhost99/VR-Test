@@ -31,7 +31,7 @@ scene.background = new THREE.Color(0x020202);
 // dark grey-olive exponential fog swallows the far end of each corridor
 scene.fog = new THREE.FogExp2(0x1a1c16, 0.085);
 // dim hemisphere fill (olive-grey sky / dark brown bounce): nothing ever goes pure black
-scene.add(new THREE.HemisphereLight(0x7d8270, 0x3b2c1f, 1.15));
+scene.add(new THREE.HemisphereLight(0x7a7d6c, 0x3b2c1f, 0.95));
 
 const player = new THREE.Group(); // dolly
 player.position.set(0, 0, 0.3);
@@ -140,12 +140,13 @@ function attachUpright(parent, o) {
   parent.attach(o);
   o.rotation.set(0, yaw, 0); // our parents (scene, corridor groups) are never rotated
 }
-/** Free per-instance GPU resources of a removed character (materials + their textures). Shared geometries
- *  are cached by humanoid.js and stay; a disposed shared texture is simply re-uploaded if used again. */
+/** Free per-instance GPU resources of a removed character. Geometries cached by humanoid.js / face.js are
+ *  marked userData.shared and stay; a disposed shared texture is simply re-uploaded if used again. */
 function disposeObject(o) {
   if (!o) return;
   o.removeFromParent();
   o.traverse((n) => {
+    if (n.geometry && !n.geometry.userData.shared) n.geometry.dispose(); // per-instance props / pieces
     const mats = n.material ? (Array.isArray(n.material) ? n.material : [n.material]) : [];
     for (const m of mats) {
       for (const k of ['map', 'emissiveMap', 'alphaMap']) if (m[k] && !m[k].userData.shared) m[k].dispose();
