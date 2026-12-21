@@ -13,7 +13,8 @@ import { buildHair } from './hair.js';
 // Half extents kept from the previous head (monsters_nightmare mirrors them).
 const HW = 0.102, HH = 0.128, HD = 0.112;
 // jaw variants [how much it narrows, how late]: only the lower face changes, the eye area is the same on everyone
-const JAWS = { square: [0.3, 2.2], slim: [0.4, 1.8], round: [0.27, 3.4], long: [0.38, 2.6] };
+// 'plain' = the coarse head monsters_nightmare.js fits its masks and split skulls to: used for every hairless head
+const JAWS = { plain: [0.3, 2.2], square: [0.3, 2.2], slim: [0.4, 1.8], round: [0.27, 3.4], long: [0.38, 2.6] };
 
 /** Map a unit-sphere direction to the head surface: long face, square jaw, cheekbones, flat front. */
 function shape(ux, uy, uz, out, jawK = JAWS.square) {
@@ -32,12 +33,13 @@ function shape(ux, uy, uz, out, jawK = JAWS.square) {
 }
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
+const segOf = (jaw) => (jaw === 'plain' ? [10, 8] : [SEG_W, SEG_H]);
 const SEG_W = 12, SEG_H = 10; // coarse on purpose: flat shading turns every quad into a visible facet
 
 /** Geometry from the triangles of a coarse unit sphere for which pred(centroid) holds, mapped through shape().
  *  planar = UVs over the 32x40 face canvas (x [-0.1,0.1], y [-0.125,0.125]); otherwise baked vertex shading. */
-function buildPart(pred, jaw, { push = 0, planar = false } = {}) {
-  const src = new THREE.SphereGeometry(1, SEG_W, SEG_H).toNonIndexed();
+function buildPart(pred, jaw, { push = 0, seg = [SEG_W, SEG_H] } = {}) {
+  const src = new THREE.SphereGeometry(1, seg[0], seg[1]).toNonIndexed();
   const P = src.attributes.position;
   const pos = [], uvs = [], cols = [];
   for (let i = 0; i < P.count; i += 3) {
@@ -74,10 +76,10 @@ const frontZ = (yLocal) => { const uy = Math.max(-1, Math.min(1, yLocal / HH)); 
 // shared geometries (built lazily once, never disposed per character)
 const G = {};
 function geo(key, fn) { if (!G[key]) { G[key] = fn(); G[key].userData.shared = true; } return G[key]; }
-const FACE = (jaw) => geo('face_' + jaw, () => toGeo(buildPart(isFace, JAWS[jaw], { push: 0.0015, planar: true }), true));
+const FACE = (jaw) => geo('face_' + jaw, () => toGeo(buildPart(isFace, JAWS[jaw], { push: 0.0015, seg: segOf(jaw) }), true));
 /** Skull + ears in one mesh (vertex colours bake the shade under the jaw and inside the ear). */
 const SKULL = (jaw, ear) => geo('skull_' + jaw + ear, () => {
-  const o = buildPart(() => true, JAWS[jaw]);
+  const o = buildPart(() => true, JAWS[jaw], { seg: segOf(jaw) });
   // ear: rim (outer edge), an inner bowl a step darker, a lobe. Profile in (z, y), tilted back, standing off the head
   const k = ear === 'big' ? 1.22 : ear === 'small' ? 0.88 : 1;
   const rim = [[0.013, 0.012], [0.007, 0.03], [-0.008, 0.034], [-0.021, 0.024], [-0.02, 0.004], [-0.009, -0.018], [0.004, -0.029], [0.011, -0.014]];
@@ -173,6 +175,7 @@ export function faceTraits(opts = {}) {
   };
   Object.assign(t, opts.faceOpts || {});
   if (t.beard === true) t.beard = 'stubble';
+  if (opts.hairStyle === 'bald') Object.assign(t, { jaw: 'plain', w: 1, h: 1, ears: 'small' });
   if (['bob', 'long', 'wavy', 'hood'].includes(opts.hairStyle) || (opts.hairStyle === 'beanie' && female)) t.ears = 'none'; // under the hair
   return t;
 }

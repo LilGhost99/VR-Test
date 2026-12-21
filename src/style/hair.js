@@ -444,7 +444,7 @@ export function buildHair(head, S, M, opts, traits) {
     fringe(to, from = 0.92) {
       const d = this.dir;
       if (!to) { for (const s of [-1, 1]) lock(B, S, [[s * 8 + d * 11, 0.93, 0.012], [s * 26 + d * 6, 0.84, 0.02], [s * 44, 0.62, 0.018], [s * 58, 0.25, 0.014], [s * 64, -0.12, 0.012]], [0.03, 0.04, 0.04, 0.032, 0.02], 0.008, { u: 0.15 + 0.2 * (s + 1), shade: 1.05 }); return; }
-      for (const a of [-46, -28, -10, 9, 27, 45]) { const j = this.rng() * 0.08; lock(B, S, [[a * 0.6 + d * 14, from, 0.012], [a * 0.8 + d * 8, 0.84, 0.019], [a + d * 3, 0.7, 0.014], [a * 1.06, to + j + 0.05, 0.007], [a * 1.08 - d * 2, to + j - 0.03, 0.003]], [0.034, 0.042, 0.04, 0.034, 0.014], 0.007, { u: this.rng() * 0.7, shade: 1 + this.rng() * 0.12 }); }
+      for (const a of [-46, -28, -10, 9, 27, 45]) { const j = this.rng() * 0.08; lock(B, S, [[a * 0.6 + d * 14, from, 0.012], [a * 0.8 + d * 8, Math.min(0.84, from - 0.02), 0.019], [a + d * 3, Math.min(0.7, from - 0.05), 0.014], [a * 1.06, to + j + 0.05, 0.007], [a * 1.08 - d * 2, to + j - 0.03, 0.003]], [0.034, 0.042, 0.04, 0.034, 0.014], 0.007, { u: this.rng() * 0.7, shade: 1 + this.rng() * 0.12 }); }
     } };
   B.tile = H.tile = 'hair'; B.color(hex); H.color(hex);
   if (style !== 'bald') STYLES[style](c);

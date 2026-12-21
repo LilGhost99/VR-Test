@@ -103,9 +103,8 @@ human({
       update(dt, s) {
         fc.update(dt);
         // hands in the front pocket
-        h.armL.shoulder.rotation.x = -0.35; h.armR.shoulder.rotation.x = -0.35;
-        h.armL.elbow.rotation.x = -0.9; h.armR.elbow.rotation.x = -0.9;
-        h.armL.shoulder.rotation.z = 0.25; h.armR.shoulder.rotation.z = -0.25;
+        h.armL.shoulder.rotation.set(0.12, 0.85, -0.1); h.armR.shoulder.rotation.set(0.12, -0.85, 0.1);
+        h.armL.elbow.rotation.x = -1.12; h.armR.elbow.rotation.x = -1.12;
         if (s.phase === 'wait') doorLook(h, s);
       },
       onPhase(p) { sadOnReject(ctx, h, fc, p); },
@@ -176,8 +175,8 @@ human({
       update(dt, s) {
         fc.update(dt);
         // right hand clutches the wounded left forearm
-        h.armL.shoulder.rotation.x = -0.45; h.armL.elbow.rotation.x = -1.35; h.armL.shoulder.rotation.z = 0.15;
-        h.armR.shoulder.rotation.x = -0.55; h.armR.elbow.rotation.x = -1.1; h.armR.shoulder.rotation.z = -0.45;
+        h.armL.shoulder.rotation.set(-0.1, 0.8, 0.02); h.armL.elbow.rotation.x = -1.35;
+        h.armR.shoulder.rotation.set(-0.35, -0.85, 0.1); h.armR.elbow.rotation.x = -1.3;
         glance -= dt;
         if (glance < 0) { back = back ? 0 : 1; glance = back ? 0.7 : rng.range(1.2, 2.5); }
         const want = back ? (s.phase === 'approach' ? 1.2 : 0.9) : 0;
@@ -209,7 +208,7 @@ human({
       object: h.root, h, speed: 1.25, waitTime: 2.2,
       update(dt, s) {
         fc.update(dt);
-        if (s.phase === 'wait') { doorLook(h, s); h.armL.shoulder.rotation.x = -0.6; h.armL.elbow.rotation.x = -1.3; } // checks watch
+        if (s.phase === 'wait') { doorLook(h, s); h.armL.shoulder.rotation.set(-0.45, 0.75, -0.07); h.armL.elbow.rotation.x = -1.45; } else h.armL.shoulder.rotation.y = 0; // checks watch
       },
       onPhase(p) { sadOnReject(ctx, h, fc, p); },
     };

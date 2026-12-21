@@ -106,7 +106,7 @@ export function outfit(rng, extra = {}) {
   };
 }
 /** Overrides from a visitor: a forced bald head is one that gets taken apart or hidden, so nothing is put on it. */
-const fit = (extra) => (extra.hairStyle === 'bald' ? { glasses: false, ...extra } : extra);
+const fit = (extra) => (extra.hairStyle === 'bald' ? { glasses: false, wear: null, ...extra } : extra);
 
 /** The user's reference office worker: beige rolled-sleeve shirt, olive tie, charcoal pleated slacks,
  *  two-tone brown loafers. */
