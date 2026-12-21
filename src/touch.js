@@ -87,7 +87,7 @@ export function createTouch({ game, hands, player, camera, haptics, closeHit, sp
     const lx = dir.x * c - dir.z * s, lz = dir.x * s + dir.z * c;
     st.hits = st.hits.filter((t) => T - t < TOUCH.comboT); st.hits.push(T);
     const n = st.hits.length, soft = !P.human ? 0.16 : st.stoic && n === 1 && k < 0.6 ? 0.4 : 1;
-    const kick = (3 + 8 * k) * soft;
+    const kick = (4.5 + 8 * k) * soft;
     if (part === 'head') { st.hvx += lz * kick; st.hvz -= lx * kick; st.hvy += lx * kick * 0.9; } else { st.hvx += lz * kick * 0.4; st.hvz -= lx * kick * 0.4; }
     st.lvx += dir.x * kick * (part === 'head' ? 0.16 : 0.3); st.lvz += dir.z * kick * (part === 'head' ? 0.16 : 0.3);
     const v = (0.25 + 0.75 * k) * soft; st.vx += dir.x * v; st.vz += dir.z * v; st.idle = 0;
@@ -132,6 +132,7 @@ export function createTouch({ game, hands, player, camera, haptics, closeHit, sp
       // measured in the player's own frame: walking or turning with the stick is not a punch
       player.updateWorldMatrix(true, false);
       const local = now.map((p) => player.worldToLocal(p.clone()));
+      if (tr.n && tr.pts[1].distanceTo(local[1]) > Math.max(0.12, 15 * dt)) { tr.n = 0; tr.hist.length = 0; } // the headset lost and found it again: not a punch
       tr.hist.push({ p: local[1].clone(), dt }); if (tr.hist.length > 4) tr.hist.shift();
       tr.vel.set(0, 0, 0); tr.speed = 0;
       if (tr.hist.length > 1) {
