@@ -1,6 +1,22 @@
 // Baseline humans. Normal people with small human quirks.
 import { human } from './registry.js';
 import { briefcase, shoulderBag } from './kit.js';
+import * as KIT from './kit.js';
+
+/** Humans blink: repaint the face with closed lids for ~0.12 s every 2-5 s (only when it changes). */
+export function makeBlinker(h, rng) {
+  let t = rng.range(1, 4), closed = false;
+  return (dt) => {
+    t -= dt;
+    if (t > 0) return;
+    closed = !closed;
+    h.face.human();
+    if (closed) {
+      h.face.draw((g, w) => { g.fillStyle = 'rgba(120,80,55,0.95)'; g.fillRect(w / 2 - 9, 16, 7, 3); g.fillRect(w / 2 + 2, 16, 7, 3); });
+      t = 0.12;
+    } else t = rng.range(2, 5);
+  };
+}
 
 human({
   id: 'commuter',
@@ -30,13 +46,15 @@ human({
   name: 'Office worker',
   build(ctx) {
     const { rng } = ctx;
-    const h = ctx.makeHumanoid(ctx.outfit(rng, { shirt: 0xd8d4cc, jacket: 0x2b2b30, pants: 0x2b2b30, hairStyle: 'short' }));
-    const tie = new ctx.THREE.Mesh(new ctx.THREE.BoxGeometry(0.04, 0.3, 0.01), ctx.mat({ color: 0x4a1a1a }));
-    tie.position.set(0, 0.42, 0.118); h.torso.add(tie);
+    // the user's reference: rolled-sleeve beige shirt, olive tie, charcoal slacks, brown loafers
+    const base = KIT.OFFICE_OUTFIT || { shirt: 0xb3ae97, pants: 0x333330, hairStyle: 'short' };
+    const h = ctx.makeHumanoid(ctx.outfit(rng, { ...base, jacket: false }));
     h.holdInHand('R', briefcase());
+    const blink = makeBlinker(h, rng);
     return {
       object: h.root, h, speed: 1.2,
       update(dt, s) {
+        blink(dt);
         h.armR.shoulder.rotation.x *= 0.3; // heavy briefcase barely swings
         if (s.phase === 'wait') h.head.rotation.x = 0.25; // checks his watch / looks down
       },

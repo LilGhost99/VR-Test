@@ -1,4 +1,5 @@
-// PS2-style low-poly humanoid: lofted torso and limbs, mitten hands, chunky shoes, baggy jeans.
+// Faceted low-poly humanoid (flat-shaded planes + pixel textures): lofted torso and limbs, angular hands,
+// rolled sleeves, straight legs, loafers.
 // Front of the body is +Z. Root sits on the floor (y = 0). See src/style/CONTRACT.md.
 import * as THREE from 'three';
 import { buildHead, drawHumanFace } from './style/face.js';
@@ -79,140 +80,166 @@ const GEO = new Map();
 function cached(key, fn) { if (!GEO.has(key)) { const g = fn(); g.userData.shared = true; GEO.set(key, g); } return GEO.get(key); }
 
 // ---- body parts (all built in the joint's local space) ----
+// Style: clean faceted low-poly. Few sides (6-8) so flat shading reads as crisp planes; lanky office-worker
+// proportions (narrow waist, square shoulder planes, straight legs), angular oversized hands.
 
 const torsoGeo = () => cached('torso', () => loft([
-  { y: 0.03, rx: 0.150, rz: 0.098 },
-  { y: 0.16, rx: 0.152, rz: 0.102 },
-  { y: 0.30, rx: 0.172, rz: 0.112, cz: 0.004 },
-  { y: 0.44, rx: 0.188, rz: 0.112, cz: 0.006 },
-  { y: 0.53, rx: 0.190, rz: 0.104, cz: 0.002 },
-  { y: 0.575, rx: 0.180, rz: 0.094 },        // shoulder line (meets the deltoid caps)
-  { y: 0.615, rx: 0.120, rz: 0.080 },        // trapezius slope
-  { y: 0.655, rx: 0.068, rz: 0.066, cz: -0.004 }, // base of a thick neck
-], { sides: 10, capTop: true }));
+  { y: 0.03, rx: 0.146, rz: 0.090 },
+  { y: 0.17, rx: 0.144, rz: 0.092 },             // narrow waist
+  { y: 0.31, rx: 0.160, rz: 0.100, cz: 0.004 },
+  { y: 0.45, rx: 0.180, rz: 0.104, cz: 0.006 },  // chest plane
+  { y: 0.53, rx: 0.198, rz: 0.098, cz: 0.002 },
+  { y: 0.585, rx: 0.205, rz: 0.088 },            // square shoulder plane: covers the top of the arms
+  { y: 0.605, rx: 0.15, rz: 0.078 },             // trapezius slope
+  { y: 0.625, rx: 0.095, rz: 0.07 },
+  { y: 0.652, rx: 0.066, rz: 0.062, cz: -0.004 },// base of the neck
+], { sides: 8, capTop: true }));
 
 const pelvisGeo = () => cached('pelvis', () => loft([
-  { y: -0.13, rx: 0.165, rz: 0.104 },
-  { y: -0.05, rx: 0.162, rz: 0.106 },
-  { y: 0.05, rx: 0.152, rz: 0.100 },
-], { sides: 10, capBottom: true }));
+  { y: -0.13, rx: 0.152, rz: 0.098 },
+  { y: -0.05, rx: 0.152, rz: 0.100 },
+  { y: 0.05, rx: 0.147, rz: 0.092 },
+], { sides: 8, capBottom: true }));
 
 const neckGeo = () => cached('neck', () => unitY(loft([
-  { y: -0.01, rx: 0.066, rz: 0.064 }, { y: 0.06, rx: 0.06, rz: 0.06 }, { y: 0.13, rx: 0.055, rz: 0.056, cz: 0.006 },
-], { sides: 8 }), 0.04, 0.1));
+  { y: -0.01, rx: 0.062, rz: 0.060 }, { y: 0.06, rx: 0.054, rz: 0.054 }, { y: 0.13, rx: 0.05, rz: 0.052, cz: 0.006 },
+], { sides: 6 }), 0.04, 0.1));
 
 const upperArmGeo = () => cached('uarm', () => unitY(loft([
-  { y: -0.31, rx: 0.044, rz: 0.046 },
-  { y: -0.22, rx: 0.050, rz: 0.052 },
-  { y: -0.10, rx: 0.058, rz: 0.058 },
-  { y: -0.03, rx: 0.056, rz: 0.056 },
-  { y: 0.012, rx: 0.054, rz: 0.054 }, // rounded deltoid cap, sinks into the shoulder line
-  { y: 0.03, rx: 0.036, rz: 0.04 },
-], { sides: 8, capTop: true }), -0.15, 0.3));
+  { y: -0.31, rx: 0.044, rz: 0.044 },
+  { y: -0.21, rx: 0.047, rz: 0.048 },
+  { y: -0.09, rx: 0.053, rz: 0.053 },
+  { y: -0.025, rx: 0.052, rz: 0.053 },
+  { y: 0.0, rx: 0.046, rz: 0.048 },   // flat deltoid top, hidden under the shoulder plane
+  { y: 0.014, rx: 0.03, rz: 0.034 },
+], { sides: 6, capTop: true }), -0.15, 0.3));
 
 const foreArmGeo = () => cached('farm', () => unitY(loft([
-  { y: -0.285, rx: 0.033, rz: 0.03 },
-  { y: -0.20, rx: 0.038, rz: 0.036 },
-  { y: -0.08, rx: 0.044, rz: 0.042 },
-  { y: 0.02, rx: 0.044, rz: 0.044 },
-], { sides: 8 }), -0.135, 0.27));
+  { y: -0.285, rx: 0.031, rz: 0.027 }, // wrist
+  { y: -0.20, rx: 0.036, rz: 0.032 },
+  { y: -0.08, rx: 0.043, rz: 0.040 },
+  { y: 0.02, rx: 0.043, rz: 0.042 },
+], { sides: 6 }), -0.135, 0.27));
 
-/** Mitten hand with fingers curling slightly forward, plus a thumb (side = -1 left, +1 right). */
+/** Rolled-up sleeve: a stepped ring of folded cloth just below the elbow (on the elbow joint). */
+const cuffGeo = () => cached('cuff', () => loft([
+  { y: -0.085, rx: 0.046, rz: 0.044 },
+  { y: -0.08, rx: 0.055, rz: 0.053 },   // lower fold
+  { y: -0.055, rx: 0.056, rz: 0.054 },
+  { y: -0.05, rx: 0.051, rz: 0.050 },   // step in
+  { y: -0.045, rx: 0.058, rz: 0.056 },  // upper fold (bigger: stepped volume)
+  { y: -0.012, rx: 0.058, rz: 0.056 },
+  { y: 0.0, rx: 0.050, rz: 0.050 },
+], { sides: 6 }));
+
+/** Angular oversized hand: blocky palm, one finger block bent slightly forward, a thumb wedge.
+ *  Built with the palm facing -X/+X sideways (side = -1 left, +1 right); the arm turns it to face the thigh. */
 const handGeo = (side) => cached('hand' + side, () => {
-  const palm = loft([
-    { y: -0.085, rx: 0.016, rz: 0.012, cz: 0.012 }, // fingertips curl forward
-    { y: -0.065, rx: 0.030, rz: 0.017, cz: 0.008 },
-    { y: -0.03, rx: 0.036, rz: 0.019, cz: 0.002 },
-    { y: 0.0, rx: 0.035, rz: 0.020 },
-    { y: 0.03, rx: 0.028, rz: 0.019 },
-    { y: 0.045, rx: 0.022, rz: 0.018 },
-  ], { sides: 6, capTop: true, capBottom: true });
-  const thumb = loft([
-    { y: -0.035, rx: 0.009, rz: 0.009 }, { y: -0.01, rx: 0.012, rz: 0.012 }, { y: 0.02, rx: 0.012, rz: 0.012 },
-  ], { sides: 5, capBottom: true });
-  // thumb sits on the front of the palm, angled forward/down and toward the body
-  thumb.rotateX(0.25); thumb.rotateZ(-side * 0.45); thumb.translate(side * 0.03, -0.014, 0.01);
-  // the whole hand is rotated so the palm faces the thigh (thumb forward)
-  const g = merge([palm, thumb]);
+  const palm = new THREE.BoxGeometry(0.078, 0.078, 0.032); palm.translate(0, -0.012, 0);
+  // taper the palm toward the wrist so it isn't a plain brick
+  const pp = palm.attributes.position;
+  for (let i = 0; i < pp.count; i++) if (pp.getY(i) > 0.0) pp.setX(i, pp.getX(i) * 0.78);
+  const fingers = new THREE.BoxGeometry(0.074, 0.052, 0.027);
+  const fp = fingers.attributes.position;
+  for (let i = 0; i < fp.count; i++) if (fp.getY(i) < 0) { fp.setX(i, fp.getX(i) * 0.86); fp.setZ(i, fp.getZ(i) * 0.8); }
+  fingers.rotateX(0.18); fingers.translate(0, -0.074, 0.005);        // curled a little forward
+  const tip = new THREE.BoxGeometry(0.064, 0.022, 0.024); tip.rotateX(0.45); tip.translate(0, -0.1, 0.013);
+  const thumb = new THREE.BoxGeometry(0.024, 0.05, 0.024);
+  const tp = thumb.attributes.position;
+  for (let i = 0; i < tp.count; i++) if (tp.getY(i) < 0) { tp.setX(i, tp.getX(i) * 0.7); tp.setZ(i, tp.getZ(i) * 0.7); } // wedge
+  thumb.rotateX(0.3); thumb.rotateZ(-side * 0.42); thumb.translate(side * 0.044, -0.03, 0.014);
+  const g = merge([palm, fingers, tip, thumb]);
   g.computeVertexNormals();
   return g;
 });
 
-const thighGeo = (baggy) => cached('thigh' + baggy, () => unitY(loft([
-  { y: -0.46, rx: 0.068 + baggy * 0.006, rz: 0.072 + baggy * 0.006 },
-  { y: -0.30, rx: 0.074 + baggy * 0.008, rz: 0.078 + baggy * 0.008 },
-  { y: -0.12, rx: 0.084 + baggy * 0.006, rz: 0.088 + baggy * 0.006 },
-  { y: 0.03, rx: 0.088, rz: 0.092 },
-], { sides: 8 }), -0.225, 0.45));
+/** Straight legs. kind: 'slacks' (straight trousers), 'jeans' (a touch wider, small break at the hem),
+ *  'bare' (skin under a skirt: calf shape). */
+const thighGeo = (kind) => cached('thigh' + kind, () => {
+  const w = kind === 'jeans' ? 0.006 : kind === 'bare' ? -0.012 : 0;
+  return unitY(loft([
+    { y: -0.46, rx: 0.062 + w, rz: 0.064 + w },
+    { y: -0.30, rx: 0.068 + w, rz: 0.071 + w },
+    { y: -0.12, rx: 0.077 + w, rz: 0.081 + w },
+    { y: 0.03, rx: 0.084, rz: 0.088 },
+  ], { sides: 6 }), -0.225, 0.45);
+});
 
-const shinGeo = (baggy) => cached('shin' + baggy, () => unitY(baggy
-  ? loft([ // baggy jeans: flare and bunch over the shoe
-    { y: -0.445, rx: 0.088, rz: 0.098, cz: 0.012 },
-    { y: -0.41, rx: 0.084, rz: 0.090, cz: 0.008 },
-    { y: -0.37, rx: 0.074, rz: 0.080, cz: 0.004 }, // bunch fold
-    { y: -0.33, rx: 0.077, rz: 0.082, cz: 0.004 },
-    { y: -0.18, rx: 0.066, rz: 0.070 },
-    { y: 0.02, rx: 0.068, rz: 0.072 },
-  ], { sides: 8, capBottom: true })
-  : loft([ // slim (bare legs / tight trousers)
-    { y: -0.44, rx: 0.032, rz: 0.034 },
-    { y: -0.30, rx: 0.040, rz: 0.044, cz: -0.004 },
-    { y: -0.15, rx: 0.050, rz: 0.056, cz: -0.008 }, // calf
-    { y: 0.02, rx: 0.052, rz: 0.054 },
-  ], { sides: 8 }), -0.22, 0.44));
+const shinGeo = (kind) => cached('shin' + kind, () => unitY(kind === 'bare'
+  ? loft([
+    { y: -0.44, rx: 0.031, rz: 0.033 },
+    { y: -0.30, rx: 0.039, rz: 0.043, cz: -0.004 },
+    { y: -0.15, rx: 0.049, rz: 0.055, cz: -0.008 }, // calf
+    { y: 0.02, rx: 0.05, rz: 0.052 },
+  ], { sides: 6 })
+  : loft([ // straight trouser leg, hem resting on the shoe
+    { y: -0.445, rx: 0.066 + (kind === 'jeans' ? 0.008 : 0), rz: 0.072 + (kind === 'jeans' ? 0.008 : 0), cz: 0.008 },
+    { y: -0.40, rx: 0.063 + (kind === 'jeans' ? 0.006 : 0), rz: 0.067 + (kind === 'jeans' ? 0.006 : 0), cz: 0.004 },
+    { y: -0.20, rx: 0.062, rz: 0.065 },
+    { y: 0.02, rx: 0.066, rz: 0.07 },
+  ], { sides: 6, capBottom: true }), -0.22, 0.44));
 
-/** Chunky shoe: thick sole, rounded toe cap, padded collar. Local origin = old foot centre. */
+/** Low loafer: slim faceted upper, flat thin sole, a raised strap (apron) across the instep.
+ *  Local origin = old foot centre. Two tones come from the clothes texture. */
 const shoeGeo = () => cached('shoe', () => {
   const upper = loft([
-    { y: -0.105, rx: 0.045, rz: 0.020 }, // heel
-    { y: -0.06, rx: 0.054, rz: 0.040 },
-    { y: 0.01, rx: 0.056, rz: 0.042 },
-    { y: 0.08, rx: 0.052, rz: 0.036 },
-    { y: 0.125, rx: 0.036, rz: 0.024 }, // toe
-    { y: 0.14, rx: 0.012, rz: 0.010 },
-  ], { sides: 8, capBottom: true, capTop: true });
-  // loft runs along +Y: lay it along +Z (toe forward), flatten the bottom onto the sole
+    { y: -0.105, rx: 0.040, rz: 0.018 }, // heel
+    { y: -0.06, rx: 0.046, rz: 0.030 },
+    { y: 0.01, rx: 0.048, rz: 0.030 },
+    { y: 0.075, rx: 0.044, rz: 0.024 },
+    { y: 0.12, rx: 0.032, rz: 0.016 },  // toe
+    { y: 0.138, rx: 0.014, rz: 0.008 },
+  ], { sides: 6, capBottom: true, capTop: true });
   upper.rotateX(Math.PI / 2);
-  upper.scale(1, 1, 1);
-  upper.translate(0, 0.012, 0.02);
+  upper.translate(0, 0.0, 0.02);
   const p = upper.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.006) p.setY(i, -0.006);
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.008) p.setY(i, -0.008);
   upper.computeVertexNormals();
-  const sole = new THREE.BoxGeometry(0.118, 0.03, 0.265); sole.translate(0, -0.02, 0.022);
-  const collar = loft([{ y: 0.0, rx: 0.05, rz: 0.05 }, { y: 0.03, rx: 0.046, rz: 0.048 }], { sides: 8 });
-  collar.translate(0, 0.03, -0.035);
-  return merge([upper, sole, collar]);
+  const sole = new THREE.BoxGeometry(0.1, 0.018, 0.255); sole.translate(0, -0.016, 0.022);
+  const heel = new THREE.BoxGeometry(0.086, 0.012, 0.06); heel.translate(0, -0.03, -0.07);
+  const strap = new THREE.BoxGeometry(0.084, 0.012, 0.03); strap.translate(0, 0.026, 0.045); // loafer apron strap
+  return merge([upper, sole, heel, strap]);
 });
 
-const skirtGeo = () => cached('skirt', () => {
-  const g = loft([
-    { y: -0.46, rx: 0.235, rz: 0.17, cz: 0.01 },
-    { y: -0.25, rx: 0.205, rz: 0.15 },
-    { y: -0.05, rx: 0.172, rz: 0.115 },
-    { y: 0.06, rx: 0.158, rz: 0.104 },
-  ], { sides: 10 });
-  return g;
-});
+const skirtGeo = () => cached('skirt', () => loft([
+  { y: -0.46, rx: 0.225, rz: 0.165, cz: 0.01 },
+  { y: -0.25, rx: 0.198, rz: 0.145 },
+  { y: -0.05, rx: 0.165, rz: 0.11 },
+  { y: 0.06, rx: 0.152, rz: 0.098 },
+], { sides: 8 }));
 
 const jacketGeo = () => cached('jacket', () => loft([
-  { y: 0.0, rx: 0.165, rz: 0.115 },
-  { y: 0.16, rx: 0.167, rz: 0.118 },
-  { y: 0.30, rx: 0.186, rz: 0.126, cz: 0.004 },
-  { y: 0.44, rx: 0.201, rz: 0.125, cz: 0.006 },
-  { y: 0.53, rx: 0.199, rz: 0.113, cz: 0.002 },
-  { y: 0.585, rx: 0.152, rz: 0.092 },
+  { y: 0.0, rx: 0.160, rz: 0.108 },
+  { y: 0.17, rx: 0.159, rz: 0.110 },
+  { y: 0.31, rx: 0.175, rz: 0.118, cz: 0.004 },
+  { y: 0.45, rx: 0.194, rz: 0.118, cz: 0.006 },
+  { y: 0.535, rx: 0.201, rz: 0.108, cz: 0.002 },
+  { y: 0.585, rx: 0.156, rz: 0.09 },
   { y: 0.62, rx: 0.08, rz: 0.068 },
-], { sides: 12, arc: [0.56, 1.44] }));  // wraps from just right of front, round the back, to just left: open front
+], { sides: 10, arc: [0.56, 1.44] }));  // wraps from just right of front, round the back, to just left: open front
 
 const collarGeo = () => cached('collar', () => loft([
   { y: 0.585, rx: 0.1, rz: 0.075 }, { y: 0.66, rx: 0.115, rz: 0.088, cz: -0.012 },
-], { sides: 10, arc: [0.6, 1.4] }));
+], { sides: 8, arc: [0.6, 1.4] }));
+
+/** Shirt collar: a band round the back of the neck + two pointed wings folded down at the front (open V). */
+const shirtCollarGeo = () => cached('shirtCollar', () => {
+  const band = loft([{ y: 0.6, rx: 0.074, rz: 0.07 }, { y: 0.655, rx: 0.08, rz: 0.075, cz: -0.004 }], { sides: 8, arc: [0.62, 1.38] });
+  const wing = (s) => {
+    const w = new THREE.BoxGeometry(0.08, 0.058, 0.012);
+    const wp = w.attributes.position; // point the lower outer corner
+    for (let i = 0; i < wp.count; i++) if (wp.getY(i) < 0 && wp.getX(i) * s > 0) wp.setY(i, wp.getY(i) - 0.018);
+    w.rotateX(-0.45); w.rotateZ(s * 0.55); w.rotateY(-s * 0.35);
+    w.translate(s * 0.052, 0.612, 0.072);
+    return w;
+  };
+  return merge([band, wing(-1), wing(1)]);
+});
 
 const lapelGeo = (side) => cached('lapel' + side, () => {
-  // flat folded-back strip along the open edge of the jacket
   const g = new THREE.BoxGeometry(0.045, 0.5, 0.012);
   g.rotateZ(side * 0.1);
-  g.translate(side * 0.085, 0.33, 0.118);
+  g.translate(side * 0.085, 0.33, 0.112);
   return g;
 });
 
@@ -237,7 +264,8 @@ function sized(geo, material, center, len) {
 export function makeHumanoid(opts = {}) {
   const M = makeClothing(opts);
   const top = M.shirt;
-  const baggy = opts.pantsStyle === 'slacks' ? 0 : 1;
+  // straight legs: 'slacks' for trousers / scrubs, 'jeans' a touch wider; bare skin under skirts
+  const legKind = (opts.pantsStyle === 'jeans' || opts.pantsStyle === 'baggy' || opts.denim) ? 'jeans' : 'slacks';
 
   const root = new THREE.Group();
   root.name = 'humanoid';
@@ -251,6 +279,9 @@ export function makeHumanoid(opts = {}) {
 
   const torso = new THREE.Group(); hips.add(torso);
   torso.add(part(torsoGeo(), top));
+  // collared shirts get a real collar (open V); the shirt material covers it
+  const collared = opts.top === 'dress-shirt' || opts.collar === true || (!opts.top && opts.shirt != null && !M.jacket);
+  if (collared && !M.jacket) torso.add(part(shirtCollarGeo(), M.collar || top));
   if (M.jacket) {
     M.jacket.side = THREE.DoubleSide;
     torso.add(part(jacketGeo(), M.jacket));
@@ -271,19 +302,28 @@ export function makeHumanoid(opts = {}) {
     const upper = sized(upperArmGeo(), M.upperArm || top, -0.15, 0.3); shoulder.add(upper);
     const elbow = new THREE.Group(); elbow.position.y = -0.3; shoulder.add(elbow);
     const fore = sized(foreArmGeo(), M.foreArm || top, -0.135, 0.27); elbow.add(fore);
-    const hand = part(handGeo(side), M.skin, 0, -0.32, 0);
-    hand.scale.setScalar(1.2);
-    hand.rotation.y = -side * 1.2; // palm toward the thigh, thumb forward
+    const hand = part(handGeo(side), M.skin, 0, -0.30, 0);
+    hand.scale.setScalar(1.22);       // slightly oversized, angular
+    hand.rotation.y = -side * 1.35;   // palm toward the thigh, thumb forward
     elbow.add(hand);
+    // rolled-up sleeve: bare forearm + a folded cuff of sleeve cloth below the elbow
+    let cuff = null;
+    const rolled = opts.sleeves === 'rolled' || opts.rolled === true; // office-worker look (reference)
+    if (rolled) fore.material = M.skin;
+    const bareForearm = fore.material === M.skin;
+    if (rolled || (bareForearm && opts.top !== 'tee' && opts.top !== 'scrubs')) {
+      cuff = part(cuffGeo(), M.cuff || M.upperArm || top, 0, -0.005, 0);
+      elbow.add(cuff);
+    }
     shoulder.rotation.z = 0.07 * side;
     elbow.rotation.x = -0.08;
-    return { shoulder, upper, elbow, fore, hand };
+    return { shoulder, upper, elbow, fore, hand, cuff };
   }
   function makeLeg(side) {
     const hip = new THREE.Group(); hip.position.set(0.095 * side, -0.02, 0); hips.add(hip);
-    const thigh = sized(thighGeo(baggy), M.pants, -0.225, 0.45); hip.add(thigh);
+    const thigh = sized(thighGeo(M.skirt ? 'bare' : legKind), M.pants, -0.225, 0.45); hip.add(thigh);
     const knee = new THREE.Group(); knee.position.y = -0.45; hip.add(knee);
-    const shin = sized(shinGeo(M.skirt ? 0 : baggy), M.pants, -0.22, 0.44); knee.add(shin);
+    const shin = sized(shinGeo(M.skirt ? 'bare' : legKind), M.pants, -0.22, 0.44); knee.add(shin);
     const foot = part(shoeGeo(), M.shoes, 0, -0.455, 0.04); knee.add(foot);
     return { hip, thigh, knee, shin, foot };
   }
