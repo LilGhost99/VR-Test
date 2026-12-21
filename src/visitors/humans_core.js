@@ -9,6 +9,7 @@ export function makeBlinker(h, rng) {
   // eyelids = the wearer's own skin, a step darker (solid pixels, no alpha / pure black)
   const lid = '#' + h.mats.skin.color.clone().multiplyScalar(0.72).getHexString();
   return (dt) => {
+    if (h.face.frozen || h.face.locked) return; // impostors stop blinking
     t -= dt;
     if (t > 0) return;
     closed = !closed;

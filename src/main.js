@@ -74,6 +74,7 @@ for (let i = 0; i < 2; i++) {
 }
 const hands = createHands(renderer, player);
 
+function o3pos(o) { return o.getWorldPosition(new THREE.Vector3()).setY(1.5); }
 function rayFrom(obj) {
   tmpM.identity().extractRotation(obj.matrixWorld);
   raycaster.ray.origin.setFromMatrixPosition(obj.matrixWorld);
@@ -85,6 +86,7 @@ function onSelect(src) {
   if (src) rayFrom(src);
   if (menu.visible) { menu.select(raycaster); return; }
   if (hitsClose()) game.pressClose();
+  else game.tryKick(raycaster);
 }
 
 // desktop / phone look controls
@@ -105,6 +107,7 @@ window.addEventListener('pointerup', (e) => {
     raycaster.setFromCamera(ndc, camera);
     if (menu.visible) menu.select(raycaster);
     else if (hitsClose()) game.pressClose();
+    else game.tryKick(raycaster);
   }
 });
 const keys = new Set();
@@ -228,6 +231,10 @@ const game = {
       }
       return { floor, kind: def ? k : 'empty', def, theme: themes[Math.floor(rng() * themes.length)], seed: Math.floor(rng() * 1e9) };
     });
+    // impostors: a "human" that is not. Never the tutorial floors, and early enough to show its tells before the ground floor.
+    const cand = this.schedule.filter((e, i) => i >= 2 && e.kind === 'human' && e.floor >= 7);
+    const nImp = Math.min(cand.length, n >= 15 ? 2 : 1);
+    for (let i = 0; i < nImp; i++) { const e = cand.splice(Math.floor(rng() * cand.length), 1)[0]; e.impostor = true; }
   },
 
   makeCorridorFor(floor) {
@@ -260,7 +267,8 @@ const game = {
     START_FLOOR = menu.settings.floors || 20;
     menu.hide();
     this.resetRun();
-    this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0 };
+    this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0, impostors: 0, kicked: 0 };
+    this.glareUntil = 0;
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
     this.buildSchedule();
     this.floor = START_FLOOR + 1;
@@ -286,6 +294,7 @@ const game = {
 
   descend() {
     this.autoCloseAt = null;
+    for (const p of this.passengers) if (p.impostor && p.state !== 'leaving') p.floors++;
     this.setState('descending');
     this.doorTarget = 0;
     audio.setMoving(true);
@@ -347,27 +356,27 @@ const game = {
     scene.background.setHex(this.corridor.theme.fog);
     this.clearVisitor();
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
-    if (entry && entry.def) this.spawnVisitor(entry.def, entry.seed);
+    if (entry && entry.def) this.spawnVisitor(entry.def, entry.seed, entry.impostor);
     this.entry = entry;
     this.setState('opening');
     this.doorTarget = 1;
     audio.later(() => audio.door(), 600);
   },
 
-  spawnVisitor(def, seed) {
+  spawnVisitor(def, seed, impostor = false) {
     const rng = makeRng(seed);
     let inst;
     try { inst = def.build(makeCtx(rng)); } catch (err) { console.error('visitor build failed', def.id, err); return; }
     if (!inst || !inst.object) return;
     const v = {
       def, inst, rng, phase: 'approach', phaseT: 0, t: 0, z: SPAWN_Z, x: rng.range(-0.15, 0.15),
-      walkPhase: 0, lastStep: 0, active: false, entered: false,
+      walkPhase: 0, lastStep: 0, active: false, entered: false, impostor,
     };
     inst.object.position.set(v.x, 0, v.z);
     if (!inst.ownsTransform) inst.object.rotation.y = 0;
     this.corridor.group.add(inst.object); // rides up with this storey when the cabin leaves
     this.visitor = v;
-    if (def.kind === 'human') this.stats.humans++;
+    if (def.kind === 'human' && !impostor) this.stats.humans++;
     this.callPhase(v, 'approach');
   },
 
@@ -570,11 +579,11 @@ const game = {
   boardPassenger(v) {
     v.entered = true;
     attachUpright(scene, v.inst.object);
-    this.stats.saved++;
-    if (this.passengers.length >= PASSENGER_SPOTS.length) this.passengerLeave(this.passengers[0]);
+    if (!v.impostor) this.stats.saved++;
+    if (this.passengers.length >= PASSENGER_SPOTS.length) this.passengerLeave(this.passengers.find((q) => !q.impostor && q.state !== 'leaving') || this.passengers[0]); // the impostor never volunteers to get off
     const used = new Set(this.passengers.map((p) => p.spot));
     const spot = PASSENGER_SPOTS.findIndex((_, i) => !used.has(i));
-    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0 });
+    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0 });
     this.callPhase(v, 'inside');
     this.visitor = null;
     // close automatically after someone boards
@@ -594,6 +603,8 @@ const game = {
     else if (p.lookAtPlayer) target = camWorld;
     // you just shut the door on a person: everyone stares at you
     if (f <= 0.2 && this.visitor && this.visitor.def.kind === 'human' && this.visitor.phase === 'rejected' && this.doorT < 0.5) target = camWorld;
+    if (this.glareUntil > this.t && !p.impostor) target = camWorld; // you threw a person out: they all stare
+    if (p.impostor && p.floors >= 1) target = camWorld; // it never stops watching you
     let yawRel = p.lookOff * 0.5;
     if (target) {
       const ang = Math.atan2(target.x - o.position.x, target.z - o.position.z);
@@ -603,7 +614,10 @@ const game = {
       o.rotation.y += Math.max(-dt * 3, Math.min(dt * 3, yawRel * 0.5));
       yawRel *= 0.5;
     }
-    p.headYaw = (p.headYaw || 0) + (Math.max(-1.1, Math.min(1.1, yawRel)) - (p.headYaw || 0)) * Math.min(1, dt * 3);
+    const neck = p.impostor && p.floors >= 2 ? 2.9 : 1.1; // a human neck stops at ~60 degrees; this one doesn't
+    const before = p.headYaw || 0;
+    p.headYaw = before + (Math.max(-neck, Math.min(neck, yawRel)) - before) * Math.min(1, dt * (neck > 2 ? 1.2 : 3));
+    if (Math.abs(p.headYaw) > 1.5 && Math.abs(before) <= 1.5) audio.crack(o.position);
     h.head.rotation.y = p.headYaw;
     if (f > 0.05) {
       // arms up to protect the face, head pulled back, trembling
@@ -635,6 +649,7 @@ const game = {
       let want = (this.fearPulse || 0);
       if (v && v.def.kind === 'monster' && v.phase === 'rejected' && this.doorT < 0.15) want = Math.max(want, 0.55);
       if (this.state === 'jumpscare') want = 1;
+      if (p.impostor) want = 0; // tell: nothing frightens it
       const prevFear = p.fear || 0;
       p.fear = prevFear + (want - prevFear) * Math.min(1, dt * (want > prevFear ? 4 : 0.5));
       if (prevFear < 0.6 && p.fear >= 0.6 && (!p.gaspT || p.t - p.gaspT > 4)) { p.gaspT = p.t; audio.gasp ? audio.gasp(o.position) : audio.breath(o.position); }
@@ -679,7 +694,8 @@ const game = {
         for (const q of this.passengers) {
           if (q === p || (q.state === 'leaving' && q.z < -1.2)) continue;
           const ex = p.x - q.x, ez = p.z - q.z, dd = Math.hypot(ex, ez) || 0.001;
-          if (dd < 0.46) { const k = (0.46 - dd) * 0.5; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
+          const room = (q.impostor && q.floors >= 3 && !p.impostor) ? 0.7 : 0.46; // the others edge away from it
+          if (dd < room) { const k = (room - dd) * 0.5; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
         }
         camera.getWorldPosition(camWorld);
         const ex = p.x - camWorld.x, ez = p.z - camWorld.z, dd = Math.hypot(ex, ez) || 0.001;
@@ -695,7 +711,88 @@ const game = {
       }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera }); } catch (e) { /* ignore */ }
       if (h && p.state === 'standing') this.passengerLife(p, h, o, dt);
+      if (p.impostor) this.impostorTick(p, h, o, dt);
+      if (p.unmasked) o.rotation.y = Math.atan2(camWorld.x - o.position.x, camWorld.z - o.position.z); // backs out, eyes on you
     }
+  },
+
+  /** The impostor's tells, worse every floor it rides with you. */
+  impostorTick(p, h, o, dt) {
+    if (!h || p.unmasked || p.state === 'leaving') return;
+    const L = p.floors;
+    if (L >= 1) h.face.frozen = true; // stops blinking
+    if (L >= 2) {
+      // twitches
+      p.twT = (p.twT ?? 2) - dt;
+      if (p.twT <= 0) { p.twT = 1.5 + Math.random() * (6 - L); p.twJ = 0.12; p.twA = (Math.random() - 0.5) * 0.9; }
+      if (p.twJ > 0) { p.twJ -= dt; h.head.rotation.z = p.twA; h.armL.elbow.rotation.x -= 0.4; } else h.head.rotation.z *= 0.8;
+      // whispers while you ride
+      if (this.state === 'descending' && Math.random() < dt * 0.25) { const hp = new THREE.Vector3(); h.head.getWorldPosition(hp); audio.whisper(hp, 1.2); }
+    }
+    if (L >= 3) {
+      // a wrong face for a frame or two, mostly when the light dips
+      p.glT = (p.glT ?? 3) - dt;
+      if (p.glT <= 0 && !p.glOn) { p.glOn = 0.09; h.face.draw((g, w) => this.wrongFace(g, w, false)); }
+      if (p.glOn) { p.glOn -= dt; if (p.glOn <= 0) { p.glOn = 0; p.glT = 2.5 + Math.random() * 5; h.face.human(); } }
+      // creeps toward you, only while you are not looking at it
+      if (p.state === 'standing') {
+        camera.getWorldPosition(camWorld); camera.getWorldQuaternion(_fq);
+        const fwd = _fv.set(0, 0, -1).applyQuaternion(_fq);
+        const dx = camWorld.x - p.x, dz = camWorld.z - p.z, d = Math.hypot(dx, dz) || 1;
+        const seen = (-dx * fwd.x - dz * fwd.z) / d > 0.55;
+        if (!seen && d > 0.5) { p.x += (dx / d) * dt * 0.12 * (L - 2); p.z += (dz / d) * dt * 0.12 * (L - 2); }
+      }
+    }
+    // it stops pretending
+    if (L >= 5 && this.state === 'descending' && this.stateT > 2.2) this.passengerAttack(p);
+  },
+
+  /** 32x40 face paint: black eyes, a mouth that opens too far. */
+  wrongFace(g, w, open) {
+    g.fillStyle = '#050403'; g.fillRect(w / 2 - 8, 15, 5, 4); g.fillRect(w / 2 + 3, 15, 5, 4);
+    g.fillStyle = '#b8ae8e'; g.fillRect(w / 2 - 6, 16, 1, 1); g.fillRect(w / 2 + 5, 16, 1, 1);
+    if (open) {
+      g.fillStyle = '#0b0504'; g.fillRect(w / 2 - 4, 26, 8, 13);
+      g.fillStyle = '#a89f7c'; for (let x = -4; x < 4; x += 2) { g.fillRect(w / 2 + x, 26, 1, 2); g.fillRect(w / 2 + x + 1, 37, 1, 2); }
+    }
+  },
+
+  /** Point at someone riding with you (doors open) and pull the trigger: they're out. */
+  tryKick(ray) {
+    if (this.state !== 'open' || this.doorT < 0.95) return false;
+    const list = this.passengers.filter((p) => p.state === 'standing' || p.state === 'walking');
+    if (!list.length) return false;
+    const hits = ray.intersectObjects(list.map((p) => p.inst.object), true);
+    if (!hits.length || hits[0].distance > 4) return false;
+    const p = list.find((q) => { let o = hits[0].object; while (o) { if (o === q.inst.object) return true; o = o.parent; } return false; });
+    if (!p) return false;
+    this.autoCloseAt = null;
+    const h = p.inst.h;
+    if (p.impostor) {
+      p.unmasked = true; this.stats.impostors++;
+      if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, true)); h.head.rotation.z = 0.35; }
+      const hp = o3pos(p.inst.object);
+      audio.sting(); audio.growl(hp, 1.6); audio.later(() => audio.scrape(hp), 500);
+      this.fearPulse = 0.9;
+    } else {
+      this.stats.kicked++;
+      this.glareUntil = this.t + 6;
+      audio.breath(o3pos(p.inst.object));
+    }
+    this.passengerLeave(p);
+    this.autoCloseAt = this.t + 3.5;
+    return true;
+  },
+
+  /** The impostor you kept drops the act. */
+  passengerAttack(p) {
+    this.passengers.splice(this.passengers.indexOf(p), 1);
+    const h = p.inst.h;
+    if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, true)); }
+    if (this.visitor && !this.visitor.entered) this.clearVisitor();
+    const base = p.inst; const def = { name: 'The passenger', hint: 'It rode with you. It never blinked, never flinched, and its head turned too far.' };
+    this.visitor = { def, inst: base, rng: makeRng(1), phase: 'inside', phaseT: 0, t: 0, z: p.z, x: p.x, walkPhase: 0, entered: true };
+    this.jumpscare();
   },
 
   jumpscare() {
@@ -791,7 +888,11 @@ const game = {
       case 'descending': this.updateDescent(); break;
       case 'opening':
         if (this.doorT >= 1) {
-          if (this.floor === 1) { this.win(); break; }
+          if (this.floor === 1) {
+            const imp = this.passengers.find((p) => p.impostor && p.state !== 'leaving');
+            if (imp) { this.passengerAttack(imp); break; }
+            this.win(); break;
+          }
           this.setState('open');
         }
         break;
@@ -820,7 +921,7 @@ const game = {
     this.applyCorridorLights();
     // passengers leave on arrival if crowded
     if (this.state === 'open' && this.stateT < dt * 1.5 && this.passengers.length >= 3) {
-      const p = this.passengers.find((q) => q.state === 'standing'); if (p) this.passengerLeave(p);
+      const p = this.passengers.find((q) => q.state === 'standing' && !q.impostor); if (p) this.passengerLeave(p);
     }
   },
 };

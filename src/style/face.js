@@ -368,7 +368,7 @@ export function buildHead(head, M, opts = {}) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       tex.needsUpdate = true;
     },
-    human(extra = {}) { this.draw((g, w, h) => drawHumanFace(g, w, h, { skinCss, female, ...opts.faceOpts, ...extra })); },
+    human(extra = {}) { if (this.locked) return; this.draw((g, w, h) => drawHumanFace(g, w, h, { skinCss, female, ...opts.faceOpts, ...extra })); },
   };
   if (opts.face) face.draw((g, w, h) => opts.face(g, w, h, { skinCss }));
   else face.human();
