@@ -150,6 +150,13 @@ async def main():
             check(f'{tag} shot: strong, right only', hs(r['shot']) == ['right'] and mx(r['shot']) == 1 and not r['leftTrigger'], mx(r['shot']))
             check(f'{tag} dry click: tiny, right only', hs(r['dry']) == ['right'] and 0 < mx(r['dry']) <= 0.25 and len(r['dry']) == 1, mx(r['dry']))
 
+        # ---- 4b. supply box and revolver: felt in the hand that does it, silent box otherwise ----
+        r = await ev(r'''(() => { const g = DBG.game, G = DBG.gear, o = {}; DBG.renderer.xr.isPresenting = false; g.start({ night: 4 }); DBG.setup({ id: 'none', night: 4, t: 0 }); H.run(2); G.reset(g.features, 3); H.take(); DBG.renderer.xr.isPresenting = true;
+          const d = (k, f) => { f(); H.run(0.5); o[k] = H.take(); };
+          d('lid', () => G.setLid(true)); d('gun', () => G.take('gun')); d('torch', () => G.take('torch')); d('open', () => G.cylinder(true)); d('round', () => G.takeRound({ direct: false })); d('load', () => G.load()); d('shut', () => G.cylinder(false)); d('idle', () => {}); d('stow', () => G.stow('torch'));
+          DBG.renderer.xr.isPresenting = false; return o; })()''')
+        check('box and revolver: gun / cylinder right, torch / round left, a round going in both, nothing while idle', [hs(r[k]) for k in ['gun', 'open', 'shut', 'torch', 'round', 'stow', 'load', 'lid', 'idle']] == [['right']] * 3 + [['left']] * 3 + [['left', 'right'], [], []], {k: mx(v) for k, v in r.items()})
+
         # ---- 5. bodies: squeeze, still, slow, fast; impostor body feels the same; tug-of-war ----
         r = await ev(r'''(() => { const g = DBG.game, T = DBG.THREE, o = {};
           for (const imp of [false, true]) for (const id of ['c0', 'c1']) {
