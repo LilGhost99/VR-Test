@@ -124,6 +124,18 @@ const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
 const DESCENT_TIME = 4.6;
 const DOOR_FACE_Z = -1.105;   // outer face of the closed doors: nothing outside may cross it
 const visBox = new THREE.Box3();
+/** Shortest signed angle from a to b, always in [-PI, PI] (JS % keeps the sign, which made people spin the long way). */
+/** Re-parent keeping the world transform, but store the result as a pure yaw. Object3D.attach() decomposes
+ *  yaws past 90 deg into Euler (PI, y', PI); code that then only edits rotation.y walks people backwards. */
+const _fq = new THREE.Quaternion(), _fv = new THREE.Vector3();
+function attachUpright(parent, o) {
+  o.getWorldQuaternion(_fq);
+  _fv.set(0, 0, 1).applyQuaternion(_fq);
+  const yaw = Math.atan2(_fv.x, _fv.z);
+  parent.attach(o);
+  o.rotation.set(0, yaw, 0); // our parents (scene, corridor groups) are never rotated
+}
+function angDiff(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
 const camWorld = new THREE.Vector3();
 
 const game = {
@@ -516,7 +528,7 @@ const game = {
 
   boardPassenger(v) {
     v.entered = true;
-    scene.attach(v.inst.object);
+    attachUpright(scene, v.inst.object);
     this.stats.saved++;
     if (this.passengers.length >= PASSENGER_SPOTS.length) this.passengerLeave(this.passengers[0]);
     const used = new Set(this.passengers.map((p) => p.spot));
@@ -539,10 +551,12 @@ const game = {
     if (f > 0.2 && this.visitor) target = this.visitor.inst.object.position;
     else if (f > 0.2) target = new THREE.Vector3(0, 1.5, -1.1);
     else if (p.lookAtPlayer) target = camWorld;
+    // you just shut the door on a person: everyone stares at you
+    if (f <= 0.2 && this.visitor && this.visitor.def.kind === 'human' && this.visitor.phase === 'rejected' && this.doorT < 0.5) target = camWorld;
     let yawRel = p.lookOff * 0.5;
     if (target) {
       const ang = Math.atan2(target.x - o.position.x, target.z - o.position.z);
-      yawRel = ((ang - o.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      yawRel = angDiff(o.rotation.y, ang);
     }
     if (f > 0.3 && !p.inst.ownsTransform) { // turn the whole body toward the threat
       o.rotation.y += Math.max(-dt * 3, Math.min(dt * 3, yawRel * 0.5));
@@ -574,20 +588,21 @@ const game = {
       const o = p.inst.object, h = p.inst.h;
       p.t += dt;
       let tx, tz;
-      // ---- fear: a monster in view (subtle ones only up close) or something hitting the door ----
+      // ---- fear: ONLY once the door has shut (it must not give the answer away while you're still deciding).
+      // A monster you rejected throwing itself at the door terrifies them; a jumpscare does too.
       const v = this.visitor;
       let want = (this.fearPulse || 0);
-      if (v && v.def.kind === 'monster' && this.doorT > 0.3 && !v.entered) {
-        const range = [0, 14, 8, 4][v.def.difficulty || 2];
-        const d = Math.hypot(v.inst.object.position.x - o.position.x, v.inst.object.position.z - o.position.z);
-        if (d < range) want = Math.max(want, Math.min(1, (range - d) / (range * 0.5)));
-      }
+      if (v && v.def.kind === 'monster' && v.phase === 'rejected' && this.doorT < 0.15) want = Math.max(want, 0.55);
       if (this.state === 'jumpscare') want = 1;
       const prevFear = p.fear || 0;
       p.fear = prevFear + (want - prevFear) * Math.min(1, dt * (want > prevFear ? 4 : 0.5));
       if (prevFear < 0.6 && p.fear >= 0.6 && (!p.gaspT || p.t - p.gaspT > 4)) { p.gaspT = p.t; audio.gasp ? audio.gasp(o.position) : audio.breath(o.position); }
       if (p.state === 'walking') { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
-      else if (p.state === 'leaving') { tx = 0; tz = p.z < -0.9 ? -12 : -1.2; }
+      else if (p.state === 'leaving') {
+        // out of the doors, then step aside to the wall and walk off along it (never through whoever is coming)
+        const side = p.leaveSide || (p.leaveSide = (p.x < 0 ? -1 : 1));
+        if (p.z > -1.25) { tx = 0; tz = -1.35; } else if (Math.abs(p.x) < 0.75) { tx = side * 0.85; tz = p.z - 0.6; } else { tx = side * 0.85; tz = -12; }
+      }
       else { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       const canMove = p.state !== 'leaving' || this.doorT > 0.8;
@@ -596,7 +611,7 @@ const game = {
         p.x += (dx / d) * Math.min(sp, d); p.z += (dz / d) * Math.min(sp, d);
         if (!p.inst.ownsTransform) {
           const targetYaw = Math.atan2(dx, dz);
-          o.rotation.y += (((targetYaw - o.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 6);
+          o.rotation.y += angDiff(o.rotation.y, targetYaw) * Math.min(1, dt * 6);
         }
         p.wp += dt * 4.5;
         if (h && p.inst.gait !== 'custom') walkCycle(h, p.wp, 1);
@@ -604,7 +619,7 @@ const game = {
         if (p.state === 'walking') p.state = 'standing';
         if (p.state === 'standing' && !p.inst.ownsTransform) {
           const want = Math.PI; // face the doors like everyone else
-          o.rotation.y += (((want - o.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3);
+          o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 3);
         }
         if (h && p.inst.gait !== 'custom') idlePose(h, p.t);
       }
@@ -615,9 +630,21 @@ const game = {
         p.z += (backZ - p.z) * Math.min(1, dt * 2);
         p.x += (sx * (1 + 0.1 * p.fear) - p.x) * Math.min(1, dt * 2);
       }
+      // personal space: never overlap another passenger or the player
+      if (p.state !== 'leaving' || p.z > -1.2) {
+        for (const q of this.passengers) {
+          if (q === p || (q.state === 'leaving' && q.z < -1.2)) continue;
+          const ex = p.x - q.x, ez = p.z - q.z, dd = Math.hypot(ex, ez) || 0.001;
+          if (dd < 0.46) { const k = (0.46 - dd) * 0.5; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
+        }
+        camera.getWorldPosition(camWorld);
+        const ex = p.x - camWorld.x, ez = p.z - camWorld.z, dd = Math.hypot(ex, ez) || 0.001;
+        if (dd < 0.38) { const k = 0.38 - dd; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
+        if (p.state !== 'leaving') { p.x = Math.max(-0.8, Math.min(0.8, p.x)); p.z = Math.max(-0.85, Math.min(0.84, p.z)); }
+      }
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
       // once out of the cabin they belong to that storey and ride away with it
-      if (p.state === 'leaving' && p.z < -1.3 && this.corridor && o.parent !== this.corridor.group) this.corridor.group.attach(o);
+      if (p.state === 'leaving' && p.z < -1.3 && this.corridor && o.parent !== this.corridor.group) attachUpright(this.corridor.group, o);
       if (p.state === 'leaving' && (p.z < -10 || this.state === 'descending')) { this.passengers.splice(this.passengers.indexOf(p), 1); if (p.z < -10) o.removeFromParent(); }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera }); } catch (e) { /* ignore */ }
       if (h && p.state === 'standing') this.passengerLife(p, h, o, dt);
@@ -628,7 +655,7 @@ const game = {
     const v = this.visitor;
     this.setState('jumpscare');
     v.entered = true;
-    scene.attach(v.inst.object);
+    attachUpright(scene, v.inst.object);
     this.callPhase(v, 'jumpscare');
     audio.screech();
     audio.setDread(1);
