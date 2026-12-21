@@ -3,13 +3,14 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')  # screens
 os.makedirs(OUT, exist_ok=True)
 import asyncio
 from playwright.async_api import async_playwright
+PORT = os.environ.get('PORT', '8123')
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         pg = await b.new_page(viewport={'width': 480, 'height': 400})
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and '404' not in m.text else None)
-        await pg.goto('http://localhost:8123/index.html?debug&still'); await pg.wait_for_function('window.DBG'); await pg.wait_for_timeout(1500)
+        await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG'); await pg.wait_for_timeout(1500)
         for i,(th,fl) in enumerate([('apartment',12),('utility',11),('hotel',10),('hospital',9),('office',8),('apartment',1)]):
             r = await pg.evaluate(f'''(()=>{{ DBG.setup({{kind:"none",theme:"{th}",floor:{fl},t:4}}); DBG.game.clearVisitor();
               DBG.scene.traverse(o=>{{ if(o.renderOrder>=999) o.visible=false }});

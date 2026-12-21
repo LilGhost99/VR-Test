@@ -11,6 +11,8 @@ cd <repo root> && python3 -m http.server 8123    # keep this running (background
 cd tools
 ```
 
+Most scripts read the port from the `PORT` env var (default 8123): `PORT=8132 python3 slam.py`.
+
 Scripts launch Chrome at `/usr/bin/google-chrome` with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
 If that path doesn't exist, change `executable_path` (or remove it to use Playwright's bundled Chromium).
 
@@ -30,6 +32,7 @@ and stops the render loop so the game is stepped by hand (`DBG.game.update(1/60)
 | `perf.py` | Draw calls (cabin+corridor ≈ 65, courtyard ≈ 94) | no big jump |
 | `gallery.py` | Renders every visitor at the door / in the jumpscare | images in `out/` |
 | `leave2.py` | Passengers getting off walk forward (not backwards/merged) | forward-facing |
+| `nights.py` | Nights: night 1 has no impostors/gun, a win unlocks + saves night 2, night 2 has 1 impostor + gun; card/win/menu screenshots | `ALL PASS` |
 | `err.py` | Loads the page and reports console errors | `[]` |
 | `shot.py` | Generic screenshots: `python3 shot.py PREFIX '[{"id":"salaryman","t":2}]'` | |
 | `preview.py` | Character preview page: `python3 preview.py out/a.png 'n=5&seed=3&view=front'` (views: front/back/side/face/backface/hands/grip) | |

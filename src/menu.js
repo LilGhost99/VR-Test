@@ -1,12 +1,15 @@
 // In-world menu that works in VR (laser pointer) and on flat screens (mouse).
 import * as THREE from 'three';
+import { loadProgress } from './progress.js';
 
 /**
  * createMenu({ scene, camera, audio, renderer }) -> menu
  *  menu.settings            { floors: 20, snapTurn: true, moveSpeed: 1.2 }  (read by the game)
- *  menu.onAction(action, value)  set by the game. actions: 'start' | 'resume' | 'restart' | 'title' | 'exitvr'
- *  menu.show(screen, data)  screen: 'title' | 'pause' | 'gameover' | 'win'
+ *  menu.onAction(action, value)  set by the game. actions: 'start' (value { night }) | 'resume' | 'restart' (same night)
+ *                           | 'nextnight' | 'title' | 'explore' | 'exitvr'
+ *  menu.show(screen, data)  screen: 'title' | 'pause' | 'gameover' | 'win'   (data.night: the night being played)
  *                           data for gameover: { floor, name, hint, stats }   win: { stats }
+ *  The title screen reads the saved nights itself (progress.js): Continue / New game / night select.
  *  menu.hide(), menu.visible
  *  menu.place(cameraWorldPos, forwardDir)  called by the game right after show() to put it in front of the player
  *  menu.hover(raycaster)    highlight under the ray; returns true when the ray is on a button
@@ -216,7 +219,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
 
   function nav(fn) { if (audio && audio.click) audio.click(); fn(); }
-  const act = (a) => () => menu.onAction(a);
+  const act = (a, v) => () => menu.onAction(a, v);
 
   // ---------------- screens ----------------
   function buildTitle() {
@@ -224,12 +227,30 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addBackground(h);
     addTitle("DON'T LET IT IN", 0.36, 0.13);
     addText([{ text: '— 20 floors down. Something is waiting on every one. —', size: 0.026, color: '#9a8f86', bold: false }], 0.245, 0.05);
+    const prog = loadProgress();
     let y = 0.13;
-    addButton('START', y, act('start'), { h: 0.12 }); y -= 0.135;
-    addButton('HOW TO PLAY', y, () => nav(() => render('howto'))); y -= 0.125;
-    addButton('SETTINGS', y, () => nav(() => render('settings'))); y -= 0.125;
+    if (prog.unlocked > 1) {
+      addButton('CONTINUE', y, act('start', { night: prog.night }), { h: 0.12, sub: `NIGHT ${prog.night}` }); y -= 0.13;
+      addButton('NEW GAME', y, act('start', { night: 1 }), { w: 0.5, h: 0.095, x: -0.28 });
+      // night select: the last few unlocked nights (night 1 is NEW GAME)
+      const first = Math.max(2, prog.unlocked - 2);
+      const n = prog.unlocked - first + 1, bw = 0.085, gap = 0.014, x0 = 0.2 + bw / 2;
+      const lbl = canvasPlane(0.16, 0.05, (g, cw, ch) => {
+        fitFont(g, 'NIGHT', Math.round(0.034 * PX), cw * 0.95); g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#b8ada0'; g.fillText('NIGHT', cw / 2, ch / 2);
+      });
+      lbl.position.set(0.105, y, 0.002); lbl.renderOrder = ORDER + 2; content.add(lbl);
+      for (let k = 0; k < n; k++) addButton(String(first + k), y, act('start', { night: first + k }), { w: bw, h: 0.095, x: x0 + k * (bw + gap) });
+      y -= 0.12;
+      addButton('HOW TO PLAY', y, () => nav(() => render('howto')), { w: 0.5, h: 0.095, x: -0.28 });
+      addButton('SETTINGS', y, () => nav(() => render('settings')), { w: 0.5, h: 0.095, x: 0.28 }); y -= 0.12;
+    } else {
+      addButton('START', y, act('start', { night: 1 }), { h: 0.12 }); y -= 0.135;
+      addButton('HOW TO PLAY', y, () => nav(() => render('howto'))); y -= 0.125;
+      addButton('SETTINGS', y, () => nav(() => render('settings'))); y -= 0.125;
+    }
     if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
-    addText([{ text: `Floors: ${settings.floors}   ·   Headphones recommended`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
+    addText([{ text: `Floors: ${settings.floors}   ·   ${prog.unlocked > 1 ? `Nights survived: ${prog.unlocked - 1}   ·   ` : ''}Headphones recommended`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
   }
 
   function buildHowTo() {
@@ -273,7 +294,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 0.78;
     addBackground(h);
     addTitle('PAUSED', 0.27, 0.1, '#c21b1b');
-    let y = 0.1;
+    addText([{ text: `NIGHT ${data.night || 1}`, size: 0.03, color: '#9a8f86' }], 0.168, 0.045);
+    let y = 0.08;
     addButton('RESUME', y, act('resume')); y -= 0.13;
     addButton('RESTART', y, act('restart')); y -= 0.13;
     addButton('MAIN MENU', y, act('title'));
@@ -309,7 +331,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     });
     hint.position.set(0, 0.11, 0.002); hint.renderOrder = ORDER + 2; content.add(hint);
     addText(statsLines(data.stats), -0.07, 0.2);
-    addButton('TRY AGAIN', -0.255, act('restart'), { w: 0.5, x: -0.28 });
+    addButton('TRY AGAIN', -0.255, act('restart'), { w: 0.5, x: -0.28, sub: `NIGHT ${data.night || 1}` });
     addButton('MAIN MENU', -0.255, act('title'), { w: 0.5, x: 0.28 });
     addText([{ text: 'It is still in the elevator with you.', size: 0.02, color: '#5a1a1a', bold: false }], -0.42, 0.05);
   }
@@ -317,15 +339,16 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   function buildWin() {
     const h = 1.0;
     addBackground(h);
-    addTitle('YOU MADE IT OUT', 0.36, 0.11, '#e8e0c8', true);
+    addTitle(`NIGHT ${data.night || 1} COMPLETE`, 0.38, 0.1, '#e8e0c8', true);
+    addText([{ text: '6:00 AM.  You made it out.', size: 0.032, color: '#b8ada0' }], 0.285, 0.06);
     const s = data.stats || {};
     let ending;
     if ((s.leftBehind ?? 0) === 0) ending = { text: 'Nobody was left behind. The night air has never felt so good.', color: '#9fd39f' };
     else if (s.leftBehind >= 3) ending = { text: 'You can still hear them knocking. Was it worth it?', color: '#d01010' };
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
-    addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.08, 0.34);
-    addButton('WALK OUTSIDE', -0.17, act('explore'), { w: 0.6, x: 0 });
-    addButton('PLAY AGAIN', -0.32, act('restart'), { w: 0.5, x: -0.28 });
+    addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
+    addButton('NEXT NIGHT', -0.165, act('nextnight'), { w: 0.62, h: 0.12, sub: `NIGHT ${(data.night || 1) + 1}` });
+    addButton('WALK OUTSIDE', -0.32, act('explore'), { w: 0.5, x: -0.28 });
     addButton('MAIN MENU', -0.32, act('title'), { w: 0.5, x: 0.28 });
   }
 

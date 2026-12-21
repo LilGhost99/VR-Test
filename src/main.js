@@ -11,6 +11,8 @@ import { walkCycle, idlePose } from './humanoid.js';
 import { MONSTERS, HUMANS } from './visitors/index.js';
 import { makeCtx } from './visitors/kit.js';
 import { createHands } from './hands.js';
+import { loadProgress, setCurrentNight, completeNight, featuresForNight, nightInfo, clampNight } from './progress.js';
+import { createNightCard } from './nightcard.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -56,6 +58,7 @@ vignette.renderOrder = 1000; camera.add(vignette);
 const panel = makeTextPanel(1.3, 0.8);
 panel.mesh.visible = false;
 scene.add(panel.mesh);
+const nightCard = createNightCard({ scene, camera, renderer });
 
 // ---------------- input ----------------
 const raycaster = new THREE.Raycaster();
@@ -165,6 +168,7 @@ const game = {
   corridor: null, visitor: null, schedule: [], passengers: [],
   stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0 },
   doorT: 0, doorTarget: 0, seed: (Date.now() & 0xffff) || 1,
+  night: 1, features: featuresForNight(1), // set by start(); see progress.js
 
   setState(s) { this.state = s; this.stateT = 0; },
 
@@ -186,8 +190,8 @@ const game = {
   },
 
   openMenu(screen, data) {
-    panel.mesh.visible = false;
-    menu.show(screen, data);
+    panel.mesh.visible = false; nightCard.hide();
+    menu.show(screen, { night: this.night, ...data });
     camera.getWorldPosition(camWorld);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
     dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1); dir.normalize();
@@ -218,7 +222,7 @@ const game = {
       const floor = START_FLOOR - i;
       let def = null;
       if (k === 'monster' && MONSTERS.length) {
-        const want = 1 + Math.floor((i / n) * 3); // difficulty ramps 1 -> 3
+        const want = Math.min(3, 1 + Math.floor((i / n) * 3) + (this.features.monsterBias || 0)); // difficulty ramps 1 -> 3 (later nights: tougher)
         let pool = MONSTERS.filter((m) => !usedM.has(m.id));
         if (!pool.length) { usedM.clear(); pool = MONSTERS.slice(); }
         pool.sort((a, b) => Math.abs(a.difficulty - want) - Math.abs(b.difficulty - want) || rng() - 0.5);
@@ -233,7 +237,7 @@ const game = {
     });
     // impostors: a "human" that is not. Never the tutorial floors, and early enough to show its tells before the ground floor.
     const cand = this.schedule.filter((e, i) => i >= 2 && e.kind === 'human' && e.floor >= 7);
-    const nImp = Math.min(cand.length, n >= 15 ? 2 : 1);
+    const nImp = Math.min(cand.length, this.features.impostors || 0); // per night (progress.js)
     for (let i = 0; i < nImp; i++) { const e = cand.splice(Math.floor(rng() * cand.length), 1)[0]; e.impostor = true; }
   },
 
@@ -263,9 +267,13 @@ const game = {
     player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0);
   },
 
-  start() {
+  /** opts.night: play that night (tests / menu); otherwise the saved current night. */
+  start(opts = {}) {
     START_FLOOR = menu.settings.floors || 20;
     menu.hide();
+    this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
+    this.features = featuresForNight(this.night);
+    setCurrentNight(this.night); // only sticks for unlocked nights
     this.resetRun();
     this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0, impostors: 0, kicked: 0 };
     this.glareUntil = 0;
@@ -280,6 +288,10 @@ const game = {
     elev.setLight(1);
     scene.fog.color.setHex(0x1a1c16);
     this.descend();
+    // title card; a night that unlocks something holds the cabin a few seconds longer so it can be read
+    const info = nightInfo(this.night);
+    nightCard.show(info, info.intro.length ? 9 : 5.5);
+    this.stateT = info.intro.length ? -4 : -1.2;
   },
 
   next() {
@@ -316,7 +328,7 @@ const game = {
 
   updateDescent() {
     const T = DESCENT_TIME;
-    const u = Math.min(1, this.stateT / T);
+    const u = Math.max(0, Math.min(1, this.stateT / T)); // stateT < 0: held (night title card)
     const s = COR.storey * (0.5 - 0.5 * Math.cos(Math.PI * u)); // ease in / ease out
     const speed = Math.sin(Math.PI * u);
     this.travel = s;
@@ -326,7 +338,7 @@ const game = {
     // smooth low-frequency sway (per-frame random noise reads as glitching in a headset)
     elev.group.position.y = (Math.sin(this.t * 9.1) * 0.0012 + Math.sin(this.t * 3.7) * 0.0008) * (0.25 + speed);
     elev.group.rotation.z = Math.sin(this.t * 2.3) * 0.0007 * speed;
-    if (this.stateT < 0.25) elev.group.position.y -= Math.sin(this.stateT / 0.25 * Math.PI) * 0.006; // start jolt
+    if (this.stateT >= 0 && this.stateT < 0.25) elev.group.position.y -= Math.sin(this.stateT / 0.25 * Math.PI) * 0.006; // start jolt
     if (Math.random() < 0.008 * speed) elev.setLight(0.35); else elev.setLight(1);
     if (u > 0.5 && !this.halfway) { this.halfway = true; elev.setDisplay(this.floor - 1, '▼'); }
     if (u >= 1) {
@@ -847,6 +859,7 @@ const game = {
 
   win() {
     this.setState('win');
+    completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
     audio.setDread(0);
     // everyone who rode down with you walks out into the night first
     for (const p of this.passengers) if (p.state !== 'leaving') this.passengerLeave(p);
@@ -876,6 +889,7 @@ const game = {
     else if (this.doorT > this.doorTarget) this.doorT = Math.max(this.doorTarget, this.doorT - ds);
     elev.setDoor(this.doorT);
     elev.updateDecals(dt);
+    nightCard.update(dt);
     this.fearPulse = Math.max(0, (this.fearPulse || 0) - dt * 0.4);
     if (this.doorShake > 0) {
       this.doorShake = Math.max(0, this.doorShake - dt);
@@ -928,9 +942,11 @@ const game = {
 window.GAME = game;
 
 const menu = createMenu({ scene, camera, audio, renderer });
-menu.onAction = (action) => {
+menu.onAction = (action, value) => {
   audio.click();
-  if (action === 'start' || action === 'restart') game.start();
+  if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
+  else if (action === 'restart') game.start({ night: game.night }); // try again = same night
+  else if (action === 'nextnight') game.start({ night: game.night + 1 });
   else if (action === 'resume') { menu.hide(); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
   else if (action === 'explore') { menu.hide(); game.exploring = true; } // walk out into the courtyard; B/Y brings the menu back
@@ -1120,6 +1136,6 @@ if (DEBUG) {
     look(y, p) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); renderer.render(scene, camera); },
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
-    game, scene, camera, renderer, THREE, MONSTERS, HUMANS,
+    game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
   };
 }

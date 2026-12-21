@@ -3,12 +3,13 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')  # screens
 os.makedirs(OUT, exist_ok=True)
 import asyncio
 from playwright.async_api import async_playwright
+PORT = os.environ.get('PORT', '8123')
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         pg = await b.new_page(viewport={'width': 400, 'height': 400})
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto('http://localhost:8123/index.html?debug&still'); await pg.wait_for_function('window.DBG')
+        await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG')
         await pg.evaluate('''(()=>{const g=DBG.game; document.getElementById('menu').style.display='none'; g.start();
           g.schedule[0].impostor=true;
           for(let i=0;i<60*40;i++){ g.update(1/60); if(g.passengers.length && g.passengers[0].state==='standing' && g.state==='descending') break; }

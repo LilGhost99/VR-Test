@@ -19,6 +19,7 @@ WebXR horror game. You ride an elevator from floor 20 down to 1. On each floor t
 - `src/humanoid.js` the body rig (joints/pivots; `holdInHand(side, obj, {grip:'palm'|align})`).
 - `src/style/` look: `psx.js` (palette `PAL`, `mat()`, `canvasTex()`), `face.js` (32×40 pixel faces, `face.draw(fn)`, `face.human()`, `locked`/`frozen` flags), `clothes.js`. Rules in `src/style/CONTRACT.md`.
 - `src/visitors/` — `registry.js` (`monster()/human()` defs → `build(ctx)` returns `{object, h, speed, update, onPhase…}`), `kit.js`, `humans_*.js`, `monsters_*.js`.
+- `src/progress.js` nights (FNAF style): `NIGHTS` table, `featuresForNight(n)` → `game.features` ({impostors, gun, monsterBias, …}), saved in localStorage `dlii-progress` = {night, unlocked}. Winning night N unlocks N+1; game over keeps the night. `game.start({night})`. `src/nightcard.js` the "NIGHT N" title card shown in the cabin.
 - `src/cabin/` button panel + signs · `src/menu.js` · `src/hands.js` · `src/audio.js` (procedural WebAudio).
 - `vendor/` Three.js r170 + BufferGeometryUtils (no build step, importmap).
 
