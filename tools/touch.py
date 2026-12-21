@@ -171,7 +171,7 @@ async def checks(pg, errs):
     # the supply box, loading: hands with a job never push or hit whoever stands right there
     r = await ev(r'''(() => { const T = DBG.THREE, g = DBG.game, G = DBG.gear, o = {}; const [p] = TT.cabin([{ spot: 2 }], 2); TT.temper(p, false); const near = () => { p.x = -0.62; p.z = -0.3; p.inst.object.position.set(p.x, 0, p.z); TT.last.clear(); }; G.reset(g.features, 3); TT.step(10); near(); TT.hapt.length = 0; TT.snd.length = 0;
       const W = (q) => G.root.localToWorld(new T.Vector3(...q)), palm = (s) => DBG.hands.palm(s), go = (s, w, n = 6) => { const c = TT.C[s], a = c.position.clone(), d = w.clone().sub(palm(s)); TT.step(n, (i) => c.position.copy(a).addScaledVector(d, (i + 1) / n)); near(); }, B = (s, k, v) => { TT.S[s].gamepad.buttons[k] = { value: v, pressed: !!v, touched: !!v }; TT.step(3); near(); };
-      go('left', W([0.14, 0.06, 0]).add(new T.Vector3(0.1, 0, 0.0)), 20); go('left', W([0.14, 0.06, 0])); B('left', 1, 1); for (let i = 1; i <= 10; i++) { const a = i * 0.24; go('left', W([0.125 + Math.sin(a) * 0.3, 0.36 - Math.cos(a) * 0.3, 0]), 2); } B('left', 1, 0); TT.step(50); near(); o.lid = G.lidOpen;
+      TT.C.left.position.add(W([0.2, 0.1, 0]).sub(palm('left'))); TT.C.right.position.add(W([0.2, 0.3, 0]).sub(palm('right'))); TT.step(4); near(); go('left', W([0.14, 0.06, 0])); B('left', 1, 1); for (let i = 1; i <= 10; i++) { const a = i * 0.24; go('left', W([0.125 + Math.sin(a) * 0.3, 0.36 - Math.cos(a) * 0.3, 0]), 2); } B('left', 1, 0); TT.step(50); near(); o.lid = G.lidOpen;
       go('right', W([0.05, 0.27, 0.03])); B('right', 1, 1); B('right', 1, 0); o.gun = G.has('gun'); B('right', 4, 1); B('right', 4, 0); TT.step(20); near(); o.open = DBG.gun.open;
       go('left', W([0.06, 0.05, -0.1])); B('left', 1, 1); B('left', 1, 0); o.round = G.holdingRound; go('right', new T.Vector3(p.x + 0.12, 1.3, p.z)); const lp = DBG.gun.loadPoint(new T.Vector3()); const q = DBG.gear.ammo.inHand.getWorldPosition(new T.Vector3()); go('left', palm('left').add((lp && lp.isVector3 ? lp : palm('right')).clone().sub(q)), 5); TT.step(5); o.live = DBG.gun.live;
       o.hapt = TT.hapt.slice(); o.snd = TT.snd.slice(); TT.park(); TT.step(60); return o; })()''')
@@ -196,13 +196,12 @@ async def checks(pg, errs):
 
 SHEET = r"""
 window.PV = async (old) => {
+  DBG.game.features = { ...DBG.game.features, gun: true }; DBG.gear.reset(DBG.game.features, 3);
   const T = DBG.THREE, H0 = old ? await import('/tools/out/_old_hands.js') : null; let oldHands = null;
   if (H0) { const fake = { xr: { getController: () => new T.Group(), getHand: () => new T.Group() } }; oldHands = H0.createHands(fake, new T.Group()); }
   const sc = new T.Scene(); sc.background = new T.Color(0x55584c); sc.add(new T.HemisphereLight(0xb8baa8, 0x5b4c3f, 1.9)); const d = new T.DirectionalLight(0xd9dfc2, 2); d.position.set(0.4, 1, 0.6); sc.add(d);
-  const wood = new T.MeshLambertMaterial({ color: 0x5c4a35, flatShading: true }), met = new T.MeshLambertMaterial({ color: 0x8b9184, flatShading: true }), brass = new T.MeshLambertMaterial({ color: 0xa8904a, flatShading: true });
-  const box = (g, m, w, h, dd, x, y, z, rx = 0) => { const b = new T.Mesh(new T.BoxGeometry(w, h, dd), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); };
-  // stand-in with the agreed handle and trigger (the revolver itself is gun.js)
-  const gun = new T.Group(); box(gun, wood, 0.03, 0.1, 0.045, 0, -0.045, 0.026, -0.3); box(gun, met, 0.024, 0.04, 0.09, 0, 0.024, -0.03); box(gun, met, 0.014, 0.014, 0.13, 0, 0.034, -0.13); box(gun, met, 0.005, 0.018, 0.006, 0, -0.002, -0.014); box(gun, met, 0.008, 0.003, 0.04, 0, -0.018, -0.03); box(gun, met, 0.008, 0.02, 0.003, 0, -0.008, -0.05);
+  const met = new T.MeshLambertMaterial({ color: 0x8b9184, flatShading: true }), brass = new T.MeshLambertMaterial({ color: 0xa8904a, flatShading: true });
+  const gun = DBG.gun.root; DBG.gear.ready(); gun.position.set(0, 0, 0); gun.rotation.set(0, 0, 0); gun.visible = true;
   const torch = new T.Group(); { const c = new T.Mesh(DBG.flash.body.geometry, DBG.flash.body.material); torch.add(c); }
   const bul = new T.Group(); { const c = new T.Mesh(new T.CylinderGeometry(0.0055, 0.0055, 0.022, 7), brass); c.rotation.x = Math.PI / 2; c.position.z = 0.006; bul.add(c); const n = new T.Mesh(new T.ConeGeometry(0.0055, 0.012, 7), met); n.rotation.x = -Math.PI / 2; n.position.z = -0.011; bul.add(n); }
   const cam = new T.PerspectiveCamera(30, 1, 0.01, 10), at = new T.Vector3(0, -0.02, 0.02);
