@@ -1,0 +1,152 @@
+// Corridor outside the elevator, rebuilt for every floor. Runs from z = -1.12 to z = -1.12 - LEN.
+import * as THREE from 'three';
+import { mat, flat, TEX } from './psx.js';
+
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+function box(m, w, h, d, x, y, z) {
+  const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); return b;
+}
+function tiled(tex, rx, ry) { const t = tex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return t; }
+
+export const COR = { start: -1.12, len: 22, w: 2.4, h: 2.9 };
+
+export const THEMES = {
+  apartment: { wall: 0x6b6252, lower: null, floor: 'wetConcrete', ceilH: 2.8, doorTint: 0x3f3329, light: 0xffd9a8, fog: 0x060504 },
+  utility: { wall: 0x55524c, lower: null, floor: 'wetConcrete', ceilH: 2.9, doorTint: 0x3a3d40, light: 0xffc890, fog: 0x050505, pipes: true, cabinets: true },
+  hotel: { wall: 0x6e5a3e, lower: 'wood', floor: 'carpet', ceilH: 2.7, doorTint: 0x4a2f22, light: 0xffc38a, fog: 0x070403, windows: true },
+  hospital: { wall: 0x8a8576, lower: 0x3d5245, floor: 'tile', ceilH: 2.8, doorTint: 0x5b5446, light: 0xdfe8ff, fog: 0x050606, wheelchair: true },
+  office: { wall: 0x6f6a5d, lower: 0x4a4436, floor: 'tile', ceilH: 2.7, doorTint: 0x4c4033, light: 0xf0e6c8, fog: 0x050505, windows: true },
+};
+
+export function buildCorridor(theme, rng, opts = {}) {
+  const T = typeof theme === 'string' ? THEMES[theme] : theme;
+  const g = new THREE.Group();
+  const { start, len, w } = COR;
+  const h = T.ceilH;
+  const zc = start - len / 2, zEnd = start - len;
+
+  const floorTex = T.floor === 'carpet' ? TEX.carpet() : T.floor === 'tile' ? TEX.tile() : TEX.wetConcrete();
+  const floorM = mat({ map: tiled(floorTex, w / 1.2, len / 1.2) });
+  g.add(box(floorM, w, 0.05, len, 0, -0.025, zc));
+  // wet sheen strip down the middle (fake reflection)
+  if (T.floor !== 'carpet') {
+    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(0.7, len),
+      new THREE.MeshBasicMaterial({ color: 0xfff1d8, transparent: true, opacity: 0.05, depthWrite: false }));
+    sheen.rotation.x = -Math.PI / 2; sheen.position.set(0, 0.003, zc); g.add(sheen);
+  }
+  g.add(box(mat({ map: tiled(TEX.ceiling(), w / 1.5, len / 1.5) }), w, 0.05, len, 0, h + 0.025, zc));
+
+  const wallTex = TEX.concrete(T.wall, 'w');
+  const wallM = mat({ map: tiled(wallTex, len / 2, h / 2) });
+  const lowerM = T.lower === 'wood' ? mat({ map: tiled(TEX.wood(), len * 2, 1) })
+    : T.lower ? mat({ map: tiled(TEX.wallLower(T.lower), len / 2, 0.5) }) : null;
+  for (const s of [-1, 1]) {
+    if (T.windows && s === -1) {
+      // window wall: low wall + glass strips + pillars
+      g.add(box(lowerM || wallM, 0.06, 1.0, len, s * (w / 2 + 0.03), 0.5, zc));
+      g.add(box(wallM, 0.06, h - 2.2, len, s * (w / 2 + 0.03), 2.2 + (h - 2.2) / 2, zc));
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.2),
+        new THREE.MeshBasicMaterial({ color: 0x0a0d14, side: THREE.DoubleSide }));
+      glass.rotation.y = Math.PI / 2; glass.position.set(s * (w / 2 + 0.06), 1.6, zc); g.add(glass);
+      const pm = mat({ color: 0x2a2724 });
+      for (let z = start - 0.5; z > zEnd; z -= 1.6) g.add(box(pm, 0.1, 1.2, 0.08, s * (w / 2 - 0.01), 1.6, z));
+    } else {
+      g.add(box(wallM, 0.06, h, len, s * (w / 2 + 0.03), h / 2, zc));
+      if (lowerM) g.add(box(lowerM, 0.02, 1.0, len, s * (w / 2 - 0.005), 0.5, zc));
+    }
+  }
+  // far end wall
+  g.add(box(wallM, w, h, 0.06, 0, h / 2, zEnd - 0.03));
+  // near wall around the elevator opening
+  const nearM = mat({ color: 0x1b1a18 });
+  g.add(box(nearM, (w - 1.1) / 2, h, 0.04, -(0.55 + (w - 1.1) / 4), h / 2, start + 0.0));
+  g.add(box(nearM, (w - 1.1) / 2, h, 0.04, (0.55 + (w - 1.1) / 4), h / 2, start + 0.0));
+  g.add(box(nearM, 1.1, h - 2.1, 0.04, 0, 2.1 + (h - 2.1) / 2, start + 0.0));
+
+  // doors along the corridor
+  const doorM = mat({ map: TEX.door(T.doorTint) });
+  const frameM = mat({ color: 0x1c1a17 });
+  const darkM = flat({ color: 0x020202 });
+  const sideDoors = [];
+  for (let z = start - 2.5; z > zEnd + 1.5; z -= rng.range(2.6, 4.2)) {
+    for (const s of [-1, 1]) {
+      if (T.windows && s === -1) continue;
+      if (!rng.chance(0.7)) continue;
+      const x = s * (w / 2 - 0.01);
+      g.add(box(frameM, 0.04, 2.1, 1.0, x, 1.05, z));
+      if (rng.chance(0.15)) { // ajar: a black void
+        g.add(box(darkM, 0.02, 2.0, 0.86, x, 1.0, z));
+        const d = box(doorM, 0.86, 2.0, 0.04, x - s * 0.43, 1.0, z + 0.43); d.rotation.y = s * 0.6; g.add(d);
+      } else {
+        const d = box(doorM, 0.03, 2.0, 0.86, x - s * 0.005, 1.0, z); g.add(d); sideDoors.push(d);
+      }
+    }
+  }
+
+  // pipes along the ceiling
+  if (T.pipes) {
+    const pipeM = mat({ map: tiled(TEX.pipe(), 1, len) });
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 6);
+    for (const [x, y, r] of [[-0.95, h - 0.2, 0.07], [-0.75, h - 0.15, 0.05], [0.9, h - 0.25, 0.09]]) {
+      const p = new THREE.Mesh(geo, pipeM); p.scale.set(r, len, r); p.rotation.x = Math.PI / 2; p.position.set(x, y, zc); g.add(p);
+    }
+  }
+  if (T.cabinets) {
+    const cm = mat({ map: TEX.concrete(0x6b6c69, 'cab') });
+    for (let z = start - 4; z > zEnd + 2; z -= rng.range(4, 7)) {
+      const s = rng.chance(0.5) ? -1 : 1;
+      g.add(box(cm, 0.3, 1.1, 0.7, s * (w / 2 - 0.17), 0.9, z));
+    }
+  }
+  if (T.wheelchair && rng.chance(0.8)) {
+    const wc = new THREE.Group(); const m2 = mat({ color: 0x55575a });
+    const wheel = new THREE.TorusGeometry(0.28, 0.02, 4, 12);
+    for (const s of [-1, 1]) { const wh = new THREE.Mesh(wheel, m2); wh.rotation.y = Math.PI / 2; wh.position.set(s * 0.26, 0.3, 0); wc.add(wh); }
+    wc.add(box(mat({ color: 0x1c2a33 }), 0.46, 0.05, 0.42, 0, 0.5, 0));
+    wc.add(box(mat({ color: 0x1c2a33 }), 0.46, 0.45, 0.04, 0, 0.75, -0.2));
+    wc.position.set(-0.85, 0, start - rng.range(3, 9)); wc.rotation.y = rng.range(-0.5, 0.5); g.add(wc);
+  }
+
+  // ceiling light fixtures + a few real lights (Quest budget: 3)
+  const fixM = flat({ color: T.light });
+  const lights = [];
+  const lightZs = [start - 1.6, start - 8, start - 15];
+  for (let z = start - 1.6; z > zEnd; z -= 3.2) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.18), fixM.clone());
+    f.rotation.x = Math.PI / 2; f.position.set(0, h - 0.01, z); g.add(f);
+    f.userData.dead = rng.chance(0.25);
+    if (f.userData.dead) f.material.color.setHex(0x222222);
+    lights.push({ fixture: f });
+  }
+  const pls = lightZs.map((z, i) => {
+    const pl = new THREE.PointLight(T.light, i === 0 ? 2.4 : 1.6, 9, 1.4);
+    pl.position.set(0, h - 0.3, z); g.add(pl); return pl;
+  });
+
+  let flickT = 0;
+  return {
+    group: g, theme: T,
+    update(dt, t) {
+      flickT -= dt;
+      if (flickT < 0) {
+        flickT = rng.range(0.05, 0.4);
+        const k = rng() < 0.12 ? rng.range(0.1, 0.6) : 1;
+        pls[1].intensity = 1.6 * k;
+        for (const l of lights) if (!l.fixture.userData.dead) l.fixture.material.color.setHex(T.light).multiplyScalar(rng() < 0.04 ? 0.3 : 1);
+      }
+    },
+    dispose() {
+      g.traverse((o) => { if (o.geometry && o.geometry !== BOX) o.geometry.dispose(); });
+    },
+  };
+}
+
+/** Ground floor: lobby with glass doors and rainy night outside. */
+export function buildLobby(rng) {
+  const c = buildCorridor({ wall: 0x5c6066, lower: 0x2f3338, floor: 'tile', ceilH: 3.0, doorTint: 0x30343a, light: 0xbcd0ff, fog: 0x04060a, windows: true }, rng);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.4), flat({ color: 0x6f8fbf }));
+  glass.position.set(0, 1.2, COR.start - COR.len + 0.05); c.group.add(glass);
+  const bar = flat({ color: 0x111 });
+  for (const x of [-1, 0, 1]) { const b = new THREE.Mesh(BOX, bar); b.scale.set(0.06, 2.4, 0.05); b.position.set(x, 1.2, COR.start - COR.len + 0.08); c.group.add(b); }
+  return c;
+}

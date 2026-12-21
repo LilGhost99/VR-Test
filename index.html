@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>DON'T LET IT IN — VR</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Courier New", monospace; color: #ddd; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; touch-action: none; }
+  #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+          background: radial-gradient(circle at 50% 40%, rgba(40,0,0,0.75), rgba(0,0,0,0.95)); text-align: center; padding: 24px; box-sizing: border-box; }
+  h1 { color: #c21b1b; font-size: clamp(32px, 7vw, 64px); margin: 0 0 8px; letter-spacing: 2px; text-shadow: 0 0 12px #600; }
+  p { max-width: 560px; line-height: 1.5; margin: 6px 0; }
+  .warn { color: #ff8a1e; font-weight: bold; }
+  button { margin: 10px; padding: 16px 28px; font: bold 20px "Courier New", monospace; background: #1a1a1a; color: #eee;
+           border: 2px solid #5a1010; cursor: pointer; min-width: 260px; }
+  button:hover:not(:disabled) { background: #3a0c0c; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  small { color: #777; margin-top: 18px; display: block; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="menu">
+  <h1>DON'T LET IT IN</h1>
+  <p>You are riding an elevator down 20 floors. On every floor the doors open and someone walks toward you.</p>
+  <p>Let <b>humans</b> in. <span class="warn">If it is not human, press CLOSE.</span></p>
+  <button id="vr">ENTER VR</button>
+  <button id="flat">PLAY WITHOUT VR</button>
+  <small>Quest: point at the CLOSE button and pull the trigger, or touch it. Browser: drag to look, click CLOSE (or press SPACE).<br>Headphones recommended. Contains disturbing imagery and jumpscares.</small>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
