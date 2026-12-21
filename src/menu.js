@@ -1,0 +1,385 @@
+// In-world menu that works in VR (laser pointer) and on flat screens (mouse).
+import * as THREE from 'three';
+
+/**
+ * createMenu({ scene, camera, audio, renderer }) -> menu
+ *  menu.settings            { floors: 20, snapTurn: true, moveSpeed: 1.2 }  (read by the game)
+ *  menu.onAction(action, value)  set by the game. actions: 'start' | 'resume' | 'restart' | 'title' | 'exitvr'
+ *  menu.show(screen, data)  screen: 'title' | 'pause' | 'gameover' | 'win'
+ *                           data for gameover: { floor, name, hint, stats }   win: { stats }
+ *  menu.hide(), menu.visible
+ *  menu.place(cameraWorldPos, forwardDir)  called by the game right after show() to put it in front of the player
+ *  menu.hover(raycaster)    highlight under the ray; returns true when the ray is on a button
+ *  menu.select(raycaster)   activates the button under the ray (calls onAction); returns true if one was hit
+ *  menu.update(dt)
+ */
+
+const PX = 520;            // canvas pixels per metre (crisp in a headset)
+const W = 1.2;             // panel width (m)
+const FONT = '"Courier New", Courier, monospace';
+const ORDER = 2000;
+
+function canvasPlane(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * PX); c.height = Math.round(h * PX);
+  const g = c.getContext('2d');
+  draw(g, c.width, c.height);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.renderOrder = ORDER + 1;
+  return m;
+}
+function disposeTree(o) {
+  o.traverse((n) => {
+    if (n.geometry) n.geometry.dispose();
+    if (n.material) { if (n.material.map) n.material.map.dispose(); n.material.dispose(); }
+  });
+}
+
+// distressed text: draw a few jittered dark/red passes, then scratch it
+function distressedText(g, text, x, y, size, color, rng = Math.random) {
+  g.font = `bold ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(200,0,0,0.85)'; g.shadowBlur = size * 0.35;
+  g.fillStyle = color; g.fillText(text, x, y);
+  g.shadowBlur = 0;
+  g.fillStyle = 'rgba(120,0,0,0.5)'; g.fillText(text, x + size * 0.04, y + size * 0.05);
+  g.fillStyle = color; g.fillText(text, x, y);
+  // scratches / erosion
+  g.globalCompositeOperation = 'destination-out';
+  const tw = g.measureText(text).width;
+  for (let i = 0; i < 140; i++) {
+    const sx = x - tw / 2 + rng() * tw, sy = y - size / 2 + rng() * size;
+    g.fillRect(sx, sy, 1 + rng() * size * 0.12, 1 + rng() * 2.2);
+  }
+  g.globalCompositeOperation = 'source-over';
+  // drips
+  g.fillStyle = color;
+  for (let i = 0; i < 9; i++) {
+    const dx = x - tw / 2 + rng() * tw;
+    g.fillRect(dx, y + size * 0.3, 2 + rng() * 3, size * (0.15 + rng() * 0.5));
+  }
+}
+
+function fitFont(g, text, size, maxW, bold = true) {
+  let s = size;
+  g.font = `${bold ? 'bold ' : ''}${s}px ${FONT}`;
+  while (g.measureText(text).width > maxW && s > 10) { s -= 1; g.font = `${bold ? 'bold ' : ''}${s}px ${FONT}`; }
+  return s;
+}
+
+function panelBackground(w, h, accent = '#7a0c0c') {
+  return canvasPlane(w, h, (g, cw, ch) => {
+    const grd = g.createLinearGradient(0, 0, 0, ch);
+    grd.addColorStop(0, 'rgba(14,8,8,0.94)'); grd.addColorStop(1, 'rgba(4,2,2,0.96)');
+    g.fillStyle = grd; g.fillRect(0, 0, cw, ch);
+    // grime noise
+    for (let i = 0; i < cw * ch / 90; i++) {
+      g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '90,0,0'},${Math.random() * 0.05})`;
+      g.fillRect(Math.random() * cw, Math.random() * ch, 2, 2);
+    }
+    // scanlines
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let y = 0; y < ch; y += 4) g.fillRect(0, y, cw, 1);
+    // inner red glow border
+    g.shadowColor = accent; g.shadowBlur = 26;
+    g.strokeStyle = accent; g.lineWidth = 5; g.strokeRect(14, 14, cw - 28, ch - 28);
+    g.shadowBlur = 0;
+    g.strokeStyle = 'rgba(255,60,40,0.25)'; g.lineWidth = 1; g.strokeRect(24, 24, cw - 48, ch - 48);
+    // blood smear in a corner
+    g.fillStyle = 'rgba(110,0,0,0.35)';
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(cw - 60 - i * 9, 46 + i * 6, 26 - i * 3, 8, 0.4, 0, 7); g.fill(); }
+  });
+}
+
+function buttonTexture(w, h, label, hover, sub) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * PX); c.height = Math.round(h * PX);
+  const g = c.getContext('2d'); const cw = c.width, ch = c.height;
+  const grd = g.createLinearGradient(0, 0, 0, ch);
+  if (hover) { grd.addColorStop(0, '#5a1010'); grd.addColorStop(1, '#2a0404'); }
+  else { grd.addColorStop(0, '#2b2a28'); grd.addColorStop(1, '#141312'); }
+  g.fillStyle = grd; g.fillRect(0, 0, cw, ch);
+  // bevel
+  g.fillStyle = hover ? 'rgba(255,140,120,0.35)' : 'rgba(255,255,255,0.12)'; g.fillRect(0, 0, cw, 3); g.fillRect(0, 0, 3, ch);
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, ch - 4, cw, 4); g.fillRect(cw - 4, 0, 4, ch);
+  // rivets
+  g.fillStyle = hover ? '#c46a5a' : '#6d6a64';
+  for (const [x, y] of [[12, 12], [cw - 14, 12], [12, ch - 14], [cw - 14, ch - 14]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+  if (hover) { g.strokeStyle = '#ff4a2a'; g.lineWidth = 3; g.shadowColor = '#ff2200'; g.shadowBlur = 14; g.strokeRect(4, 4, cw - 8, ch - 8); g.shadowBlur = 0; }
+  // label
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const size = Math.round(ch * (sub ? 0.38 : 0.46));
+  fitFont(g, label, size, cw * 0.86);
+  g.fillStyle = hover ? '#fff1e0' : '#d8d2c4';
+  if (hover) { g.shadowColor = '#ff3a1a'; g.shadowBlur = 10; }
+  g.fillText(label, cw / 2, sub ? ch * 0.38 : ch / 2 + 1);
+  g.shadowBlur = 0;
+  if (sub) { fitFont(g, sub, Math.round(ch * 0.26), cw * 0.86, false); g.fillStyle = hover ? '#ffb08a' : '#ff8a1e'; g.fillText(sub, cw / 2, ch * 0.74); }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
+  return tex;
+}
+
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+
+export function createMenu({ scene, camera, audio, renderer } = {}) {
+  const root = new THREE.Group(); root.visible = false; root.name = 'menu';
+  scene.add(root);
+  const content = new THREE.Group(); root.add(content);
+
+  const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2 };
+  try {
+    const saved = JSON.parse(localStorage.getItem('dlii-settings') || 'null');
+    if (saved && typeof saved === 'object') {
+      if ([10, 20, 30].includes(saved.floors)) settings.floors = saved.floors;
+      if (typeof saved.snapTurn === 'boolean') settings.snapTurn = saved.snapTurn;
+      if ([0.8, 1.2, 1.7].includes(saved.moveSpeed)) settings.moveSpeed = saved.moveSpeed;
+    }
+  } catch (e) { /* storage unavailable */ }
+  function saveSettings() { try { localStorage.setItem('dlii-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+
+  let buttons = [];       // { mesh, plate, texN, texH, onClick, hovered }
+  let flickers = [];      // meshes whose opacity flickers
+  let screen = 'title', data = {}, hovered = null, t = 0, glitchT = 0;
+
+  function clear() {
+    for (const ch of content.children.slice()) { content.remove(ch); disposeTree(ch); }
+    buttons = []; flickers = []; hovered = null;
+  }
+
+  function addBackground(h) {
+    const bg = panelBackground(W, h); bg.renderOrder = ORDER; content.add(bg);
+    // thin dark backing box so the panel reads as a physical slab
+    const slab = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x050303, depthTest: false, depthWrite: false, fog: false, transparent: true, opacity: 0.9 }));
+    slab.scale.set(W + 0.03, h + 0.03, 0.02); slab.position.z = -0.012; slab.renderOrder = ORDER - 1; content.add(slab);
+  }
+
+  function addTitle(text, y, size = 0.15, color = '#c21b1b', flicker = true) {
+    const h = size * 1.6;
+    const m = canvasPlane(W - 0.06, h, (g, cw, ch) => {
+      const s = fitFont(g, text, Math.round(size * PX), cw * 0.94);
+      distressedText(g, text, cw / 2, ch / 2, s, color);
+    });
+    m.position.set(0, y, 0.002); m.renderOrder = ORDER + 2;
+    content.add(m);
+    if (flicker) flickers.push(m);
+    return m;
+  }
+
+  // lines: [{text, size(m), color, bold}]
+  function addText(lines, y, h, align = 'center') {
+    const m = canvasPlane(W - 0.1, h, (g, cw, ch) => {
+      let total = 0; for (const l of lines) total += (l.size || 0.04) * PX * 1.3 + (l.gap || 0) * PX;
+      let yy = (ch - total) / 2;
+      g.textBaseline = 'top';
+      for (const l of lines) {
+        const s = fitFont(g, l.text, Math.round((l.size || 0.04) * PX), cw * 0.94, l.bold !== false);
+        g.textAlign = align; g.fillStyle = l.color || '#d8d2c4';
+        if (l.glow) { g.shadowColor = l.glow; g.shadowBlur = 12; }
+        g.fillText(l.text, align === 'left' ? cw * 0.04 : cw / 2, yy);
+        g.shadowBlur = 0;
+        yy += (l.size || 0.04) * PX * 1.3 + (l.gap || 0) * PX;
+      }
+    });
+    m.position.set(0, y, 0.002); m.renderOrder = ORDER + 2;
+    content.add(m);
+    return m;
+  }
+
+  function addButton(label, y, onClick, { w = 0.62, h = 0.105, x = 0, sub = null } = {}) {
+    const texN = buttonTexture(w, h, label, false, sub), texH = buttonTexture(w, h, label, true, sub);
+    const plate = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false, fog: false, transparent: true, opacity: 0.85 }));
+    plate.scale.set(w + 0.014, h + 0.014, 0.018); plate.renderOrder = ORDER + 2;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: texN, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+    face.position.z = 0.0095; face.renderOrder = ORDER + 3;
+    const btn = new THREE.Group(); btn.position.set(x, y, 0.012);
+    btn.add(plate, face); content.add(btn);
+    const b = { group: btn, face, plate, texN, texH, onClick, label };
+    face.userData.btn = b; plate.userData.btn = b;
+    buttons.push(b);
+    return b;
+  }
+
+  function setHovered(b) {
+    if (hovered === b) return;
+    if (hovered) { hovered.face.material.map = hovered.texN; hovered.group.scale.setScalar(1); hovered.group.position.z = 0.012; }
+    hovered = b;
+    if (b) {
+      b.face.material.map = b.texH; b.group.scale.setScalar(1.05); b.group.position.z = 0.03;
+      if (audio && audio.ready && audio._tone) { try { audio._tone(audio._plain(0.15), audio.now, 0.05, { type: 'square', f: 880, vol: 0.05 }); } catch (e) { /* ignore */ } }
+    }
+  }
+
+  function nav(fn) { if (audio && audio.click) audio.click(); fn(); }
+  const act = (a) => () => menu.onAction(a);
+
+  // ---------------- screens ----------------
+  function buildTitle() {
+    const h = 1.0;
+    addBackground(h);
+    addTitle("DON'T LET IT IN", 0.36, 0.13);
+    addText([{ text: '— 20 floors down. Something is waiting on every one. —', size: 0.026, color: '#9a8f86', bold: false }], 0.245, 0.05);
+    let y = 0.13;
+    addButton('START', y, act('start'), { h: 0.12 }); y -= 0.135;
+    addButton('HOW TO PLAY', y, () => nav(() => render('howto'))); y -= 0.125;
+    addButton('SETTINGS', y, () => nav(() => render('settings'))); y -= 0.125;
+    if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
+    addText([{ text: `Floors: ${settings.floors}   ·   Headphones recommended`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
+  }
+
+  function buildHowTo() {
+    const h = 1.0;
+    addBackground(h);
+    addTitle('HOW TO PLAY', 0.39, 0.085, '#d23a1a');
+    addText([
+      { text: 'The doors open on every floor.', size: 0.03 },
+      { text: 'Someone walks toward you.', size: 0.03, gap: 0.02 },
+      { text: 'Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
+      { text: 'If it is NOT human, press CLOSE.', size: 0.034, color: '#ff8a1e', glow: '#802000', gap: 0.025 },
+      { text: 'CLOSE: touch it, or point + pull the trigger', size: 0.029, color: '#b8ada0' },
+      { text: 'Left stick: walk     Right stick: turn', size: 0.029, color: '#b8ada0' },
+      { text: 'B / Y: pause         (PC: WASD, click, Esc)', size: 0.029, color: '#b8ada0', gap: 0.02 },
+      { text: 'Look closely. Some of them are very good at it.', size: 0.027, color: '#a33', bold: false },
+    ], 0.02, 0.62);
+    addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
+  }
+
+  function buildSettings() {
+    const h = 1.0;
+    addBackground(h);
+    addTitle('SETTINGS', 0.39, 0.085, '#d23a1a');
+    const speedName = { 0.8: 'SLOW', 1.2: 'NORMAL', 1.7: 'FAST' };
+    let y = 0.2;
+    addButton('FLOORS', y, () => nav(() => {
+      settings.floors = settings.floors === 10 ? 20 : settings.floors === 20 ? 30 : 10; saveSettings(); render('settings');
+    }), { w: 0.7, h: 0.12, sub: `< ${settings.floors} >` }); y -= 0.145;
+    addButton('TURNING', y, () => nav(() => { settings.snapTurn = !settings.snapTurn; saveSettings(); render('settings'); }),
+      { w: 0.7, h: 0.12, sub: `< ${settings.snapTurn ? 'SNAP' : 'SMOOTH'} >` }); y -= 0.145;
+    addButton('WALK SPEED', y, () => nav(() => {
+      settings.moveSpeed = settings.moveSpeed === 0.8 ? 1.2 : settings.moveSpeed === 1.2 ? 1.7 : 0.8; saveSettings(); render('settings');
+    }), { w: 0.7, h: 0.12, sub: `< ${speedName[settings.moveSpeed] || 'NORMAL'} >` }); y -= 0.16;
+    addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.25, 0.05);
+    addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
+  }
+
+  function buildPause() {
+    const h = 0.78;
+    addBackground(h);
+    addTitle('PAUSED', 0.27, 0.1, '#c21b1b');
+    let y = 0.1;
+    addButton('RESUME', y, act('resume')); y -= 0.13;
+    addButton('RESTART', y, act('restart')); y -= 0.13;
+    addButton('MAIN MENU', y, act('title'));
+  }
+
+  function statsLines(s = {}) {
+    return [
+      { text: `Humans saved: ${s.saved ?? 0}`, size: 0.032, color: '#9fd39f' },
+      { text: `Humans left behind: ${s.leftBehind ?? 0}`, size: 0.032, color: (s.leftBehind ?? 0) ? '#e07a5a' : '#9fd39f' },
+      { text: `Monsters stopped: ${s.blocked ?? 0}`, size: 0.032, color: '#ff8a1e' },
+    ];
+  }
+
+  function buildGameOver() {
+    const h = 1.02;
+    addBackground(h);
+    addTitle('YOU LET IT IN', 0.37, 0.12, '#d01010');
+    addText([
+      { text: `Floor ${data.floor ?? '?'}   —   ${data.name || 'It'}`, size: 0.036, color: '#e8e0c8' },
+    ], 0.235, 0.07);
+    // hint box
+    const hint = canvasPlane(W - 0.14, 0.13, (g, cw, ch) => {
+      g.fillStyle = 'rgba(80,10,0,0.55)'; g.fillRect(0, 0, cw, ch);
+      g.strokeStyle = '#ff8a1e'; g.lineWidth = 3; g.strokeRect(2, 2, cw - 4, ch - 4);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      fitFont(g, 'WHAT GAVE IT AWAY', Math.round(0.022 * PX), cw * 0.9);
+      g.fillStyle = '#c9a080'; g.fillText('WHAT GAVE IT AWAY', cw / 2, ch * 0.27);
+      const t = data.hint || 'It was not human.';
+      fitFont(g, t, Math.round(0.034 * PX), cw * 0.93);
+      g.fillStyle = '#ffb060'; g.shadowColor = '#ff4000'; g.shadowBlur = 10;
+      g.fillText(t, cw / 2, ch * 0.66); g.shadowBlur = 0;
+    });
+    hint.position.set(0, 0.11, 0.002); hint.renderOrder = ORDER + 2; content.add(hint);
+    addText(statsLines(data.stats), -0.07, 0.2);
+    addButton('TRY AGAIN', -0.255, act('restart'), { w: 0.5, x: -0.28 });
+    addButton('MAIN MENU', -0.255, act('title'), { w: 0.5, x: 0.28 });
+    addText([{ text: 'It is still in the elevator with you.', size: 0.02, color: '#5a1a1a', bold: false }], -0.42, 0.05);
+  }
+
+  function buildWin() {
+    const h = 1.0;
+    addBackground(h);
+    addTitle('YOU MADE IT OUT', 0.36, 0.11, '#e8e0c8', true);
+    const s = data.stats || {};
+    let ending;
+    if ((s.leftBehind ?? 0) === 0) ending = { text: 'Nobody was left behind. The night air has never felt so good.', color: '#9fd39f' };
+    else if (s.leftBehind >= 3) ending = { text: 'You can still hear them knocking. Was it worth it?', color: '#d01010' };
+    else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
+    addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.08, 0.34);
+    addButton('PLAY AGAIN', -0.22, act('restart'), { w: 0.5, x: -0.28 });
+    addButton('MAIN MENU', -0.22, act('title'), { w: 0.5, x: 0.28 });
+  }
+
+  function render(s) {
+    clear();
+    screen = s;
+    ({ title: buildTitle, howto: buildHowTo, settings: buildSettings, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
+  }
+
+  const _v = new THREE.Vector3();
+  function pick(raycaster) {
+    if (!root.visible || !buttons.length) return null;
+    root.updateMatrixWorld(true);
+    const meshes = []; for (const b of buttons) meshes.push(b.face);
+    const hit = raycaster.intersectObjects(meshes, false)[0];
+    return hit ? hit.object.userData.btn : null;
+  }
+
+  const menu = {
+    settings,
+    onAction: () => {},
+    get visible() { return root.visible; },
+    get screen() { return screen; },
+    group: root,
+    show(s, d = {}) { data = d || {}; root.visible = true; render(s); },
+    hide() { root.visible = false; setHovered(null); },
+    place(pos, dir) {
+      let dist = 1.1;
+      if (camera && !(renderer && renderer.xr && renderer.xr.isPresenting) && camera.isPerspectiveCamera) {
+        const halfW = (W + 0.1) / 2, halfH = 0.56;
+        const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        dist = Math.max(1.1, halfW / (tv * camera.aspect), halfH / tv);
+      }
+      root.position.copy(pos).addScaledVector(dir, dist);
+      root.position.y = pos.y - 0.08;
+      root.lookAt(pos.x, root.position.y, pos.z);
+    },
+    hover(raycaster) { const b = pick(raycaster); setHovered(b); return !!b; },
+    select(raycaster) {
+      const b = pick(raycaster);
+      if (!b) return false;
+      setHovered(b);
+      b.onClick();
+      return true;
+    },
+    update(dt) {
+      if (!root.visible) return;
+      t += dt; glitchT -= dt;
+      // title flicker: mostly steady, occasional stutter
+      let k = 0.88 + Math.sin(t * 7.3) * 0.05 + Math.sin(t * 23.1) * 0.03;
+      if (glitchT < 0 && Math.random() < dt * 0.6) glitchT = 0.12;
+      if (glitchT > 0) k = Math.random() < 0.5 ? 0.25 : 1;
+      for (const m of flickers) {
+        m.material.opacity = k;
+        m.position.x = glitchT > 0 ? (Math.random() - 0.5) * 0.012 : 0;
+      }
+      if (hovered) hovered.plate.material.opacity = 0.7 + Math.sin(t * 8) * 0.15;
+    },
+  };
+  return menu;
+}

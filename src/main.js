@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { setSnapRes, makeRng } from './psx.js';
 import { audio } from './audio.js';
 import { buildElevator } from './elevator.js';
-import { buildCorridor, buildLobby, THEMES, COR } from './corridor.js';
+import { buildCorridor, THEMES, COR } from './corridor.js';
+import { buildPatio } from './patio.js';
+import { createMenu } from './menu.js';
 import { makeTextPanel } from './ui.js';
 import { walkCycle, idlePose } from './humanoid.js';
 import { MONSTERS, HUMANS } from './visitors/index.js';
@@ -12,7 +14,7 @@ import { createHands } from './hands.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
-const START_FLOOR = 20;
+let START_FLOOR = 20; // set from the menu's floors setting when a run starts
 
 // ---------------- renderer / scene ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
@@ -75,8 +77,8 @@ function rayFrom(obj) {
 function hitsClose() { return raycaster.intersectObject(elev.closeHit, false).length > 0; }
 function onSelect(src) {
   audio.init();
-  if (game.state === 'intro' || game.state === 'gameover' || game.state === 'win') { game.next(); return; }
   if (src) rayFrom(src);
+  if (menu.visible) { menu.select(raycaster); return; }
   if (hitsClose()) game.pressClose();
 }
 
@@ -96,12 +98,21 @@ window.addEventListener('pointerup', (e) => {
     audio.init();
     const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
-    if (game.state === 'intro' || game.state === 'gameover' || game.state === 'win') game.next();
+    if (menu.visible) menu.select(raycaster);
     else if (hitsClose()) game.pressClose();
   }
 });
+const keys = new Set();
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' || e.code === 'KeyC') { audio.init(); onSelect(null); if (game.state === 'open') game.pressClose(); }
+  keys.add(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
+  if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('pointermove', (e) => {
+  if (renderer.xr.isPresenting || !menu.visible) return;
+  raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  menu.hover(raycaster);
 });
 window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
@@ -138,26 +149,31 @@ const game = {
   intro() {
     this.setState('intro');
     warmup();
-    this.showPanel([
-      { text: "DON'T LET IT IN", size: 58, color: '#c21b1b', gap: 18 },
-      { text: 'You are going down. 20 floors.', size: 26 },
-      { text: 'On every floor the doors open.', size: 26 },
-      { text: 'Something walks toward you.', size: 26, gap: 14 },
-      { text: 'Let HUMANS in.', size: 30, color: '#e8e0c8' },
-      { text: 'If it is NOT human, press CLOSE.', size: 30, color: '#ff8a1e', gap: 14 },
-      { text: 'Point at the CLOSE button and pull the trigger', size: 20, color: '#999' },
-      { text: '(or touch it with your hand)', size: 20, color: '#999', gap: 18 },
-      { text: '— pull the trigger to begin —', size: 24, color: '#ccc' },
-    ]);
+    this.openMenu('title');
+  },
+
+  openMenu(screen, data) {
+    panel.mesh.visible = false;
+    menu.show(screen, data);
+    camera.getWorldPosition(camWorld);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+    dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1); dir.normalize();
+    menu.place(camWorld.clone(), dir);
+  },
+
+  pause() {
+    if (this.paused || ['intro', 'gameover', 'win', 'jumpscare'].includes(this.state)) return;
+    this.paused = true; audio.setMoving(false); this.openMenu('pause');
   },
 
   buildSchedule() {
     const rng = makeRng(this.seed);
     const n = START_FLOOR - 1; // floors 20..2
     const kinds = [];
-    for (let i = 0; i < 8; i++) kinds.push('human');
-    for (let i = 0; i < 9; i++) kinds.push('monster');
-    for (let i = 0; i < n - 17; i++) kinds.push('empty');
+    const nH = Math.round(n * 0.42), nM = Math.round(n * 0.47);
+    for (let i = 0; i < nH; i++) kinds.push('human');
+    for (let i = 0; i < nM; i++) kinds.push('monster');
+    while (kinds.length < n) kinds.push('empty');
     for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
     // first floor is a human, second a monster (teach the rules)
     const fix = (idx, k) => { const j = kinds.indexOf(k, idx); if (j >= 0) [kinds[idx], kinds[j]] = [kinds[j], kinds[idx]]; };
@@ -187,13 +203,15 @@ const game = {
     const entry = this.schedule.find((e) => e.floor === floor);
     const rng = makeRng(entry ? entry.seed : floor * 77);
     const themes = Object.keys(THEMES);
-    const c = floor === 1 ? buildLobby(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor });
+    const c = floor === 1 ? buildPatio(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor });
     c.floor = floor;
     scene.add(c.group);
     return c;
   },
 
   start() {
+    START_FLOOR = menu.settings.floors || 20;
+    menu.hide(); this.paused = false;
     this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0 };
     for (const p of this.passengers) p.inst.object.removeFromParent();
     this.passengers = [];
@@ -215,6 +233,13 @@ const game = {
 
   next() {
     if (this.state === 'intro' || this.state === 'gameover' || this.state === 'win') { audio.click(); this.start(); }
+  },
+
+  toTitle() {
+    for (const p of this.passengers) p.inst.object.removeFromParent();
+    this.passengers = []; this.clearVisitor(); this.scare = null;
+    this.paused = false; this.doorTarget = 0; elev.setLight(1); audio.setDread(0); audio.setMoving(false);
+    this.intro();
   },
 
   descend() {
@@ -337,7 +362,7 @@ const game = {
     if (v && !v.entered) {
       if (v.def.kind === 'monster') this.stats.blocked++; else this.stats.leftBehind++;
       this.callPhase(v, 'rejected');
-      v.slam = { t: 0, cool: 0.4, contact: false };
+      v.slam = { t: 0, cool: 0.4 };
     }
   },
 
@@ -381,50 +406,112 @@ const game = {
     audio.setDread(Math.max(0.1, 1 - s.dist / 12) * (v.def.kind === 'monster' ? 1 : 0.4));
   },
 
-  /** Closed (or closing) doors are solid: push the whole visitor (arms, heads, props) back outside. */
+  /** Closed (or closing) doors are solid: anything crossing the door's outer face is pushed back out and
+   *  the push is kept (v.z moves too), so a body resting on the door doesn't bounce frame to frame. */
   doorCollide(v) {
-    if (this.doorT > 0.97 && this.state !== 'closing' && this.state !== 'descending') return v.contact = false;
+    const blocking = !(this.doorT > 0.97 && this.state !== 'closing' && this.state !== 'descending');
+    if (!blocking) { v.contact = false; return false; }
     const o = v.inst.object;
     o.updateMatrixWorld(true);
     visBox.setFromObject(o);
     const over = visBox.max.z - DOOR_FACE_Z;
-    v.contact = over > -0.01;
-    if (over > 0) {
-      o.position.z -= over;
-      if (!v.inst.ownsTransform) v.z -= over;
-    }
+    if (over > 0) { o.position.z -= over; if (!v.inst.ownsTransform) v.z -= over; }
+    v.contact = over > -0.035;
     return v.contact;
   },
 
-  /** Door shut in its face: monsters throw themselves at the door, humans come up and knock. */
+  /** How this visitor treats a door shut in its face. */
+  attackStyle(v) {
+    if (v.def.kind !== 'monster') return 'human';
+    if (v.def.doorAttack) return v.def.doorAttack;
+    const id = v.def.id;
+    if (['open-face', 'butcher', 'hollow', 'backwards'].includes(id)) return 'blood';   // already bleeding
+    if (['crawler', 'spider-arms', 'tall-man', 'neck-snap', 'rider'].includes(id)) return 'scratch';
+    return 'press'; // smiler, twins, stare, floater, backknees: stand at the glass, breathe, stare, tap
+  },
+
+  /** Door shut in its face. */
   updateRejected(v, dt) {
     const sl = v.slam; if (!sl) return;
     sl.t += dt; sl.cool -= dt;
     if (this.doorT > 0.35 || this.travel > 1.6) return; // wait for the doors; stop once we're away
-    const monster = v.def.kind === 'monster';
-    if (v.inst.ownsTransform) { // can't drive it: just make noise against the door now and then
-      if (sl.cool <= 0) { sl.cool = monster ? 1.4 : 2.5; this.doorImpact(v, monster); }
+    const style = sl.style || (sl.style = this.attackStyle(v));
+    const own = v.inst.ownsTransform;
+    const h = v.inst.h, poseArms = h && v.inst.gait !== 'custom';
+
+    if (style === 'human') {
+      // walk up, knock a few times, then give up and walk away
+      if (!sl.giveUp && sl.t > 6.5) sl.giveUp = true;
+      if (sl.giveUp) {
+        if (!own) {
+          v.inst.object.rotation.y += (Math.PI - v.inst.object.rotation.y) * Math.min(1, dt * 3);
+          if (sl.t > 7.2) { v.z -= 0.8 * dt; v.moving = true; }
+        }
+        return;
+      }
+      if (!v.contact && !own && v.z < DOOR_FACE_Z - 0.34) { v.z += 0.6 * dt; v.moving = true; return; }
+      if (poseArms) { // knocking arm
+        const k = Math.sin(sl.t * 9) > 0.3 ? 1 : 0;
+        h.armR.shoulder.rotation.x = -1.35; h.armR.elbow.rotation.x = -0.9 - k * 0.35;
+      }
+      if (sl.cool <= 0) { sl.cool = 2.3 + Math.random(); this.doorImpact(v, 'knock'); }
       return;
     }
-    if (sl.cool > 0) { v.z -= (monster ? 0.35 : 0.1) * dt; return; } // backing off before the next hit
-    v.z += (monster ? 3.2 : 0.7) * dt; v.moving = !monster;
-    if (v.contact) {
-      this.doorImpact(v, monster);
-      sl.cool = monster ? 0.6 + Math.random() * 0.9 : 2.2 + Math.random();
+    if (style === 'press') {
+      // creep up until the face almost touches the glass, then stay there breathing and staring
+      if (!own && !v.contact) { v.z += 0.35 * dt; v.moving = true; }
+      if (v.contact && sl.cool <= 0) {
+        sl.cool = 1.6 + Math.random() * 1.2;
+        this.doorImpact(v, Math.random() < 0.35 ? 'tap' : 'breathe');
+      }
+      return;
     }
+    if (style === 'scratch') {
+      if (!own && !v.contact) { v.z += 1.4 * dt; v.moving = true; }
+      if (poseArms) { // claws up on the glass, raking down
+        const r = Math.sin(sl.t * 5);
+        h.armL.shoulder.rotation.x = -2.0 + r * 0.25; h.armR.shoulder.rotation.x = -2.0 - r * 0.25;
+        h.armL.elbow.rotation.x = -0.5; h.armR.elbow.rotation.x = -0.5;
+      }
+      if (v.contact && sl.cool <= 0) { sl.cool = 0.9 + Math.random() * 0.8; this.doorImpact(v, 'scratch'); }
+      return;
+    }
+    // 'blood' (and default): throw itself at the door, back off, again
+    if (own) { if (sl.cool <= 0) { sl.cool = 1.4; this.doorImpact(v, 'slam'); } return; }
+    if (sl.cool > 0) { v.z -= 0.35 * dt; return; }
+    v.z += 3.2 * dt;
+    if (poseArms) { h.armL.shoulder.rotation.x = h.armR.shoulder.rotation.x = -1.7; }
+    if (v.contact) { this.doorImpact(v, 'slam'); sl.cool = 0.6 + Math.random() * 0.9; }
   },
 
-  doorImpact(v, monster) {
-    const p = v.inst.object.getWorldPosition(new THREE.Vector3());
-    p.z = DOOR_FACE_Z;
-    if (monster) {
-      audio.bang(p); this.doorShake = 0.4;
-      if (Math.random() < 0.45) elev.addHandprint();
-      if (Math.random() < 0.5) elev.setLight(0.3);
-      try { v.inst.onPhase && v.inst.onPhase('slam', this.sInfo(v)); } catch (e) { /* optional hook */ }
-    } else {
-      audio.knock(p, 3); this.doorShake = 0.08;
+  /** Where on the glass this visitor touches (head height, its x). */
+  contactPoint(v) {
+    const p = new THREE.Vector3();
+    if (v.inst.h) v.inst.h.head.getWorldPosition(p); else { v.inst.object.getWorldPosition(p); p.y = 1.5; }
+    return p;
+  },
+
+  doorImpact(v, kind) {
+    const c = this.contactPoint(v);
+    const p = new THREE.Vector3(c.x, c.y, DOOR_FACE_Z);
+    const bleeds = this.attackStyle(v) === 'blood';
+    if (kind === 'slam') {
+      audio.bang(p); this.doorShake = 0.4; this.fearPulse = 1;
+      if (bleeds && (!v.bled || Math.random() < 0.5)) { v.bled = true; elev.addDecal('blood', c.x, c.y - 0.05); }
+      if (Math.random() < 0.4) elev.setLight(0.3);
+    } else if (kind === 'scratch') {
+      audio.scrape ? audio.scrape(p) : audio.crack(p);
+      this.doorShake = 0.12; this.fearPulse = 0.7;
+      if (Math.random() < 0.7) elev.addDecal('scratch', c.x, c.y - 0.1);
+    } else if (kind === 'breathe') {
+      audio.breath(p); elev.addDecal('fog', c.x, c.y - 0.04);
+    } else if (kind === 'tap') {
+      audio.knock(p, 1); this.doorShake = 0.05;
+      if (Math.random() < 0.5) elev.addDecal('smudge', c.x, c.y);
+    } else if (kind === 'knock') {
+      audio.knock(p, 3); this.doorShake = 0.06;
     }
+    try { v.inst.onPhase && v.inst.onPhase('slam', this.sInfo(v)); } catch (e) { /* optional hook */ }
   },
 
   boardPassenger(v) {
@@ -441,6 +528,45 @@ const game = {
     setTimeout(() => { if (this.state === 'open') { this.setState('closing'); this.doorTarget = 0; audio.door(); } }, 1400);
   },
 
+  /** Little signs of life + fear reactions for people riding with you. */
+  passengerLife(p, h, o, dt) {
+    const f = p.fear || 0;
+    camera.getWorldPosition(camWorld);
+    // where to look: the threat when scared, otherwise now and then at the player
+    p.lookT = (p.lookT || 0) - dt;
+    if (p.lookT <= 0) { p.lookT = 2 + Math.random() * 4; p.lookAtPlayer = Math.random() < 0.45; p.lookOff = (Math.random() - 0.5) * 0.8; }
+    let target = null;
+    if (f > 0.2 && this.visitor) target = this.visitor.inst.object.position;
+    else if (f > 0.2) target = new THREE.Vector3(0, 1.5, -1.1);
+    else if (p.lookAtPlayer) target = camWorld;
+    let yawRel = p.lookOff * 0.5;
+    if (target) {
+      const ang = Math.atan2(target.x - o.position.x, target.z - o.position.z);
+      yawRel = ((ang - o.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    }
+    if (f > 0.3 && !p.inst.ownsTransform) { // turn the whole body toward the threat
+      o.rotation.y += Math.max(-dt * 3, Math.min(dt * 3, yawRel * 0.5));
+      yawRel *= 0.5;
+    }
+    p.headYaw = (p.headYaw || 0) + (Math.max(-1.1, Math.min(1.1, yawRel)) - (p.headYaw || 0)) * Math.min(1, dt * 3);
+    h.head.rotation.y = p.headYaw;
+    if (f > 0.05) {
+      // arms up to protect the face, head pulled back, trembling
+      const k = f;
+      h.armL.shoulder.rotation.x += (-1.25 - h.armL.shoulder.rotation.x) * k;
+      h.armR.shoulder.rotation.x += (-1.25 - h.armR.shoulder.rotation.x) * k;
+      h.armL.elbow.rotation.x += (-1.6 - h.armL.elbow.rotation.x) * k;
+      h.armR.elbow.rotation.x += (-1.6 - h.armR.elbow.rotation.x) * k;
+      h.armL.shoulder.rotation.z = -0.25 * k; h.armR.shoulder.rotation.z = 0.25 * k;
+      h.head.rotation.x = -0.15 * k + Math.sin(p.t * 37) * 0.02 * k;
+      h.torso.rotation.z = Math.sin(p.t * 41) * 0.015 * k;
+      h.torso.rotation.x = 0.12 * k; // hunched
+      if (h.legL && h.legR) { h.legL.knee.rotation.x = 0.25 * k; h.legR.knee.rotation.x = 0.25 * k; h.hips.position.y = 0.95 - 0.04 * k; }
+    } else {
+      h.head.rotation.x = Math.sin(p.t * 0.6) * 0.04; // breathing / looking around
+    }
+  },
+
   passengerLeave(p) { p.state = 'leaving'; try { p.inst.onPhase && p.inst.onPhase('leaving', {}); } catch (e) { /* ignore */ } },
 
   updatePassengers(dt) {
@@ -448,6 +574,18 @@ const game = {
       const o = p.inst.object, h = p.inst.h;
       p.t += dt;
       let tx, tz;
+      // ---- fear: a monster in view (subtle ones only up close) or something hitting the door ----
+      const v = this.visitor;
+      let want = (this.fearPulse || 0);
+      if (v && v.def.kind === 'monster' && this.doorT > 0.3 && !v.entered) {
+        const range = [0, 14, 8, 4][v.def.difficulty || 2];
+        const d = Math.hypot(v.inst.object.position.x - o.position.x, v.inst.object.position.z - o.position.z);
+        if (d < range) want = Math.max(want, Math.min(1, (range - d) / (range * 0.5)));
+      }
+      if (this.state === 'jumpscare') want = 1;
+      const prevFear = p.fear || 0;
+      p.fear = prevFear + (want - prevFear) * Math.min(1, dt * (want > prevFear ? 4 : 0.5));
+      if (prevFear < 0.6 && p.fear >= 0.6 && (!p.gaspT || p.t - p.gaspT > 4)) { p.gaspT = p.t; audio.gasp ? audio.gasp(o.position) : audio.breath(o.position); }
       if (p.state === 'walking') { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
       else if (p.state === 'leaving') { tx = 0; tz = p.z < -0.9 ? -12 : -1.2; }
       else { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
@@ -470,11 +608,19 @@ const game = {
         }
         if (h && p.inst.gait !== 'custom') idlePose(h, p.t);
       }
+      // backing away toward the rear wall when scared
+      if (p.state === 'standing' && p.fear > 0.05 && !p.inst.ownsTransform) {
+        const [sx, sz] = PASSENGER_SPOTS[p.spot];
+        const backZ = Math.min(0.84, sz + 0.25 * p.fear);
+        p.z += (backZ - p.z) * Math.min(1, dt * 2);
+        p.x += (sx * (1 + 0.1 * p.fear) - p.x) * Math.min(1, dt * 2);
+      }
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
       // once out of the cabin they belong to that storey and ride away with it
       if (p.state === 'leaving' && p.z < -1.3 && this.corridor && o.parent !== this.corridor.group) this.corridor.group.attach(o);
       if (p.state === 'leaving' && (p.z < -10 || this.state === 'descending')) { this.passengers.splice(this.passengers.indexOf(p), 1); if (p.z < -10) o.removeFromParent(); }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera }); } catch (e) { /* ignore */ }
+      if (h && p.state === 'standing') this.passengerLife(p, h, o, dt);
     }
   },
 
@@ -518,31 +664,14 @@ const game = {
       this.setState('gameover');
       audio.setDread(0.3);
       const d = sc.v.def;
-      this.showPanel([
-        { text: 'YOU LET IT IN', size: 60, color: '#c21b1b', gap: 16 },
-        { text: `Floor ${this.floor}  —  ${d.name || 'It'}`, size: 28, color: '#ddd', gap: 10 },
-        { text: d.hint || 'It was not human.', size: 24, color: '#ff8a1e', gap: 18 },
-        { text: `Humans saved: ${this.stats.saved}   Monsters stopped: ${this.stats.blocked}`, size: 22, color: '#aaa', gap: 20 },
-        { text: '— pull the trigger to try again —', size: 24, color: '#ccc' },
-      ]);
+      this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: d.hint || 'It was not human.', stats: { ...this.stats } });
     }
   },
 
   win() {
     this.setState('win');
     audio.setDread(0);
-    const s = this.stats;
-    const lines = [
-      { text: 'GROUND FLOOR', size: 54, color: '#e8e0c8', gap: 14 },
-      { text: 'You made it down.', size: 28, gap: 16 },
-      { text: `Humans saved: ${s.saved}`, size: 26, color: '#9fd39f' },
-      { text: `Humans left behind: ${s.leftBehind}`, size: 26, color: s.leftBehind ? '#e07a5a' : '#9fd39f' },
-      { text: `Monsters stopped: ${s.blocked}`, size: 26, color: '#ff8a1e', gap: 16 },
-    ];
-    if (s.leftBehind >= 3) lines.push({ text: 'Was it worth it? They are still knocking.', size: 22, color: '#c21b1b', gap: 14 });
-    else if (s.leftBehind === 0) lines.push({ text: 'Nobody was left behind. Nobody you know of.', size: 22, color: '#aaa', gap: 14 });
-    lines.push({ text: '— pull the trigger to ride again —', size: 24, color: '#ccc' });
-    this.showPanel(lines, { border: '#2a3a5a' });
+    this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR });
   },
 
   applyCorridorLights() {
@@ -558,12 +687,15 @@ const game = {
   },
 
   update(dt) {
+    this.dtLast = dt;
     this.t += dt; this.stateT += dt;
     // doors
     const ds = dt / 1.3;
     if (this.doorT < this.doorTarget) this.doorT = Math.min(this.doorTarget, this.doorT + ds);
     else if (this.doorT > this.doorTarget) this.doorT = Math.max(this.doorTarget, this.doorT - ds);
     elev.setDoor(this.doorT);
+    elev.updateDecals(dt);
+    this.fearPulse = Math.max(0, (this.fearPulse || 0) - dt * 0.4);
     if (this.doorShake > 0) {
       this.doorShake = Math.max(0, this.doorShake - dt);
       const a = this.doorShake * 0.02;
@@ -607,6 +739,15 @@ const game = {
 };
 window.GAME = game;
 
+const menu = createMenu({ scene, camera, audio, renderer });
+menu.onAction = (action) => {
+  audio.click();
+  if (action === 'start' || action === 'restart') game.start();
+  else if (action === 'resume') { menu.hide(); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
+  else if (action === 'title') game.toTitle();
+  else if (action === 'exitvr') { const sess = renderer.xr.getSession(); if (sess) sess.end(); }
+};
+
 // Build every character + corridor once and compile their shaders up front, so nothing stalls mid-game
 // the first time a new kind of character or material appears.
 let warmed = false;
@@ -617,7 +758,7 @@ function warmup() {
     try { const inst = def.build(makeCtx(makeRng(7))); if (inst && inst.object) tmp.add(inst.object); } catch (e) { /* ignore */ }
   }
   for (const th of Object.keys(THEMES)) { const c = buildCorridor(th, makeRng(3), { floor: 5 }); tmp.add(c.group); }
-  tmp.add(buildLobby(makeRng(4)).group);
+  tmp.add(buildPatio(makeRng(4)).group);
   try { renderer.compile(scene, camera); } catch (e) { console.warn('warmup compile failed', e); }
   tmp.removeFromParent();
 }
@@ -625,25 +766,74 @@ function warmup() {
 // ---------------- hover + poke ----------------
 const pokePos = new THREE.Vector3(), btnPos = new THREE.Vector3();
 let pokeCooldown = 0;
+// ---- walking around inside the cabin ----
+const CAB_LIMIT = { x: 0.78, zMin: -0.82, zMax: 0.82 };
+const headW = new THREE.Vector3();
+let snapReady = true, pauseHeld = false;
+function clampPlayer() {
+  camera.getWorldPosition(headW);
+  const dx = Math.max(-CAB_LIMIT.x, Math.min(CAB_LIMIT.x, headW.x)) - headW.x;
+  const dz = Math.max(CAB_LIMIT.zMin, Math.min(CAB_LIMIT.zMax, headW.z)) - headW.z;
+  player.position.x += dx; player.position.z += dz;
+}
+function movePlayer(ax, ay, dt) { // ax/ay: -1..1 stick (y forward = -1)
+  if (Math.abs(ax) < 0.15 && Math.abs(ay) < 0.15) return;
+  const q = camera.getWorldQuaternion(new THREE.Quaternion());
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q); fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const sp = (menu.settings.moveSpeed || 1.2) * dt;
+  player.position.addScaledVector(fwd, -ay * sp).addScaledVector(right, ax * sp);
+}
+function turnPlayer(angle) { // rotate the dolly around the head so the view pivots in place
+  camera.getWorldPosition(headW);
+  player.position.sub(headW).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle).add(headW);
+  player.rotation.y += angle;
+}
+
 function updateInput(dt) {
   let hover = false;
   pokeCooldown -= dt;
   if (renderer.xr.isPresenting) {
     elev.closeHit.getWorldPosition(btnPos);
+    let pauseBtn = false;
     for (const c of controllers) {
+      const src = c.userData.input, gp = src && src.gamepad;
+      if (gp && !menu.visible && game.state !== 'jumpscare') {
+        const ax = gp.axes[2] || 0, ay = gp.axes[3] || 0;
+        if (src.handedness === 'left') movePlayer(ax, ay, dt);
+        else if (menu.settings.snapTurn !== false) {
+          if (Math.abs(ax) > 0.7 && snapReady) { snapReady = false; turnPlayer(ax > 0 ? -Math.PI / 4 : Math.PI / 4); }
+          if (Math.abs(ax) < 0.3) snapReady = true;
+        } else if (Math.abs(ax) > 0.2) turnPlayer(-ax * 2.2 * dt);
+      }
+      if (gp && gp.buttons[5] && gp.buttons[5].pressed) pauseBtn = true; // B or Y button
       rayFrom(c);
+      if (menu.visible) {
+        const onBtn = menu.hover(raycaster);
+        c.userData.line.scale.z = 2; c.userData.line.material.opacity = onBtn ? 0.9 : 0.4;
+        continue;
+      }
       const hit = raycaster.intersectObject(elev.closeHit, false)[0];
       hover ||= !!hit;
       // faint short pointer normally; a full beam only when it's on the CLOSE button
       c.userData.line.scale.z = hit ? hit.distance : 0.25;
       c.userData.line.material.opacity = hit ? 0.9 : 0.12;
     }
+    if (pauseBtn && !pauseHeld) { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
+    pauseHeld = pauseBtn;
     hands.update();
     for (const tip of hands.tips) {
       if (tip && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; game.pressClose(); }
     }
   }
   elev.setHover(hover);
+  if (!renderer.xr.isPresenting && !menu.visible) { // WASD / arrows
+    const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
+    movePlayer(kx, ky, dt);
+  }
+  clampPlayer();
+  menu.update(dt);
 }
 
 // ---------------- loop ----------------
@@ -654,7 +844,7 @@ function frame() {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
   }
   updateInput(dt);
-  game.update(dt);
+  if (!game.paused) game.update(dt);
   camera.updateMatrixWorld();
   audio.updateListener(camera);
   renderer.render(scene, camera);
@@ -687,7 +877,7 @@ async function setupVR() {
 }
 setupVR();
 flatBtn.addEventListener('click', () => {
-  ui.style.display = 'none'; audio.init(); game.start();
+  ui.style.display = 'none'; audio.init(); game.intro();
 });
 
 elev.setDoor(0);
@@ -720,6 +910,6 @@ if (DEBUG) {
     look(y, p) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); renderer.render(scene, camera); },
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
-    game, scene, camera, renderer, THREE,
+    game, scene, camera, renderer, THREE, MONSTERS, HUMANS,
   };
 }

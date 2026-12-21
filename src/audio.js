@@ -148,6 +148,15 @@ export class Audio {
     this._tone(o, t, dur, { type: 'sawtooth', f: 73, f2: 52, a: 0.2, vol: 0.3, detune: 30 });
     this._noise(o, t, dur, { type: 'bandpass', f: 300, q: 1, a: 0.2, vol: 0.5 });
   }
+  gasp(p) { // sharp frightened inhale
+    if (!this.ready) return; const o = this._out(p, 0.9);
+    this._noise(o, this.now, 0.35, { type: 'bandpass', f: 900, f2: 2200, q: 2, a: 0.02, vol: 0.9 });
+  }
+  scrape(p) { // nails / claws dragged down glass
+    if (!this.ready) return; const o = this._out(p, 1.1); const t = this.now;
+    this._noise(o, t, 0.7, { type: 'bandpass', f: 3200, f2: 1800, q: 8, a: 0.02, vol: 0.8 });
+    this._tone(o, t, 0.6, { type: 'sawtooth', f: 1900, f2: 1300, vol: 0.06, a: 0.02 });
+  }
   crack(p) { // bones
     if (!this.ready) return; const o = this._out(p, 1);
     for (let i = 0; i < 4; i++) this._noise(o, this.now + Math.random() * 0.4, 0.04, { type: 'highpass', f: 1500, vol: 1 });

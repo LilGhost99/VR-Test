@@ -1,6 +1,8 @@
 // The elevator cabin. Player stands near the origin facing -Z (the doors).
 import * as THREE from 'three';
 import { mat, flat, TEX, canvasTex } from './psx.js';
+import { buildPanel } from './cabin/panel.js';
+import { buildSigns } from './cabin/signs.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 function box(m, w, h, d, x, y, z) {
@@ -73,74 +75,13 @@ export function buildElevator() {
   g.add(box(pocketM, sideW + 0.1, h, 0.02, -(doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.11));
   g.add(box(pocketM, sideW + 0.1, h, 0.02, (doorW / 2 + sideW / 2 + 0.05), h / 2, fz - 0.11));
 
-  // ---- control panel (right of the door, on the front wall) ----
-  const cp = new THREE.Group();
-  cp.position.set(0.78, 0, fz + 0.035);
-  g.add(cp);
-  cp.add(box(mat({ color: 0x2c2e31 }), 0.26, 0.9, 0.02, 0, 1.25, 0));
-  // floor display
-  const dispCanvas = document.createElement('canvas'); dispCanvas.width = 48; dispCanvas.height = 32;
-  const dispTex = new THREE.CanvasTexture(dispCanvas);
-  dispTex.magFilter = dispTex.minFilter = THREE.NearestFilter; dispTex.generateMipmaps = false;
-  dispTex.colorSpace = THREE.SRGBColorSpace;
-  const disp = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.11), flat({ map: dispTex }));
-  disp.position.set(0, 1.58, 0.012); cp.add(disp);
-  cp.add(box(mat({ color: 0x777 }), 0.18, 0.13, 0.01, 0, 1.58, 0.006));
-  function setDisplay(n, arrow = '') {
-    const x = dispCanvas.getContext('2d');
-    x.fillStyle = '#120804'; x.fillRect(0, 0, 48, 32);
-    x.font = 'bold 20px "Courier New", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#ff8a1e'; x.shadowColor = '#ff5a00'; x.shadowBlur = 4;
-    x.fillText(String(n).padStart(2, '0'), 24, 18);
-    if (arrow) { x.font = 'bold 9px monospace'; x.fillText(arrow, 24, 5); }
-    x.shadowBlur = 0;
-    dispTex.needsUpdate = true;
-  }
-  setDisplay(20);
-  // decorative floor buttons
-  const labels = ['20', '15', '10', '5', '3', '1'];
-  const btnGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.015, 10);
-  const btnMats = labels.map((l) => {
-    const t = canvasTex(24, 24, (x) => {
-      x.fillStyle = '#8b8b86'; x.beginPath(); x.arc(12, 12, 12, 0, 7); x.fill();
-      x.fillStyle = '#222'; x.font = 'bold 9px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(l, 12, 12);
-    });
-    return mat({ map: t });
-  });
-  const litMat = flat({ color: 0xff8a1e });
-  labels.forEach((l, i) => {
-    const b = new THREE.Mesh(btnGeo, l === '1' ? litMat : btnMats[i]);
-    b.rotation.x = Math.PI / 2;
-    b.position.set(i % 2 ? 0.045 : -0.045, 1.43 - Math.floor(i / 2) * 0.065, 0.015);
-    cp.add(b);
-  });
-  // CLOSE button
-  const closeTex = canvasTex(64, 28, (x) => {
-    x.fillStyle = '#a9a9a2'; x.fillRect(0, 0, 64, 28);
-    x.fillStyle = '#3a3a3a'; x.fillRect(1, 1, 62, 1); x.fillRect(1, 26, 62, 1);
-    x.fillStyle = '#1a1a1a'; x.font = 'bold 13px "Courier New", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText('CLOSE', 32, 15);
-    x.fillText('▶|◀', 32, 4);
-  });
-  const closeMat = mat({ map: closeTex, emissive: 0x000000 });
-  const closeBtn = box(closeMat, 0.15, 0.065, 0.025, 0, 1.18, 0.02);
-  cp.add(closeBtn);
-  // generous invisible hit box for VR pointing / poking
-  const closeHit = box(new THREE.MeshBasicMaterial({ visible: false }), 0.24, 0.14, 0.12, 0, 1.18, 0.04);
-  closeHit.userData.action = 'close';
-  cp.add(closeHit);
-
-  // ---- warning sticker above the door ----
-  const signTex = canvasTex(256, 48, (x) => {
-    x.fillStyle = '#c9b98a'; x.fillRect(0, 0, 256, 48);
-    x.fillStyle = 'rgba(80,40,10,0.35)'; for (let i = 0; i < 40; i++) x.fillRect(Math.random() * 256, Math.random() * 48, 3, 2);
-    x.fillStyle = '#5a0b0b'; x.font = 'bold 15px "Courier New", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText('CLOSE THE DOOR IF THEY', 128, 15);
-    x.fillText("AREN'T HUMAN", 128, 33);
-  });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.11), mat({ map: signTex }));
-  sign.position.set(0, 2.24, fz + 0.035); sign.rotation.z = 0.02; g.add(sign);
+  // ---- control panel (src/cabin/panel.js) + signage (src/cabin/signs.js) ----
+  const ctrlPanel = buildPanel();
+  ctrlPanel.group.position.set(0.78, 0, fz + 0.035);
+  g.add(ctrlPanel.group);
+  const closeHit = ctrlPanel.closeHit;
+  const signs = buildSigns();
+  g.add(signs.group);
 
   // ---- light ----
   const lightPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), flat({ color: 0xd8d2c0 }));
@@ -148,44 +89,102 @@ export function buildElevator() {
   const light = new THREE.PointLight(0xffe8c8, 3.2, 6, 1.6);
   light.position.set(0, h - 0.2, 0.1); g.add(light);
 
-  // ---- bloody handprints left on the outside of the doors (they stay for the whole ride) ----
-  const printTex = [0, 1, 2].map((k) => canvasTex(32, 40, (x) => {
-    x.clearRect(0, 0, 32, 40);
-    x.fillStyle = 'rgba(95,8,8,0.9)';
-    // palm + fingers
-    x.beginPath(); x.ellipse(16, 27, 8, 9, 0, 0, 7); x.fill();
-    const fx = [9, 13.5, 18, 22.5], fl = [10, 13, 12, 9];
-    fx.forEach((f, i) => { x.fillRect(f - 1.6 + (k - 1) * i * 0.3, 20 - fl[i], 3.2, fl[i] + 2); });
-    x.save(); x.translate(8, 28); x.rotate(-0.9); x.fillRect(-1.5, -8, 3.2, 9); x.restore(); // thumb
-    // smears dripping down
-    x.fillStyle = 'rgba(80,5,5,0.7)';
-    for (let i = 0; i < 5; i++) x.fillRect(9 + Math.random() * 14, 30, 1.5, 4 + Math.random() * 10);
-    if (k === 2) { x.fillStyle = 'rgba(80,5,5,0.5)'; x.fillRect(6, 4, 20, 34); } // smeared print
-  }));
-  const printGeo = new THREE.PlaneGeometry(0.11, 0.14);
-  const prints = [];
-  function addHandprint() {
-    const panelObj = Math.random() < 0.5 ? doorL : doorR;
-    const m = new THREE.Mesh(printGeo, new THREE.MeshBasicMaterial({
-      map: printTex[Math.floor(Math.random() * 3)], transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -2,
+  // ---- marks left on the outside of the door windows (they stay for the whole ride) ----
+  // kinds: 'blood' handprint whose drips run down over time, 'scratch' claw marks in the glass,
+  //        'fog' breath on the glass that fades, 'smudge' greasy face/hand print.
+  const TEXS = {
+    blood: [0, 1, 2].map((k) => canvasTex(32, 40, (x) => {
+      x.clearRect(0, 0, 32, 40);
+      x.fillStyle = 'rgba(105,6,6,0.92)';
+      x.beginPath(); x.ellipse(16, 27, 8, 9, 0, 0, 7); x.fill();
+      const fx = [9, 13.5, 18, 22.5], fl = [10, 13, 12, 9];
+      fx.forEach((f, i) => { x.fillRect(f - 1.6 + (k - 1) * i * 0.3, 20 - fl[i], 3.2, fl[i] + 2); });
+      x.save(); x.translate(8, 28); x.rotate(-0.9); x.fillRect(-1.5, -8, 3.2, 9); x.restore();
+      if (k === 2) { x.fillStyle = 'rgba(90,5,5,0.5)'; x.fillRect(6, 4, 20, 34); }
+    })),
+    drip: canvasTex(8, 64, (x) => {
+      x.clearRect(0, 0, 8, 64);
+      const gr = x.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, 'rgba(100,5,5,0.9)'); gr.addColorStop(0.85, 'rgba(80,4,4,0.75)'); gr.addColorStop(1, 'rgba(80,4,4,0)');
+      x.fillStyle = gr; x.fillRect(3, 0, 2, 60); x.fillRect(2, 56, 4, 4); // drop at the end
+    }),
+    scratch: [0, 1].map((k) => canvasTex(48, 48, (x) => {
+      x.clearRect(0, 0, 48, 48);
+      x.strokeStyle = 'rgba(230,235,240,0.75)'; x.lineWidth = 1.2;
+      for (let i = 0; i < 4; i++) {
+        x.beginPath(); x.moveTo(8 + i * 8 + k * 3, 4 + i * 2);
+        x.quadraticCurveTo(14 + i * 8, 24, 10 + i * 8 - k * 6, 44 - i); x.stroke();
+      }
+      x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 3;
+      for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(8 + i * 8 + k * 3, 4 + i * 2); x.lineTo(9 + i * 8, 14); x.stroke(); }
+    })),
+    fog: canvasTex(32, 32, (x) => {
+      const gr = x.createRadialGradient(16, 16, 1, 16, 16, 15);
+      gr.addColorStop(0, 'rgba(220,225,230,0.55)'); gr.addColorStop(1, 'rgba(220,225,230,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+    }),
+    smudge: canvasTex(32, 40, (x) => {
+      x.clearRect(0, 0, 32, 40);
+      x.fillStyle = 'rgba(200,190,170,0.28)';
+      x.beginPath(); x.ellipse(16, 20, 11, 15, 0, 0, 7); x.fill();
+      x.fillStyle = 'rgba(160,150,130,0.25)'; x.fillRect(9, 14, 4, 3); x.fillRect(19, 14, 4, 3); x.fillRect(12, 28, 8, 3);
+    }),
+  };
+  const decalGeo = new THREE.PlaneGeometry(1, 1);
+  const decals = [];
+  // windows on each door panel: centre x 0 (panel local), y 1.15..1.85, width 0.22
+  function addDecal(kind, wx = 0, wy = 1.5) {
+    const panelObj = wx < 0 ? doorL : doorR;
+    const lx = Math.max(-0.085, Math.min(0.085, (wx - panelObj.position.x) * 0.6 + (Math.random() - 0.5) * 0.06));
+    const ly = Math.max(1.22, Math.min(1.78, wy + (Math.random() - 0.5) * 0.1));
+    const tex = Array.isArray(TEXS[kind]) ? TEXS[kind][Math.floor(Math.random() * TEXS[kind].length)] : TEXS[kind];
+    const m = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2,
     }));
-    m.position.set((Math.random() - 0.5) * 0.2, 1.2 + Math.random() * 0.6, -0.024);
-    m.rotation.set(0, Math.PI, (Math.random() - 0.5) * 0.8);
-    panelObj.add(m); prints.push(m);
-    if (prints.length > 10) prints.shift().removeFromParent();
+    const size = { blood: [0.11, 0.14], scratch: [0.13, 0.13], fog: [0.16, 0.16], smudge: [0.13, 0.17] }[kind];
+    m.scale.set(size[0], size[1], 1);
+    m.position.set(lx, ly, -0.024 - decals.length * 0.0004);
+    m.rotation.set(0, Math.PI, kind === 'fog' ? 0 : (Math.random() - 0.5) * 0.7);
+    m.userData = { kind, t: 0 };
+    panelObj.add(m); decals.push(m);
+    if (kind === 'blood') { // 1-3 drips that run down the glass over a few seconds
+      const n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const d = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({ map: TEXS.drip, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+        d.userData = { kind: 'drip', t: 0, len: 0.12 + Math.random() * 0.35, speed: 0.025 + Math.random() * 0.05, top: ly - 0.03, delay: Math.random() * 1.2 };
+        d.position.set(lx + (Math.random() - 0.5) * 0.06, ly, -0.025 - decals.length * 0.0004);
+        d.rotation.y = Math.PI; d.scale.set(0.012, 0.001, 1);
+        panelObj.add(d); decals.push(d);
+      }
+    }
+    while (decals.length > 40) decals.shift().removeFromParent();
+    return m;
   }
-  function clearHandprints() { while (prints.length) prints.pop().removeFromParent(); }
+  function updateDecals(dt) {
+    for (const d of decals) {
+      const u = d.userData; u.t += dt;
+      if (u.kind === 'drip' && u.t > u.delay) {
+        const L = Math.min(u.len, (u.t - u.delay) * u.speed * (1 + Math.sin(u.t * 3) * 0.3));
+        d.scale.y = Math.max(0.001, L); d.position.y = u.top - L / 2;
+      } else if (u.kind === 'fog') {
+        d.material.opacity = Math.max(0, 1 - u.t / 2.5);
+        if (u.t > 2.6 && d.parent) d.removeFromParent();
+      }
+    }
+  }
+  function clearDecals() { while (decals.length) decals.pop().removeFromParent(); }
 
   return {
-    group: g, doorL, doorR, addHandprint, clearHandprints, closeBtn, closeHit, closeMat, light, lightPanel, setDisplay,
+    group: g, doorL, doorR, addDecal, updateDecals, clearDecals,
+    addHandprint: () => addDecal('blood', Math.random() - 0.5, 1.5), clearHandprints: clearDecals, closeHit, panel: ctrlPanel, signs, light, lightPanel,
+    setDisplay: (n, arrow) => ctrlPanel.setDisplay(n, arrow),
     /** t: 0 closed .. 1 open */
     setDoor(t) {
       const e = t * t * (3 - 2 * t);
       for (const p of [doorL, doorR]) p.position.x = p.userData.closedX + (p.userData.openX - p.userData.closedX) * e;
     },
-    setHover(on) { closeMat.emissive.setHex(on ? 0x553311 : 0x000000); },
-    pressAnim(t) { closeBtn.position.z = 0.02 - (t > 0 ? 0.008 : 0); },
+    setHover(on) { ctrlPanel.setHover(on); },
+    pressAnim(t) { if (t > 0) ctrlPanel.press('close'); },
     setLight(v) { light.intensity = 3.2 * v; lightPanel.material.color.setScalar(0.15 + 0.7 * v); },
   };
 }
