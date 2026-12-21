@@ -56,7 +56,7 @@ function doorLook(h, s, k = 1) {
 function sadOnReject(ctx, h, fc, p) {
   if (p === 'rejected') {
     fc.setMood('sad');
-    setTimeout(() => ctx.audio.whisper(h.root.position, 0.9), 2200);
+    ctx.audio.later(() => ctx.audio.whisper(h.root.position, 0.9), 2200);
   }
   if (p === 'inside' || p === 'leaving') fc.setMood('normal');
 }
@@ -222,7 +222,7 @@ human({
           breathT -= dt; if (breathT < 0) { breathT = 1.1; ctx.audio.breath(h.root.position); }
         }
       },
-      onPhase(p) { sadOnReject(ctx, h, fc, p); if (p === 'rejected') setTimeout(() => ctx.audio.knock(h.root.position, 6), 2600); },
+      onPhase(p) { sadOnReject(ctx, h, fc, p); if (p === 'rejected') ctx.audio.later(() => ctx.audio.knock(h.root.position, 6), 2600); },
       step() { ctx.audio.step(h.root.position, 0.5); },
     };
   },

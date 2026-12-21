@@ -1,6 +1,16 @@
 // Procedural Web Audio: no sound files needed. Positional sounds use world coordinates.
 export class Audio {
-  constructor() { this.ctx = null; this.ready = false; }
+  constructor() { this.ctx = null; this.ready = false; this._later = []; }
+
+  /** Run fn after ms of GAME time (frozen while paused, dropped on restart). Use instead of setTimeout. */
+  later(fn, ms) { this._later.push({ t: ms / 1000, fn }); }
+  tickLater(dt) {
+    if (!this._later.length) return;
+    const due = [];
+    this._later = this._later.filter((e) => ((e.t -= dt) > 0 ? true : (due.push(e.fn), false)));
+    for (const fn of due) { try { fn(); } catch (e) { /* a visitor may be gone */ } }
+  }
+  cancelLater() { this._later.length = 0; }
 
   init() {
     if (this.ctx) { this.ctx.resume(); return; }

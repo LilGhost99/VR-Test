@@ -1,37 +1,41 @@
-// PS1-style rendering helpers: vertex snapping, low-res nearest textures, seeded RNG.
+// Shared look: clean faceted low-poly + hand-painted pixel textures (matte, desaturated, olive palette).
+// Everything that draws a material or a canvas texture goes through the helpers below.
 import * as THREE from 'three';
 
-const snapUniform = { value: new THREE.Vector2(320, 240) };
-export function setSnapRes(x, y) { snapUniform.value.set(x, y); }
+/** Unified palette (no pure black / pure white anywhere). */
+export const PAL = {
+  // clothes / office
+  beige: 0xb3ae97, olive: 0x2f3b2b, charcoal: 0x333330, shoeBrown: 0x4a2f1e,
+  // warm stylised skin
+  skin: 0xc28a5e, skinLight: 0xd49d72, skinShadow: 0x6b442d,
+  // environment
+  steel: 0x5e635b, wallUpper: 0x8c8975, baseboard: 0x4d5049, rust: 0x6e452e, ceiling: 0x69685a,
+  // light
+  fluoro: 0xd9dfc2,
+  // darkest / lightest values used instead of #000 / #fff
+  ink: 0x15160f, bone: 0xe6e2d0,
+};
+export const css = (hex) => '#' + (hex >>> 0).toString(16).padStart(6, '0');
 
-/** Adds PS1 vertex jitter to any built-in material. */
-export function psxify(mat) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uSnap = snapUniform;
-    sh.vertexShader = 'uniform vec2 uSnap;\n' + sh.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-      {
-        vec4 sp = gl_Position;
-        if (sp.w > 0.0) {
-          vec2 grid = uSnap * 0.5;
-          sp.xy = floor(sp.xy / sp.w * grid + 0.5) / grid * sp.w;
-          gl_Position = sp;
-        }
-      }`
-    );
-  };
-  mat.customProgramCacheKey = () => 'psx1';
-  return mat;
-}
+// The old PS1 vertex snapping is gone for good (it read as glitchy / sickening in a headset).
+// Kept as no-ops so older callers keep working.
+export function setSnapRes() {}
+export function psxify(m) { return m; }
 
-/** Lit PS1 material. opts: color, map, emissive, transparent, opacity, side */
+/**
+ * Lit material: matte, flat-shaded facets. MeshLambert + flatShading gives the faceted painted look
+ * at a fraction of MeshStandard's cost on Quest. opts are passed straight through (map, color, side, ...);
+ * pass { metal: true } for steel edges / handrails (a touch brighter, still matte).
+ */
 export function mat(opts = {}) {
-  return psxify(new THREE.MeshLambertMaterial(opts));
+  const { metal, ...o } = opts;
+  const m = new THREE.MeshLambertMaterial({ flatShading: true, ...o });
+  if (metal) m.emissive = new THREE.Color(0x0b0c0a); // a little lift instead of a specular highlight
+  return m;
 }
-/** Unlit PS1 material (for glowing things, faces in the dark, etc). */
+/** Unlit material (glowing tubes, displays, decals). */
 export function flat(opts = {}) {
-  return psxify(new THREE.MeshBasicMaterial(opts));
+  return new THREE.MeshBasicMaterial(opts);
 }
 
 // ---------- seeded RNG ----------
@@ -49,23 +53,33 @@ export function makeRng(seed = 1) {
 }
 
 // ---------- canvas textures ----------
-export function canvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
+/**
+ * The one helper for every pixel texture. Drawn with smoothing off, sRGB, Nearest magnification.
+ * Characters / faces / clothes / signs: no mipmaps (crisp pixels up close).
+ * opts.far = true for big surfaces seen at a distance (walls, floors, ceilings): keeps Nearest pixels
+ * up close but adds mipmaps so a 20 m corridor doesn't shimmer in VR.
+ */
+export function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, opts = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
   draw(g, w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.magFilter = THREE.NearestFilter;
-  // mipmaps stop distant textures from shimmering in VR; magnification stays crunchy
-  t.minFilter = THREE.NearestMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 2;
+  return finishTex(new THREE.CanvasTexture(c), repeatX, repeatY, opts);
+}
+/** Apply the shared settings to a texture made elsewhere (e.g. a face canvas). */
+export function finishTex(t, repeatX = 1, repeatY = 1, opts = {}) {
   t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  if (opts.far) { t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; }
+  else { t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; }
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeatX, repeatY);
-  t.userData.canvas = c;
+  if (t.image) t.userData.canvas = t.image;
   return t;
 }
+/** Mark a cached texture as environment (mipmapped). */
+export function farTex(t) { return finishTex(t, t.repeat.x, t.repeat.y, { far: true }); }
 
 function hexToRgb(hex) {
   return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
@@ -105,7 +119,7 @@ export function drips(g, w, h, rng, count, color) {
 
 const texCache = new Map();
 function cached(key, fn) {
-  if (!texCache.has(key)) texCache.set(key, fn());
+  if (!texCache.has(key)) { const t = farTex(fn()); t.userData.shared = true; texCache.set(key, t); } // environment: mipmapped, never disposed
   return texCache.get(key);
 }
 

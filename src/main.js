@@ -1,6 +1,6 @@
 // DON'T LET IT IN — WebXR elevator horror. Entry point: renderer, input, game loop.
 import * as THREE from 'three';
-import { setSnapRes, makeRng } from './psx.js';
+import { makeRng, PAL } from './psx.js';
 import { audio } from './audio.js';
 import { buildElevator } from './elevator.js';
 import { buildCorridor, THEMES, COR } from './corridor.js';
@@ -28,8 +28,10 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020202);
-scene.fog = new THREE.Fog(0x050505, 3, 20);
-scene.add(new THREE.AmbientLight(0x404048, 0.8));
+// dark grey-olive exponential fog swallows the far end of each corridor
+scene.fog = new THREE.FogExp2(0x1a1c16, 0.085);
+// dim hemisphere fill (olive-grey sky / dark brown bounce): nothing ever goes pure black
+scene.add(new THREE.HemisphereLight(0x7d8270, 0x3b2c1f, 1.15));
 
 const player = new THREE.Group(); // dolly
 player.position.set(0, 0, 0.3);
@@ -41,7 +43,10 @@ player.add(camera);
 const elev = buildElevator();
 scene.add(elev.group);
 // shared pool of corridor lights (constant count keeps Quest from recompiling shaders)
-const corridorLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffd9a8, 0, 9, 1.4); scene.add(l); return l; });
+const corridorLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(PAL.fluoro, 0, 9, 1.4); scene.add(l); return l; });
+// light 0 is the fluorescent tube just outside the doors, in front of / above where visitors stop (z -1.75),
+// so it rakes across their faces, noses and clothes instead of back-lighting them
+const DOOR_LAMP = { x: 0, y: 2.55, z: -1.42 };
 
 // red vignette sphere for hits
 const vignette = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8),
@@ -246,7 +251,7 @@ const game = {
     this.autoCloseAt = null; this.paused = false; this.exploring = false;
     elev.group.position.y = 0; elev.group.rotation.z = 0;
     elev.clearDecals(); elev.setLight(1); vignette.material.opacity = 0;
-    audio.setDread(0); audio.setMoving(false);
+    audio.setDread(0); audio.setMoving(false); audio.cancelLater();
     player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0);
   },
 
@@ -264,7 +269,7 @@ const game = {
     this.corridor.group.position.y = 0;
     panel.mesh.visible = false;
     elev.setLight(1);
-    scene.fog.color.setHex(0x050505);
+    scene.fog.color.setHex(0x1a1c16);
     this.descend();
   },
 
@@ -345,7 +350,7 @@ const game = {
     this.entry = entry;
     this.setState('opening');
     this.doorTarget = 1;
-    setTimeout(() => audio.door(), 600);
+    audio.later(() => audio.door(), 600);
   },
 
   spawnVisitor(def, seed) {
@@ -756,7 +761,8 @@ const game = {
     for (let i = 0; i < corridorLights.length; i++) {
       const L = corridorLights[i], sp = c.lightSpecs[i];
       if (!sp) { L.intensity = 0; continue; }
-      L.position.set(sp.x, sp.y + c.group.position.y, sp.z);
+      if (i === 0 && !c.theme.outdoor) L.position.set(DOOR_LAMP.x, DOOR_LAMP.y + c.group.position.y, DOOR_LAMP.z);
+      else L.position.set(sp.x, sp.y + c.group.position.y, sp.z);
       L.color.setHex(sp.color); L.intensity = sp.base * sp.k;
     }
     if (c !== this.fogFrom) { this.fogFrom = c; scene.fog.color.setHex(c.theme.fog); scene.background.setHex(c.theme.fog); }
@@ -764,6 +770,7 @@ const game = {
 
   update(dt) {
     this.dtLast = dt;
+    audio.tickLater(dt); // game-time sound timers (not called while paused)
     this.t += dt; this.stateT += dt;
     // doors
     const ds = dt / 1.3;
@@ -955,13 +962,12 @@ const vrBtn = document.getElementById('vr');
 const flatBtn = document.getElementById('flat');
 
 renderer.xr.addEventListener('sessionstart', () => {
-  setSnapRes(4096, 4096); // no vertex wobble in the headset (it reads as glitchy + sickness)
   ui.style.display = 'none';
   audio.init();
   setTimeout(() => game.toTitle(), 200);
 });
 renderer.xr.addEventListener('sessionend', () => {
-  ui.style.display = ''; setSnapRes(320, 240);
+  ui.style.display = '';
   game.resetRun(); game.setState('intro'); menu.hide(); // nothing keeps running behind the landing page
 });
 

@@ -337,7 +337,7 @@ monster({
       },
       onPhase(p) {
         if (p === 'wait') audio.growl(h.root.position, 2.4);
-        if (p === 'rejected') setTimeout(() => audio.growl(h.root.position, 2), 900);
+        if (p === 'rejected') audio.later(() => audio.growl(h.root.position, 2), 900);
       },
     };
   },
@@ -429,7 +429,7 @@ monster({
         }
       },
       onPhase(p) {
-        if (p === 'rejected') { audio.whisper(h.root.position, 2.5); setTimeout(() => audio.knock(h.root.position, 6), 1500); }
+        if (p === 'rejected') { audio.whisper(h.root.position, 2.5); audio.later(() => audio.knock(h.root.position, 6), 1500); }
         if (p === 'wait') audio.breath(h.root.position);
       },
     };
@@ -559,7 +559,7 @@ monster({
         }
       },
       onPhase(p) {
-        if (p === 'rejected') setTimeout(() => audio.growl(h.root.position, 1.8), 600);
+        if (p === 'rejected') audio.later(() => audio.growl(h.root.position, 1.8), 600);
         if (p === 'jumpscare') audio.giggle(h.root.position);
       },
     };

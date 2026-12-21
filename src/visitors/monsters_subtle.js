@@ -60,7 +60,7 @@ monster({
       },
       onPhase(p) {
         if (p === 'wait') ctx.audio.breath(h.root.position);
-        if (p === 'rejected') setTimeout(() => ctx.audio.knock(h.root.position, 2), 2600);
+        if (p === 'rejected') ctx.audio.later(() => ctx.audio.knock(h.root.position, 2), 2600);
       },
     };
   },
@@ -227,8 +227,8 @@ monster({
         draw(s.phase === 'jumpscare' ? 2 : (s.phase === 'wait' || s.phase === 'rejected') && s.phaseT > 1.2 ? 1 : 0);
       },
       onPhase(p) {
-        if (p === 'wait') setTimeout(() => ctx.audio.crack(h.root.position), 1200);
-        if (p === 'rejected') setTimeout(() => ctx.audio.whisper(h.root.position, 2.5), 1500);
+        if (p === 'wait') ctx.audio.later(() => ctx.audio.crack(h.root.position), 1200);
+        if (p === 'rejected') ctx.audio.later(() => ctx.audio.whisper(h.root.position, 2.5), 1500);
       },
     };
   },

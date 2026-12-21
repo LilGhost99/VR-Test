@@ -87,7 +87,7 @@ export function buildElevator() {
   // ---- light ----
   const lightPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), flat({ color: 0xd8d2c0 }));
   lightPanel.rotation.x = Math.PI / 2; lightPanel.position.set(0, h - 0.002, 0.1); g.add(lightPanel);
-  const light = new THREE.PointLight(0xffe8c8, 3.2, 6, 1.6);
+  const light = new THREE.PointLight(0xd9dfc2, 3.0, 6, 1.6); // dim greenish-white fluorescent
   light.position.set(0, h - 0.2, 0.1); g.add(light);
 
   // ---- marks left on the outside of the door windows (they stay for the whole ride) ----
