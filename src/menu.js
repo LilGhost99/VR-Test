@@ -4,7 +4,7 @@ import { loadProgress } from './progress.js';
 
 /**
  * createMenu({ scene, camera, audio, renderer }) -> menu
- *  menu.settings            { floors: 20, snapTurn: true, moveSpeed: 1.2 }  (read by the game)
+ *  menu.settings            { floors: 20, snapTurn: true, moveSpeed: 1.2, vibration: 'full' }  (read by the game)
  *  menu.onAction(action, value)  set by the game. actions: 'start' (value { night }) | 'resume' | 'restart' (same night)
  *                           | 'nextnight' | 'title' | 'explore' | 'exitvr'
  *  menu.show(screen, data)  screen: 'title' | 'pause' | 'gameover' | 'win'   (data.night: the night being played)
@@ -134,13 +134,14 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   scene.add(root);
   const content = new THREE.Group(); root.add(content);
 
-  const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2 };
+  const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2, vibration: 'full' }; // vibration: 'off' | 'low' | 'full'
   try {
     const saved = JSON.parse(localStorage.getItem('dlii-settings') || 'null');
     if (saved && typeof saved === 'object') {
       if ([10, 20, 30].includes(saved.floors)) settings.floors = saved.floors;
       if (typeof saved.snapTurn === 'boolean') settings.snapTurn = saved.snapTurn;
       if ([0.8, 1.2, 1.7].includes(saved.moveSpeed)) settings.moveSpeed = saved.moveSpeed;
+      if (['off', 'low', 'full'].includes(saved.vibration)) settings.vibration = saved.vibration;
     }
   } catch (e) { /* storage unavailable */ }
   function saveSettings() { try { localStorage.setItem('dlii-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
@@ -279,16 +280,19 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addBackground(h);
     addTitle('SETTINGS', 0.39, 0.085, '#d23a1a');
     const speedName = { 0.8: 'SLOW', 1.2: 'NORMAL', 1.7: 'FAST' };
-    let y = 0.2;
+    let y = 0.235;
     addButton('FLOORS', y, () => nav(() => {
       settings.floors = settings.floors === 10 ? 20 : settings.floors === 20 ? 30 : 10; saveSettings(); render('settings');
-    }), { w: 0.7, h: 0.12, sub: `< ${settings.floors} >` }); y -= 0.145;
+    }), { w: 0.7, h: 0.105, sub: `< ${settings.floors} >` }); y -= 0.12;
     addButton('TURNING', y, () => nav(() => { settings.snapTurn = !settings.snapTurn; saveSettings(); render('settings'); }),
-      { w: 0.7, h: 0.12, sub: `< ${settings.snapTurn ? 'SNAP' : 'SMOOTH'} >` }); y -= 0.145;
+      { w: 0.7, h: 0.105, sub: `< ${settings.snapTurn ? 'SNAP' : 'SMOOTH'} >` }); y -= 0.12;
     addButton('WALK SPEED', y, () => nav(() => {
       settings.moveSpeed = settings.moveSpeed === 0.8 ? 1.2 : settings.moveSpeed === 1.2 ? 1.7 : 0.8; saveSettings(); render('settings');
-    }), { w: 0.7, h: 0.12, sub: `< ${speedName[settings.moveSpeed] || 'NORMAL'} >` }); y -= 0.16;
-    addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.25, 0.05);
+    }), { w: 0.7, h: 0.105, sub: `< ${speedName[settings.moveSpeed] || 'NORMAL'} >` }); y -= 0.12;
+    addButton('VIBRATION', y, () => nav(() => {
+      settings.vibration = settings.vibration === 'full' ? 'off' : settings.vibration === 'off' ? 'low' : 'full'; saveSettings(); render('settings');
+    }), { w: 0.7, h: 0.105, sub: `< ${settings.vibration.toUpperCase()} >` });
+    addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.225, 0.05);
     addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
   }
 

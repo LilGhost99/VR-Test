@@ -24,6 +24,7 @@ WebXR horror game. You ride an elevator from floor 20 down to 1. On each floor t
 - `src/progress.js` nights (FNAF style): `NIGHTS` table, `featuresForNight(n)` → `game.features` ({impostors, gun, monsterBias, …}), saved in localStorage `dlii-progress` = {night, unlocked}. Winning night N unlocks N+1; game over keeps the night. `game.start({night})`. `src/nightcard.js` the "NIGHT N" title card shown in the cabin.
 - `src/gun.js` pistol model (merged mesh, ammo counter, muzzle flash, recoil) · `src/ragdoll.js` verlet ragdoll on the humanoid rig (collision with cabin/doors/corridor, sleep, rise animation).
 - `src/flashlight.js` torch model, beam, dust, `lit(point)`, reactions (`applyReact` / `undoReact` overlay a pose and take it off again next frame), outage schedule and curves. In `main.js`: `updateOutage`, `setPower`, `cabin(v)` (ALL cabin light changes go through it, except the jumpscare), `lightHold`, `darkWait`, `updateReactions`. The SpotLight stays in the scene all night with intensity 0 when off: never add, remove or hide it mid-run (shader recompiles).
+- `src/haptics.js` controller vibration (patterns on game time, strongest voice wins, by `inputSource.handedness`); setting `menu.settings.vibration` off/low/full. Never hook it to a visitor before CLOSE: it would give the answer away (`tools/haptics.py` checks).
 - `src/cabin/` button panel + signs · `src/menu.js` · `src/hands.js` · `src/audio.js` (procedural WebAudio).
 - `vendor/` Three.js r170 + BufferGeometryUtils (no build step, importmap).
 
@@ -38,7 +39,7 @@ See `tools/README.md`. Minimum after changes: `full.py` (win, no errors), `slam.
 
 ## Ideas backlog (in priority order)
 1. Impostor tells: Josh says they're fine (noticed ~floor 3). Next: tune the pistol/ragdoll/drag feel after he tests on the Quest (grip pose is crude; bodies slide out once pushed past the doors).
-2. (Intercom: Josh said NO, don't build it.) In progress: bigger door windows, controller haptics. Done: flashlight + power cuts on night 4.
+2. (Intercom: Josh said NO, don't build it.) Done: bigger door windows, controller haptics, flashlight + power cuts on night 4.
 3. Events between floors: elevator stalls, footsteps on the roof, display shows "-6".
 4. Meta Store prep: PWA manifest + service worker, package with Bubblewrap, sideload to the Quest; Josh creates the Meta developer account himself.
 

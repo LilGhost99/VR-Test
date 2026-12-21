@@ -3,6 +3,7 @@
 // Everything is procedural; per-instance geometry is freed by disposeObject, cached geometry is userData.shared.
 import * as THREE from 'three';
 import { Audio } from '../audio.js';
+import { WIN, winFaceX } from '../elevator.js';
 
 // ------------------------------------------------------------------ sounds
 const P = Audio.prototype;
@@ -70,8 +71,10 @@ P.bodyThud = function (p) {
 };
 
 // ------------------------------------------------------------------ helpers
-/** Elevator door geometry seen from outside (elevator.js): solid face z, the two windows (x centre, y range). */
-export const DOOR = { z: -1.105, winX: 0.285, winW: 0.22, y0: 1.15, y1: 1.85 };
+/** Elevator door geometry seen from outside (elevator.js): solid face z, the two windows (x = where a face
+ *  behind the glass looks centred from inside, y range, y centre). */
+export const DOOR = { z: WIN.outerZ, winX: winFaceX(-1.4), winW: WIN.w, y0: WIN.y0, y1: WIN.y1, cy: WIN.cy };
+export { winFaceX };
 export const lerp = (a, b, k) => a + (b - a) * k;
 export const clamp01 = (v) => Math.max(0, Math.min(1, v));
 export const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
@@ -258,7 +261,7 @@ export function makeLongFingers(ctx, hand, skinHex, { len = 0.15, n = 4, spread 
 /** The rejected-phase brain shared by every body monster: rush the door so that its FRONT (whatever part
  *  sticks out most: hands, face) decelerates onto the glass, then hold there and slide between windows.
  *  st = doorState(); mv = makeMover(root). Never assigns an absolute position: always eases. */
-export function doorRush(st, mv, dt, { vmax = 5, acc = 10, x = 0.3 } = {}) {
+export function doorRush(st, mv, dt, { vmax = 5, acc = 10, x = DOOR.winX } = {}) {
   const tz = DOOR.z - st.ahead - 0.004;
   if (!st.docked) {
     mv.seek(st.side * x, tz, dt, vmax, acc);

@@ -1,6 +1,6 @@
 // Reference monster. Other packs follow this pattern.
 import { monster } from './registry.js';
-import { lerp, clamp01, smooth, damp, twitch, makeMover, makePoser, makeMaw, makeGlints, doorRush, doorState, noticePush } from './sfx_body.js';
+import { lerp, clamp01, smooth, damp, twitch, makeMover, makePoser, makeMaw, makeGlints, winFaceX, doorRush, doorState, noticePush } from './sfx_body.js';
 
 // "The Smiler": looks normal walking up. At the door its smile slowly tears wider than its face.
 // Rejected, it skips to the doors, mashes the grin into a window and taps; jumpscare: the grin splits open.
@@ -84,7 +84,7 @@ monster({
           show(k, clamp01((s.phaseT - 1) / 1.5));
         } else if (P === 'rejected') {
           if (!door) { door = doorState(x0 >= 0 ? 1 : -1); audio.bodyLaugh(o.position, 0.8); }
-          doorRush(door, mv, dt, { vmax: 5, acc: 9, x: 0.31 });
+          doorRush(door, mv, dt, { vmax: 5, acc: 9, x: winFaceX(-1.55) });
           mv.apply();
           if (!door.docked) {
             // skips to the doors: big happy bouncing steps, arms swinging, head still dead level
@@ -103,8 +103,8 @@ monster({
             tilt = Math.min(1.0, tilt + dt * 0.12);
             const tap = Math.sin(t * 7) > 0.4 ? 1 : 0;
             pose.rot(h.torso, 0.1, 0, 0).rot(h.neck, 0.15, 0, 0).rot(h.head, -0.1, 0, tilt * (door.side > 0 ? -1 : 1));
-            pose.rot(h.armR.shoulder, -1.45, 0, 0.25).rot(h.armR.elbow, -0.75 - tap * 0.3, 0, 0);
-            pose.rot(h.armL.shoulder, -1.6, 0, -0.35).rot(h.armL.elbow, -0.5, 0, 0);
+            pose.rot(h.armR.shoulder, -0.6, 0, 0.1).rot(h.armR.elbow, -2.1 + tap * 0.3, 0, -0.2);
+            pose.rot(h.armL.shoulder, -0.6, 0, -0.1).rot(h.armL.elbow, -2.1, 0, 0.2);
             for (const l of [h.legL, h.legR]) pose.rot(l.hip, 0, 0, 0).rot(l.knee, 0, 0, 0).rot(l.foot, 0, 0, 0);
             pose.apply(dt, 12);
             tapT -= dt;
