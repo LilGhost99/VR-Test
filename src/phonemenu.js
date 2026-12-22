@@ -25,7 +25,7 @@ const CSS = `
 #pm .h .nights button { flex: 0 1 50px; min-width: 0; height: 50px; min-height: 50px; padding: 0; font-size: 21px; background: #8b8f82; border-color: #5d6157; color: #1b1d16; } #pm .h .nights button.sel { background: #f0a53a; border-color: #ffd890; color: #3a1d05; box-shadow: 0 0 16px rgba(255,160,50,0.65); } #pm .h .nights button.no { background: #34372e; border-color: #4a4e45; color: #7d8274; box-shadow: none; }
 #pm .h .sign { display: inline-block; margin-bottom: 9px; padding: 6px 12px; background: rgba(42,28,16,0.94); border: 3px solid #2b2e28; color: #ffc36a; font-size: 17px; font-weight: 800; } #pm .h .sign small { display: inline; margin: 0 0 0 10px; font-size: 15px; font-weight: 700; color: #d99a4a; }
 #pm .h .dev { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: 10px; width: 58px; min-height: 36px; font-size: 13px; opacity: 0.6; }
-#pm .h .rec { right: calc(82px + env(safe-area-inset-right)); width: 112px; opacity: 1; } #pm p.mono { font: 700 16px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; margin: 0; }
+#pm .h .rec { right: calc(82px + env(safe-area-inset-right)); width: 112px; opacity: 1; } #pm p.mono { font: 700 clamp(12px, 2.1vw, 17px)/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; margin: 0; }
 #pm button:active { background: #6e6555; } #pm button.main:active { background: #c93a26; } #pm button span { display: block; margin-top: 3px; font-size: 14px; font-weight: 700; color: #ffb35c; }
 `;
 // label -> Spanish. Whatever isn't here (names, numbers) stays as it is.
@@ -64,7 +64,7 @@ export function createPhoneMenu() {
     clear() { root.classList.remove('home'); H.textContent = ''; L.textContent = R.textContent = ''; rows = new Map(); y0 = null; L.scrollTop = R.scrollTop = 0; },
     title(t, pale) { el('h1', pale ? 'pale' : '', word(t), L); },
     /** lines: [{ text, color, cls: 'big' | 'dim' | 'gap' }] */
-    text(lines) { for (const l of lines) if (l.text && l.text.trim()) { const p = el('p', l.cls || '', l.cls === 'mono' ? l.text : word(l.text).replace(/ {2,}/g, ' · '), L); if (l.color) p.style.color = l.color; } },
+    text(lines) { for (const l of lines) if (l.text && l.text.trim()) { const p = el('p', l.cls || '', l.cls === 'mono' ? l.text.replace(/ {3}/g, '  ') : word(l.text).replace(/ {2,}/g, ' · '), L); if (l.color) p.style.color = l.color; } },
     box(head, t) { const d = el('div', 'box', '', L); el('b', '', word(head), d); d.appendChild(document.createTextNode(word(t))); },
     /** Buttons with the same y share a row, as on the panel. */
     button(label, y, fn, { sub, w = 0.62, cls = '' } = {}) {
