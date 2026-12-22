@@ -2044,6 +2044,10 @@ menu.onAction = (action, value) => {
   audio.click();
   if (action === 'ready') { look.settle(); arrival.ready(); return; }
   if (action === 'look') { arrival.play(() => game.toTitle(), ['mirror']); return; }
+  if (action === 'reset') { // as if nobody had ever opened the game: only our own keys (other pages share this address), then a fresh page
+    try { Object.keys(localStorage).filter((k) => k.startsWith('dlii-')).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* storage unavailable */ }
+    location.reload(); return;
+  }
   if (action === 'arrival') { arrival.play(() => game.toTitle()); return; }
   if (action === 'start' && value && value.night === 1 && !value.dev && arrival.due && (!DEBUG || /[?&]arrival/.test(location.search))) { if (mobile) mobile.full(); arrival.play(() => game.start(value)); return; }
   if (action === 'challenge') game.start({ night: challenge.night, challenge });

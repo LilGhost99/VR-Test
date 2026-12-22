@@ -75,3 +75,5 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 - `button.py`: the CLOSE button dying in a power cut.
 - `despair.py`: doors that come open again, panic, the thing that listens, the floor that repeats, the failing flashlight.
 - `shop.py`: pay, the stall, trying on and buying clothes, storage, phone pages.
+
+- `reset.py`: SETTINGS > START FROM ZERO (asks once, wipes the `dlii-` keys, reloads; PLAY shows the arrival again).

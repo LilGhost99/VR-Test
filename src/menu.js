@@ -245,7 +245,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       const p = loadProgress(), last = NIGHTS.length, es = spanish() ? 1 : 0;
       // past the last night the seventh button is the one you have reached
       const nights = NIGHTS.map((q, i) => { const n = i === last - 1 && p.unlocked > last ? p.unlocked : q.n; return { n, name: q.name[es], open: n <= p.unlocked, best: bestOf(n) }; });
-      dom.home({ nights, at: Math.min(p.night, p.unlocked), go: (n) => menu.onAction('start', { night: n }), how: () => nav(() => render('howto')), settings: () => nav(() => render('settings')), records: toRecords('title'), look: act('look'), dev: DEV ? () => nav(() => render('dev')) : null });
+      dom.home({ nights, at: Math.min(p.night, p.unlocked), go: (n) => menu.onAction('start', { night: n }), how: () => nav(() => render('howto')), settings: () => nav(() => { sure = false; render('settings'); }), records: toRecords('title'), look: act('look'), dev: DEV ? () => nav(() => render('dev')) : null });
       return;
     }
     addBackground(h);
@@ -273,11 +273,11 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       for (let k = 0; k < n; k++) addButton(dom ? `${T('N', 'N')}${first + k}` : String(first + k), dom ? y - 0.001 : y, act('start', { night: first + k }), { w: bw, h: 0.095, x: x0 + k * (bw + gap) });
       y -= 0.12;
       addButton('HOW TO PLAY', y, () => nav(() => render('howto')), { w: 0.5, h: 0.095, x: -0.28 });
-      addButton('SETTINGS', y, () => nav(() => render('settings')), { w: 0.5, h: 0.095, x: 0.28 }); y -= 0.12;
+      addButton('SETTINGS', y, () => nav(() => { sure = false; render('settings'); }), { w: 0.5, h: 0.095, x: 0.28 }); y -= 0.12;
     } else {
       addButton('START', y, act('start', { night: 1 }), { h: 0.12 }); y -= 0.135;
       addButton('HOW TO PLAY', y, () => nav(() => render('howto'))); y -= 0.125;
-      addButton('SETTINGS', y, () => nav(() => render('settings'))); y -= 0.125;
+      addButton('SETTINGS', y, () => nav(() => { sure = false; render('settings'); })); y -= 0.125;
     }
     if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
     addButton('CHARACTER', -0.37, act('look'), { w: 0.4, h: 0.075, x: DEV ? -0.37 : -0.24 }); addButton('RECORDS', -0.37, toRecords('title'), { w: 0.36, h: 0.075, x: DEV ? 0.03 : 0.2 }); if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.26, h: 0.075, x: 0.36 });
@@ -333,6 +333,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
   const toRecords = (s) => () => nav(() => { from = s; render('records'); });
 
+  let sure = false;
   function buildSettings() {
     const h = 1.0;
     addBackground(h);
@@ -354,7 +355,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     }), { w: 0.7, h: 0.105, sub: `< ${settings.vibration.toUpperCase()} >` });
     if (dom) addButton('LANGUAGE', y, () => nav(() => { setLang(spanish() ? 'en' : 'es'); render('settings'); }), { sub: `< ${spanish() ? 'ESPAÑOL' : 'ENGLISH'} >` });
     else addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.225, 0.05);
-    addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
+    addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4, x: -0.28 });
+    addButton(sure ? 'YES, ERASE IT ALL' : 'START FROM ZERO', -0.38, () => { if (sure) { sure = false; menu.onAction('reset'); } else nav(() => { sure = true; render('settings'); }); }, { w: 0.56, x: 0.24, sub: sure ? 'NIGHTS, RECORDS, MONEY' : null }); // (asks once)
   }
 
   function buildPause() {
