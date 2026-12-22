@@ -13,7 +13,7 @@ async def main():
         r = await pg.evaluate('''() => { const g = DBG.game, o = {}; for (const n of [1, 2, 3, 4]) { const q = { stops: new Set(), drops: {}, bad: [], imp: [99, 0], humans: [99, 0] };
           for (let s = 1; s <= 80; s++) { g.seed = s * 7919; g.start({ night: n }); const c = g.schedule; q.stops.add(c.length);
             c.forEach((e, i) => { const d = e.floor - e.to; q.drops[d] = (q.drops[d] || 0) + 1; if (d < 1 || d > 3 || (c[i + 1] ? c[i + 1].floor : 1) !== e.to) q.bad.push([s, i]); });
-            if (c[0].floor !== 20 || c[0].kind !== 'human' || c[1].kind !== 'monster') q.bad.push(['start', s]);
+            if (c[0].floor !== 20 || (n === 1 && (c[0].kind !== 'human' || c[1].kind !== 'monster'))) q.bad.push(['start', s]);
             const im = c.map((e, i) => e.impostor ? i : -1).filter(i => i >= 0); if (im.some(i => i < 2 || i > c.length - 5)) q.bad.push(['imp', s, im]);
             const mm = (a, v) => { a[0] = Math.min(a[0], v); a[1] = Math.max(a[1], v); }; mm(q.imp, im.length); mm(q.humans, c.filter(e => e.kind === 'human').length); }
           q.stops = [...q.stops]; o[n] = q; } return o; }''')

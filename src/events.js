@@ -84,7 +84,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     update(dt) {
       const vis = game.visitor; door.t += dt;
       if (game.state !== 'closing' || !vis) return true;
-      const f = door.force(dt); let j = door.jam - f * dt + (f > 0.02 ? 0 : JAM.back * dt);
+      const f = door.force(dt); let j = door.jam - (f + (game.helpPush ? game.helpPush() : 0)) * dt + (f > 0.02 ? 0 : JAM.back * dt);
       const h = vis.slam ? vis.slam.hits : 0; if (h > door.hits) { door.hits = h; j += JAM.blow; }
       door.jam = Math.max(0, Math.min(0.42, j));
       door.squeal -= dt; if (f > 0.04 && door.squeal <= 0) { door.squeal = 0.2 + Math.random() * 0.15; sfx.strain(v.set(0, 1.4, -1)); haptics.play('strain', door.hand || 'both'); }

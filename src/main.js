@@ -17,6 +17,7 @@ import { buildPistol } from './gun.js';
 import { makeRagdoll, ZONE } from './ragdoll.js';
 import { createFlashlight, makeReact, applyReact, undoReact, scheduleOutages, OUTAGE, sfx as lightSfx } from './flashlight.js';
 import { createHaptics } from './haptics.js';
+import { createCrew } from './crew.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
 import { createEvents } from './events.js';
@@ -241,7 +242,7 @@ const DARK = { hemi: 0.1, cabin: 0.17, spill: 0.1 };
 const game = {
   state: 'intro', floor: START_FLOOR, t: 0, stateT: 0,
   corridor: null, visitor: null, schedule: [], passengers: [],
-  stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0 },
+  stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0, home: 0, lost: 0 },
   doorT: 0, doorTarget: 0, seed: (Date.now() & 0xffff) || 1,
   night: 1, features: featuresForNight(1), // set by start(); see progress.js
   bodies: [], grabs: new Map(),
@@ -267,7 +268,7 @@ const game = {
   },
 
   openMenu(screen, data) {
-    panel.mesh.visible = false; nightCard.hide(); haptics.stop();
+    panel.mesh.visible = false; nightCard.hide(); crew.show(false); haptics.stop();
     menu.show(screen, { night: this.night, ...data });
     camera.getWorldPosition(camWorld);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
@@ -291,14 +292,15 @@ const game = {
     const dr = makeRng((this.seed ^ 0x51a7e) >>> 0);
     for (let left = START_FLOOR - 1 - n; left > 0;) { const i = Math.floor(dr() * n); if (drop[i] < 3) { drop[i]++; left--; } }
     const kinds = [];
-    const nH = Math.round(n * 0.42), nM = Math.round(n * 0.47);
+    // no two runs alike: how many people / monsters / empty floors varies (you can't count them off)
+    const nH = Math.max(3, Math.round(n * (0.34 + rng() * 0.16))), nM = Math.max(3, Math.min(n - nH, Math.round(n * (0.4 + rng() * 0.16))));
     for (let i = 0; i < nH; i++) kinds.push('human');
     for (let i = 0; i < nM; i++) kinds.push('monster');
     while (kinds.length < n) kinds.push('empty');
     for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
     // first floor is a human, second a monster (teach the rules)
     const fix = (idx, k) => { const j = kinds.indexOf(k, idx); if (j >= 0) [kinds[idx], kinds[j]] = [kinds[j], kinds[idx]]; };
-    fix(0, 'human'); fix(1, 'monster');
+    if (this.night === 1) { fix(0, 'human'); fix(1, 'monster'); } // later nights start with anything
     // enough people early on for tonight's impostors: it must get on with at least five stops left to show its tells
     const lastImp = Math.max(2, n - 5), early = () => kinds.reduce((c, k, i) => c + (k === 'human' && i >= 2 && i <= lastImp), 0);
     while (early() < Math.min(this.features.impostors || 0, lastImp - 1)) {
@@ -347,9 +349,9 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    events.reset(); this.endOutage(); flash.set(false, true); gear.reset(this.features); touch.reset();
+    events.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
-    this.passengers = [];
+    this.passengers = []; this.dropRiding();
     for (const b of this.bodies) disposeObject(b.inst.object);
     this.bodies = []; this.grabs.clear(); this.dbgDrag = null; spark.visible = false;
     this.clearVisitor();
@@ -375,10 +377,10 @@ const game = {
     else setCurrentNight(this.night); // only sticks for unlocked nights
     this.resetRun();
     this.applyFeatures();
-    this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0, impostors: 0, kicked: 0 };
+    this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0, impostors: 0, kicked: 0, home: 0, lost: 0 };
     this.glareUntil = 0;
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
-    this.buildSchedule();
+    this.buildSchedule(); crew.reset(this.seed);
     // one round per impostor in this run, plus one spare, all in the box; the gun is empty
     gear.reset(this.features, this.schedule.filter((e) => e.impostor).length + 1, !!(dv && dv.ammo));
     if (dv && dv.ready) gear.ready();
@@ -554,7 +556,7 @@ const game = {
     this.autoCloseAt = null;
     for (const p of this.passengers) if (p.impostor && p.state !== 'leaving') p.floors++;
     for (const b of this.bodies.slice()) {
-      if (b.out) this.removeBody(b); // it stays on that floor
+      if (b.out) { if (b.far) this.riding.push(b.inst.object); this.removeBody(b, b.far); } // it stays on that floor (a far one is seen riding away with it)
       else if (b.impostor) b.floors++;
     }
     for (const id of [...this.grabs.keys()]) this.grabEnd(id);
@@ -589,6 +591,10 @@ const game = {
     return this.corridor || this.nextCorridor;
   },
 
+  /** People (and bodies) left on a storey: they slide away with it and are freed once it is out of sight. */
+  riding: [],
+  dropRiding() { for (const o of this.riding) disposeObject(o); this.riding = []; },
+
   /** Storeys being passed without stopping. */
   shaft: [],
   dropShaft() { for (const p of this.shaft) p.c.dispose(); this.shaft = []; this.passed = 0; },
@@ -617,7 +623,7 @@ const game = {
     const pass = Math.min(this.drops || 1, Math.round(s / COR.storey));
     if (pass !== this.passed) { this.passed = pass; elev.setDisplay(this.floor - pass, '▼'); if (pass < this.drops) audio.passFloor(); }
     if (u >= 1) {
-      this.dropShaft();
+      this.dropShaft(); this.dropRiding();
       elev.group.position.y = 0; elev.group.rotation.z = 0;
       if (this.corridor) this.corridor.dispose();
       this.corridor = this.nextCorridor; this.nextCorridor = null;
@@ -644,21 +650,21 @@ const game = {
     this.clearVisitor();
     for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
-    if (entry && entry.def) this.spawnVisitor(entry.def, entry.seed, entry.impostor);
+    if (entry && entry.def) this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back);
     this.entry = entry;
     this.setState('opening');
     this.doorTarget = 1;
     audio.later(() => audio.door(), 600);
   },
 
-  spawnVisitor(def, seed, impostor = false) {
+  spawnVisitor(def, seed, impostor = false, again = false) {
     const rng = makeRng(seed);
     let inst;
     try { inst = def.build(makeCtx(rng)); } catch (err) { console.error('visitor build failed', def.id, err); return; }
     if (!inst || !inst.object) return;
     const v = {
       def, inst, rng, phase: 'approach', phaseT: 0, t: 0, z: SPAWN_Z, x: rng.range(-0.15, 0.15),
-      walkPhase: 0, lastStep: 0, active: false, entered: false, impostor, vel: 0,
+      walkPhase: 0, lastStep: 0, active: false, entered: false, impostor, vel: 0, seed, again,
     };
     if (flash.enabled) v.react = makeReact(def, impostor, seed);
     inst.object.position.set(v.x, 0, v.z);
@@ -666,7 +672,8 @@ const game = {
     v.shown = inst.object.position.clone(); v.shownRy = inst.object.rotation.y; // continuity guard (see keepContinuous)
     this.corridor.group.add(inst.object); // rides up with this storey when the cabin leaves
     this.visitor = v;
-    if (def.kind === 'human' && !impostor) this.stats.humans++;
+    if (def.kind === 'human' && !impostor && !again) this.stats.humans++;
+    if (again && impostor && inst.h && inst.h.face) inst.h.face.frozen = true; // it wears a face you know, and forgets to blink
     this.callPhase(v, 'approach');
   },
 
@@ -706,6 +713,7 @@ const game = {
     if (this.paused || menuOpen()) return;
     haptics.play('button', hand); // the same click whether or not the door obeys
     const canClose = this.state === 'open' || (this.state === 'opening' && this.floor !== 1);
+    if (canClose) crew.keep();
     if (!canClose || this.leaverInDoorway()) { audio.buzz(); return; }
     const vv = this.visitor;
     if (vv && vv.phase === 'enter' && vv.z > -1.5) { // too late: it's already in the doorway, the sensor keeps the door open
@@ -717,7 +725,7 @@ const game = {
     audio.door();
     const v = this.visitor;
     if (v && !v.entered) {
-      if (v.def.kind === 'monster') this.stats.blocked++;
+      if (v.def.kind === 'monster' || v.impostor) this.stats.blocked++;
       else if (v.z > -9) this.stats.leftBehind++; // only counts if they got close enough to see you do it
       v.slam = { t: 0, cool: 0.4, hits: 0, freeze: v.z > -3 ? 0.35 + v.rng() * 0.25 : 0.12, startZ: v.z };
       v.vel = v.moving ? (v.moveSpeed ?? (v.inst.speed ?? 1.1)) : 0; // carries on at the pace it had
@@ -735,10 +743,11 @@ const game = {
       if (this.lightHold(v, dt)) { v.vel = 0; v.moving = false; return; } // caught in the light: not a hair moves
     }
     v.t += dt; v.phaseT += dt;
+    if (v.holdT > 0) v.holdT -= dt; // busy with somebody in the hall (crew.js)
     const speed = (inst.speed ?? 1.1) * (v.rush || 1);
     v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
-      if (this.doorT > 0.5 || v.z > -12) { // starts walking once the doors open
+      if ((this.doorT > 0.5 || v.z > -12) && !(v.holdT > 0)) { // starts walking once the doors open
         v.z = Math.min(STOP_Z, v.z + speed * dt); v.moving = true;
         if (v.z >= STOP_Z) { this.callPhase(v, 'wait'); v.vel = 0; }
       }
@@ -1004,11 +1013,12 @@ const game = {
   boardPassenger(v) {
     v.entered = true;
     attachUpright(scene, v.inst.object);
-    if (!v.impostor) this.stats.saved++;
-    if (this.passengers.length >= PASSENGER_SPOTS.length) this.passengerLeave(this.passengers.find((q) => !q.impostor && q.state !== 'leaving') || this.passengers[0]); // the impostor never volunteers to get off
-    const used = new Set(this.passengers.map((p) => p.spot));
-    const spot = PASSENGER_SPOTS.findIndex((_, i) => !used.has(i));
+    if (!v.impostor && !v.again) this.stats.saved++;
+    if (this.passengers.filter((q) => q.state !== 'leaving').length >= PASSENGER_SPOTS.length) crew.makeRoom(); // the impostor never volunteers to get off
+    const used = new Set(this.passengers.filter((p) => p.state !== 'leaving').map((p) => p.spot));
+    const spot = Math.max(0, PASSENGER_SPOTS.findIndex((_, i) => !used.has(i)));
     this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0, react: v.react });
+    crew.board(this.passengers[this.passengers.length - 1], v);
     this.callPhase(v, 'inside');
     this.visitor = null;
     // close automatically after someone boards
@@ -1030,8 +1040,9 @@ const game = {
     if (f <= 0.2 && this.visitor && this.visitor.def.kind === 'human' && this.visitor.phase === 'rejected' && this.doorT < 0.5) target = camWorld;
     const corpse = f > 0.2 && !p.impostor ? this.corpseInside() : null;
     if (corpse && !(this.visitor && this.visitor.def.kind === 'monster')) target = corpse; // can't stop looking at it
+    target = crew.look(p) || target;
     if (this.glareUntil > this.t && !p.impostor) target = camWorld; // you shot a person: they all stare at you
-    if (p.impostor && p.floors >= 1) target = camWorld; // it never stops watching you
+    if (p.impostor && p.floors >= 1 && !(p.crew && p.crew.point)) target = camWorld; // it never stops watching you
     let yawRel = p.lookOff * 0.5;
     if (target) {
       const ang = Math.atan2(target.x - o.position.x, target.z - o.position.z);
@@ -1069,6 +1080,7 @@ const game = {
     for (const p of this.passengers.slice()) {
       const o = p.inst.object, h = p.inst.h;
       if (p.react) { undoReact(p.react); p.react.lit = this.litOf(p.inst); }
+      crew.undo(p);
       p.t += dt;
       let tx, tz;
       // ---- fear: ONLY once the door has shut (it must not give the answer away while you're still deciding).
@@ -1087,34 +1099,37 @@ const game = {
       else if (p.state === 'leaving') {
         // out of the doors, then step aside to the wall and walk off along it (never through whoever is coming)
         const side = p.leaveSide || (p.leaveSide = (p.x < 0 ? -1 : 1));
-        const endZ = this.state === 'win' ? -6.5 - (p.spot || 0) * 0.9 : -12; // on the ground floor they stop in the courtyard
+        const endZ = this.state === 'win' ? -6.5 - (p.spot || 0) * 0.9 : -18; // on the ground floor they stop in the courtyard
         if (p.z > -1.25) { tx = 0; tz = -1.35; }
         else if (Math.abs(p.x) < 0.75 && p.z > -4) { tx = side * 0.85; tz = p.z - 0.6; }
         else { tx = this.state === 'win' && p.z < -4.5 ? side * (1.2 + (p.spot || 0) * 0.5) : side * 0.85; tz = endZ; }
       }
       else { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
+      const at = p.state === 'standing' ? crew.place(p) : null; if (at) { tx = at[0]; tz = at[1]; }
+      if (p.caught) { tx = p.x; tz = p.z; }
       if (touch.holds(p)) { tx = p.x; tz = p.z; } // pushed about by the player (touch.js walks them back)
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       const canMove = p.state !== 'leaving' || this.doorT > 0.8;
       if (d > 0.04 && canMove) {
-        const sp = 0.9 * dt;
+        const sp = (at ? 0.6 : 0.9) * dt;
         p.x += (dx / d) * Math.min(sp, d); p.z += (dz / d) * Math.min(sp, d);
         if (!p.inst.ownsTransform) {
-          const targetYaw = Math.atan2(dx, dz);
+          const targetYaw = at && at[2] ? Math.PI : Math.atan2(dx, dz); // (backs away from the doors without turning)
           o.rotation.y += angDiff(o.rotation.y, targetYaw) * Math.min(1, dt * 6);
         }
-        p.wp += dt * 4.5;
+        p.wp += dt * (at ? (at[2] ? -3.2 : 3.4) : 4.5);
         if (h && p.inst.gait !== 'custom') walkCycle(h, p.wp, 1);
       } else {
         if (p.state === 'walking') p.state = 'standing';
         if (p.state === 'standing' && !p.inst.ownsTransform) {
-          const want = touch.faceYaw(p) ?? Math.PI; // face the doors like everyone else (or whoever just poked them)
+          const want = touch.faceYaw(p) ?? crew.face(p) ?? Math.PI; // face the doors like everyone else (or whoever just poked them)
           o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 3);
         }
+        if (p.caught && !p.inst.ownsTransform) o.rotation.y += angDiff(o.rotation.y, crew.face(p) ?? o.rotation.y) * Math.min(1, dt * 11); // spins round to it
         if (h && p.inst.gait !== 'custom') idlePose(h, p.t);
       }
       // backing away toward the rear wall when scared
-      if (p.state === 'standing' && p.fear > 0.05 && !p.inst.ownsTransform) {
+      if (p.state === 'standing' && p.fear > 0.05 && !at && !p.inst.ownsTransform) {
         const [sx, sz] = PASSENGER_SPOTS[p.spot];
         const backZ = Math.min(0.84, sz + 0.25 * p.fear);
         p.z += (backZ - p.z) * Math.min(1, dt * 2);
@@ -1144,12 +1159,14 @@ const game = {
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
       // once out of the cabin they belong to that storey and ride away with it
       if (p.state === 'leaving' && p.z < -1.3 && this.corridor && o.parent !== this.corridor.group) attachUpright(this.corridor.group, o);
-      if (p.state === 'leaving' && this.state !== 'win' && (p.z < -10 || (this.state === 'descending' && p.z < -1.3))) {
+      if (p.state === 'leaving' && this.state !== 'win' && (p.z < -16 || (this.state === 'descending' && p.z < -1.3))) {
         this.passengers.splice(this.passengers.indexOf(p), 1);
-        if (p.z < -10) disposeObject(o); // otherwise it rides away with its storey and is freed with it
+        crew.gone(p);
+        if (p.z < -16) disposeObject(o); else this.riding.push(o); // otherwise it rides away with its storey and is freed with it
       }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera, lit: p.react ? p.react.lit : 0, dark: this.dark() }); } catch (e) { /* ignore */ }
       if (h && p.state === 'standing') this.passengerLife(p, h, o, dt);
+      if (h) crew.pose(p, h, dt);
       if (p.impostor) this.impostorTick(p, h, o, dt);
       if (p.unmasked) o.rotation.y = Math.atan2(camWorld.x - o.position.x, camWorld.z - o.position.z); // backs out, eyes on you
     }
@@ -1400,7 +1417,7 @@ const game = {
         }
       }
       rd.update(dt, { gap, obstacles, out: b.out });
-      if (b.out && this.doorT <= 0.001 && this.doorTarget === 0) { this.removeBody(b); continue; } // doors shut on it: gone
+      if (b.out && !b.far && this.doorT <= 0.001 && this.doorTarget === 0) { this.removeBody(b); continue; } // doors shut on it: gone
       // the impostor you shot but kept: two floors later it gets back up
       if (b.impostor && !b.out && b.floors >= 2 && this.state === 'descending' && this.stateT > 0.6) this.riseBody(b, 3.6);
     }
@@ -1568,7 +1585,7 @@ const game = {
     if (!this.devRun) completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
     audio.setDread(0);
     // everyone who rode down with you walks out into the night first
-    for (const p of this.passengers) if (p.state !== 'leaving') this.passengerLeave(p);
+    for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; this.passengerLeave(p); }
     this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR });
   },
 
@@ -1671,6 +1688,7 @@ const game = {
     }
     this.updateOutage(dt);
     if (this.state !== 'jumpscare') this.updateVisitor(dt);
+    crew.update(dt);
     this.updatePassengers(dt);
     this.updateReactions(dt);
     touch.after(dt);
@@ -1681,10 +1699,6 @@ const game = {
     if (this.nextCorridor) this.nextCorridor.update(dt);
     for (const p of this.shaft) p.c.update(dt);
     this.applyCorridorLights();
-    // passengers leave on arrival if crowded
-    if (this.state === 'open' && this.stateT < dt * 1.5 && this.passengers.length >= 3) {
-      const p = this.passengers.find((q) => q.state === 'standing' && !q.impostor); if (p) this.passengerLeave(p);
-    }
     for (const [id, g] of this.grabs) if (g.b.rd) haptics.drag(grabHand(id), g.b.rd.particles[g.i].p, dt);
     haptics.update(dt);
   },
@@ -1693,6 +1707,9 @@ window.GAME = game;
 gear = createGear({ scene, game, camera, elev, hands, gun, flash, haptics, renderer });
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
+const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
+game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
+game.helpPush = () => crew.push(); game.busyHelping = (p) => crew.helping(p);
 game.eventsOn = !DEBUG; // tests play without them unless they ask
 const touch = createTouch({ game, hands, gear, player, camera, haptics, closeHit: elev.closeHit, spots: PASSENGER_SPOTS, stopZ: STOP_Z, inVR: () => renderer.xr.isPresenting });
 
@@ -1702,7 +1719,7 @@ menu.onAction = (action, value) => {
   if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
   else if (action === 'restart') game.start({ night: game.night, dev: game.devRun }); // try again = same night
   else if (action === 'nextnight') game.start({ night: game.night + 1, dev: game.devRun });
-  else if (action === 'resume') { menu.hide(); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
+  else if (action === 'resume') { menu.hide(); crew.show(true); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
   else if (action === 'explore') { menu.hide(); game.exploring = true; } // walk out into the courtyard; B/Y brings the menu back
   else if (action === 'exitvr') { const sess = renderer.xr.getSession(); if (sess) sess.end(); }
@@ -1933,11 +1950,11 @@ if (DEBUG) {
       if (game.scare) game.scare.v.inst.object.removeFromParent(); game.scare = null;
       for (const q of game.passengers) q.inst.object.removeFromParent();
       if (game.nextCorridor) { game.nextCorridor.dispose(); game.nextCorridor = null; }
-      game.buildSchedule();
+      game.buildSchedule(); crew.reset(seed);
       const pool = kind === 'monster' ? MONSTERS : HUMANS;
       const def = id ? [...MONSTERS, ...HUMANS].find((d) => d.id === id) : pool[0];
       game.schedule = [{ floor, kind: def ? def.kind : 'empty', def, theme, seed, dark, impostor }];
-      game.floor = floor + 1; game.toFloor = 0; game.dropShaft(); game.passengers = []; game.autoCloseAt = null;
+      game.floor = floor + 1; game.toFloor = 0; game.dropShaft(); game.dropRiding(); game.passengers = []; game.autoCloseAt = null;
       for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear();
       gear.reset(game.features, 3); gear.ready(); // everything in hand and loaded
       if (torch != null) flash.set(torch, true);
@@ -1954,6 +1971,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

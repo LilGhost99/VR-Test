@@ -40,7 +40,7 @@ export function createTouch({ game, hands, gear, player, camera, haptics, closeH
   /** Everybody within reach of a hand this frame. */
   function people() {
     const out = [];
-    for (const p of game.passengers) if (!p.unmasked && p.z > -1.3) out.push({ p, inst: p.inst, human: !p.impostor, monster: false });
+    for (const p of game.passengers) if (!p.unmasked && p.z > -1.3 && !(game.busyHelping && game.busyHelping(p))) out.push({ p, inst: p.inst, human: !p.impostor, monster: false });
     const v = game.visitor;
     if (v && !v.entered && (v.phase === 'wait' || v.phase === 'enter') && game.doorT > 0.9 && ['open', 'opening'].includes(game.state)) {
       out.push({ v, inst: v.inst, human: v.def.kind === 'human' && !v.impostor, monster: v.def.kind === 'monster' });

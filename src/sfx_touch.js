@@ -2,7 +2,7 @@
 import { audio } from './audio.js';
 
 /** A short voice: buzzing throat through two vowel formants. contour: [[time, pitch], ...], vowel: [f1, f2] -> [f1, f2]. */
-function voice(p, { contour, v0, v1, gain = 0.8, rough = 0, breath = 0.12 }) {
+export function voice(p, { contour, v0, v1, gain = 0.8, rough = 0, breath = 0.12 }) {
   if (!audio.ready) return;
   const c = audio.ctx, t = audio.now, dur = contour[contour.length - 1][0], out = audio.at(p, gain, dur + 1);
   const o = c.createOscillator(); o.type = 'sawtooth';

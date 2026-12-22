@@ -277,6 +277,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'Someone inside is wrong? Shoot (trigger), drag it out.', size: 0.027, color: '#b8ada0', gap: 0.01 },
       { text: 'From NIGHT 4: the power fails. The flashlight is in the', size: 0.027, color: '#b8ada0' },
       { text: 'box too: X on the left controller (PC: F).', size: 0.027, color: '#b8ada0', gap: 0.01 },
+      { text: 'Passengers get off where they live. They can be wrong. Or lie.', size: 0.027, color: '#b8ada0' },
       { text: 'Look closely. Some of them are very good at it.', size: 0.027, color: '#a33', bold: false },
     ], 0.012, 0.66);
     addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4 });
@@ -319,20 +320,21 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   function buildDev() {
     addBackground(1.0);
     addTitle('DEV MODE', 0.415, 0.07, '#d23a1a');
-    const row = (label, sub, x, y, fn, w = 0.5) => addButton(label, y, () => nav(() => { fn(); render('dev'); }), { w, h: 0.1, x, sub: `< ${sub} >` });
+    const row = (label, sub, x, y, fn, w = 0.5) => addButton(label, y, () => nav(() => { fn(); render('dev'); }), { w, h: 0.088, x, sub: `< ${sub} >` });
     const cycle = (key, list) => () => { dev[key] = list[(list.indexOf(dev[key]) + 1) % list.length]; };
     const vis = visitorList(), move = (d) => () => { dev.visitor = vis[(vis.indexOf(dev.visitor) + d + vis.length) % vis.length]; };
     addButton('<', 0.3, () => nav(() => { move(-1)(); render('dev'); }), { w: 0.13, h: 0.1, x: -0.465 });
     addButton('>', 0.3, () => nav(() => { move(1)(); render('dev'); }), { w: 0.13, h: 0.1, x: 0.465 });
     addButton('VISITOR', 0.3, () => nav(() => { dev.visitor = null; render('dev'); }), { w: 0.76, h: 0.1, sub: visitorName(dev.visitor) });
-    row('NIGHT', dev.night, -0.28, 0.18, cycle('night', [1, 2, 3, 4]));
-    row('LENGTH', LENGTHS[dev.length], 0.28, 0.18, cycle('length', [20, 5, 2]));
-    row('POWER CUTS', { normal: 'NORMAL', all: 'EVERY FLOOR', none: 'NEVER' }[dev.dark], -0.28, 0.06, cycle('dark', ['normal', 'all', 'none']));
-    row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.06, cycle('impostor', ['normal', 'first', 'none']));
-    row("CAN'T DIE", dev.immortal ? 'ON' : 'OFF', -0.28, -0.06, cycle('immortal', [true, false]));
-    row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, -0.06, cycle('ammo', [true, false]));
-    row('EVENTS', { normal: 'NORMAL', none: 'NEVER' }[dev.events] || dev.events.toUpperCase() + ', ALWAYS', 0.28, -0.18, cycle('events', ['normal', ...KIND_NAMES, 'none']));
-    row('READY GEAR', dev.ready ? 'IN HAND, LOADED' : 'IN THE BOX', -0.28, -0.18, cycle('ready', [true, false]));
+    row('NIGHT', dev.night, -0.28, 0.2, cycle('night', [1, 2, 3, 4]));
+    row('LENGTH', LENGTHS[dev.length], 0.28, 0.2, cycle('length', [20, 5, 2]));
+    row('POWER CUTS', { normal: 'NORMAL', all: 'EVERY FLOOR', none: 'NEVER' }[dev.dark], -0.28, 0.1, cycle('dark', ['normal', 'all', 'none']));
+    row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.1, cycle('impostor', ['normal', 'first', 'none']));
+    row("CAN'T DIE", dev.immortal ? 'ON' : 'OFF', -0.28, 0.0, cycle('immortal', [true, false]));
+    row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, 0.0, cycle('ammo', [true, false]));
+    row('EVENTS', { normal: 'NORMAL', none: 'NEVER' }[dev.events] || dev.events.toUpperCase() + ', ALWAYS', 0.28, -0.1, cycle('events', ['normal', ...KIND_NAMES, 'none']));
+    row('READY GEAR', dev.ready ? 'IN HAND, LOADED' : 'IN THE BOX', -0.28, -0.1, cycle('ready', [true, false]));
+    row('PASSENGERS', { normal: 'NORMAL', busy: 'BUSY, ALWAYS', none: 'QUIET' }[dev.crew], 0, -0.2, cycle('crew', ['normal', 'busy', 'none']), 0.62);
     addButton('START TEST', -0.305, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.11 });
     addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07 });
   }
@@ -342,6 +344,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: `Humans saved: ${s.saved ?? 0}`, size: 0.032, color: '#9fd39f' },
       { text: `Humans left behind: ${s.leftBehind ?? 0}`, size: 0.032, color: (s.leftBehind ?? 0) ? '#e07a5a' : '#9fd39f' },
       { text: `Monsters stopped: ${s.blocked ?? 0}`, size: 0.032, color: '#ff8a1e' },
+      ...(s.home || s.lost ? [{ text: `Got to their floor: ${s.home ?? 0}   Taken in the hall: ${s.lost ?? 0}`, size: 0.028, color: s.lost ? '#e07a5a' : '#9fd39f' }] : []),
       ...(s.impostors || s.kicked ? [{ text: `Impostors caught: ${s.impostors ?? 0}   Humans shot: ${s.kicked ?? 0}`, size: 0.028, color: '#c9b78a' }] : []),
     ];
   }
@@ -380,7 +383,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addText([{ text: '6:00 AM.  You made it out.', size: 0.032, color: '#b8ada0' }], 0.285, 0.06);
     const s = data.stats || {};
     let ending;
-    if ((s.leftBehind ?? 0) === 0) ending = { text: 'Nobody was left behind. The night air has never felt so good.', color: '#9fd39f' };
+    if ((s.leftBehind ?? 0) === 0 && !s.lost) ending = { text: 'Nobody was left behind. The night air has never felt so good.', color: '#9fd39f' };
     else if (s.leftBehind >= 3) ending = { text: 'You can still hear them knocking. Was it worth it?', color: '#d01010' };
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
     addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
