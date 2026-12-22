@@ -25,12 +25,13 @@ const CSS = `
 #pm .h .nights button { flex: 0 1 50px; min-width: 0; height: 50px; min-height: 50px; padding: 0; font-size: 21px; background: #8b8f82; border-color: #5d6157; color: #1b1d16; } #pm .h .nights button.sel { background: #f0a53a; border-color: #ffd890; color: #3a1d05; box-shadow: 0 0 16px rgba(255,160,50,0.65); } #pm .h .nights button.no { background: #34372e; border-color: #4a4e45; color: #7d8274; box-shadow: none; }
 #pm .h .sign { display: inline-block; margin-bottom: 9px; padding: 6px 12px; background: rgba(42,28,16,0.94); border: 3px solid #2b2e28; color: #ffc36a; font-size: 17px; font-weight: 800; } #pm .h .sign small { display: inline; margin: 0 0 0 10px; font-size: 15px; font-weight: 700; color: #d99a4a; }
 #pm .h .dev { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: 10px; width: 58px; min-height: 36px; font-size: 13px; opacity: 0.6; }
-#pm .h .rec { right: calc(82px + env(safe-area-inset-right)); width: 112px; opacity: 1; } #pm p.mono { font: 700 clamp(12px, 2.1vw, 17px)/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; margin: 0; }
+#pm .h .rec { right: calc(82px + env(safe-area-inset-right)); width: 112px; opacity: 1; } #pm .h .who { right: calc(204px + env(safe-area-inset-right)); width: 124px; } #pm.mirror { background: linear-gradient(90deg, rgba(8,7,5,0) 40%, rgba(8,7,5,0.72) 54%); } #pm.mirror .l { flex: 0.86 1 0; pointer-events: none; } #pm.mirror .l h1 { margin: 0; font-size: 22px; text-shadow: 0 2px 6px #000; } #pm.mirror .l > :last-child { margin-bottom: 0; } #pm.mirror .l > :first-child { margin-top: 0; } #pm.mirror .row { margin: 3px 0; gap: 7px; } #pm.mirror .r button { min-height: 44px; padding: 3px 6px; font-size: 14px; } #pm.mirror .r button span { margin-top: 1px; font-size: 13px; }
+#pm p.mono { font: 700 clamp(12px, 2.1vw, 17px)/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; margin: 0; }
 #pm button:active { background: #6e6555; } #pm button.main:active { background: #c93a26; } #pm button span { display: block; margin-top: 3px; font-size: 14px; font-weight: 700; color: #ffb35c; }
 `;
 // label -> Spanish. Whatever isn't here (names, numbers) stays as it is.
 const ES = {
-  RECORDS: 'RÉCORDS', 'YOUR NAME': 'TU NOMBRE', START: 'JUGAR', CONTINUE: 'CONTINUAR', 'NEW GAME': 'JUEGO NUEVO', 'HOW TO PLAY': 'CÓMO SE JUEGA', SETTINGS: 'AJUSTES', BACK: 'REGRESAR', RESUME: 'SEGUIR', RESTART: 'EMPEZAR DE NUEVO', 'MAIN MENU': 'MENÚ PRINCIPAL', PAUSED: 'PAUSA',
+  'YOUR CHARACTER': 'TU PERSONAJE', CHARACTER: 'PERSONAJE', DONE: 'LISTO', RANDOM: 'AL AZAR', 'WATCH THE ARRIVAL': 'VER LA LLEGADA', BODY: 'CUERPO', SKIN: 'PIEL', FACE: 'CARA', HAIR: 'PELO', 'HAIR COLOR': 'COLOR DE PELO', BEARD: 'BARBA', GLASSES: 'LENTES', HAT: 'GORRA', UNIFORM: 'UNIFORME', GLOVES: 'GUANTES', RECORDS: 'RÉCORDS', 'YOUR NAME': 'TU NOMBRE', START: 'JUGAR', CONTINUE: 'CONTINUAR', 'NEW GAME': 'JUEGO NUEVO', 'HOW TO PLAY': 'CÓMO SE JUEGA', SETTINGS: 'AJUSTES', BACK: 'REGRESAR', RESUME: 'SEGUIR', RESTART: 'EMPEZAR DE NUEVO', 'MAIN MENU': 'MENÚ PRINCIPAL', PAUSED: 'PAUSA',
   'TRY AGAIN': 'OTRA VEZ', 'NEXT NIGHT': 'SIGUIENTE NOCHE', 'WALK OUTSIDE': 'SALIR A CAMINAR', 'YOU LET IT IN': 'LO DEJASTE ENTRAR', 'WHAT GAVE IT AWAY': 'QUÉ LO DELATABA', 'NIGHT LENGTH': 'DURACIÓN', 'WALK SPEED': 'VELOCIDAD AL CAMINAR', VIBRATION: 'VIBRACIÓN', 'LOOK SPEED': 'VELOCIDAD DE LA CÁMARA', LANGUAGE: 'IDIOMA',
   'CHALLENGE A FRIEND': 'RETA A UN AMIGO', 'TAKE THE CHALLENGE': 'ACEPTAR EL RETO', SHORT: 'CORTA', NORMAL: 'NORMAL', LONG: 'LARGA', SLOW: 'LENTA', FAST: 'RÁPIDA', OFF: 'NO', LOW: 'POCA', FULL: 'TODA', NIGHT: 'NOCHE',
 };
@@ -61,8 +62,8 @@ export function createPhoneMenu() {
   const el = (tag, cls, text, to) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; to.appendChild(e); return e; };
   return {
     root,
-    clear() { root.classList.remove('home'); H.textContent = ''; L.textContent = R.textContent = ''; rows = new Map(); y0 = null; L.scrollTop = R.scrollTop = 0; },
-    title(t, pale) { el('h1', pale ? 'pale' : '', word(t), L); },
+    clear() { root.classList.remove('home', 'mirror'); H.textContent = ''; L.textContent = R.textContent = ''; rows = new Map(); y0 = null; L.scrollTop = R.scrollTop = 0; },
+    title(t, pale) { root.classList.toggle('mirror', t === 'YOUR CHARACTER'); el('h1', pale ? 'pale' : '', word(t), L); },
     /** lines: [{ text, color, cls: 'big' | 'dim' | 'gap' }] */
     text(lines) { for (const l of lines) if (l.text && l.text.trim()) { const p = el('p', l.cls || '', l.cls === 'mono' ? l.text.replace(/ {3}/g, '  ') : word(l.text).replace(/ {2,}/g, ' · '), L); if (l.color) p.style.color = l.color; } },
     box(head, t) { const d = el('div', 'box', '', L); el('b', '', word(head), d); d.appendChild(document.createTextNode(word(t))); },
@@ -72,10 +73,10 @@ export function createPhoneMenu() {
       const b = el('button', cls + (w < 0.2 ? ' num' : ''), word(label), r); b.type = 'button'; if (sub) el('span', '', word(sub), b); b.addEventListener('click', fn); return b;
     },
     /** The first screen. nights: [{ n, name, open, best }], at: the chosen one; go(n), how, settings, dev (or null). */
-    home({ nights, at, go, how, settings, records, dev }) {
+    home({ nights, at, go, how, settings, records, look, dev }) {
       root.classList.add('home'); H.appendChild(logo()); let sel = nights.find((q) => q.n === at) || nights[0];
       const b = (cls, t, to, fn) => { const e = el('button', cls, t, to); e.type = 'button'; e.addEventListener('click', fn); return e; };
-      const play = b('main go', tr('PLAY', 'JUGAR'), H, () => { if (sel.open) go(sel.n); }), two = el('div', 'two', '', H); b('', tr('HOW TO PLAY', 'CÓMO SE JUEGA'), two, how); b('', tr('SETTINGS', 'AJUSTES'), two, settings); if (records) b('dev rec', tr('RECORDS', 'RÉCORDS'), H, records); if (dev) b('dev', 'DEV', H, dev);
+      const play = b('main go', tr('PLAY', 'JUGAR'), H, () => { if (sel.open) go(sel.n); }), two = el('div', 'two', '', H); b('', tr('HOW TO PLAY', 'CÓMO SE JUEGA'), two, how); b('', tr('SETTINGS', 'AJUSTES'), two, settings); if (look) b('dev who', tr('CHARACTER', 'PERSONAJE'), H, look); if (records) b('dev rec', tr('RECORDS', 'RÉCORDS'), H, records); if (dev) b('dev', 'DEV', H, dev);
       const lift = el('div', 'lift', '', H), sign = el('div', 'sign', '', lift), row = el('div', 'nights', '', lift);
       const paint = () => {
         sign.textContent = sel.open ? `${tr('NIGHT', 'NOCHE')} ${sel.n}: ${sel.name}` : tr(`Survive night ${sel.n - 1} first`, `Primero pasa la noche ${sel.n - 1}`); if (sel.open && sel.best) el('small', '', `${tr('Best', 'Récord')} ${sel.best}`, sign);

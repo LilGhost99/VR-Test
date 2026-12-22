@@ -3,6 +3,7 @@
 // Exposes fingertip positions for poking buttons and palm / knuckle positions for touching things.
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
+import { look, handLook } from './look.js';
 
 /** Where the pistol sits in the controller's target-ray space (barrel along the ray). */
 export const GUN_OFFSET = new THREE.Vector3(0.0, -0.02, 0.02);
@@ -27,6 +28,14 @@ const THUMB_BIND = { d: [-0.30, 0.55, -0.78], b: [0.35, 0.80, 0.42] };
 // ---------------------------------------------------------------- pixel skin
 const AW = 128, AH = 64;
 const REG = { finger: [0, 0, 24, 40], thumb: [24, 0, 24, 40], back: [48, 0, 36, 44], palm: [84, 0, 36, 44], sleeve: [0, 44, 64, 20], cut: [66, 48, 8, 8], skin: [78, 48, 12, 12] };
+/** Your skin and your shirt over the painting (look.js): every colour keeps its place between light and dark. */
+function repaint(g) {
+  const L = handLook(), im = g.getImageData(0, 0, AW, AH), d = im.data, sk = L.gloves ? 0xc9c5b6 : L.skin, [r, gg, b] = [(sk >> 16) & 255, (sk >> 8) & 255, sk & 255], base = PAL.skin, [br, bg, bb] = [(base >> 16) & 255, (base >> 8) & 255, base & 255];
+  for (let y = 0; y < 44; y++) for (let x = 0; x < AW; x++) { const i = (y * AW + x) * 4; if (!d[i + 3]) continue; let k = (d[i] / br * 0.4 + d[i + 1] / bg * 0.4 + d[i + 2] / bb * 0.2); if (L.gloves) k = 1 + (k - 1) * 0.55; d[i] = Math.min(255, r * k); d[i + 1] = Math.min(255, gg * k); d[i + 2] = Math.min(255, b * k); }
+  for (let y = 46; y < 62; y++) for (let x = 76; x < 92; x++) { const i = (y * AW + x) * 4; d[i] = r; d[i + 1] = gg; d[i + 2] = b; }
+  const [sr, sg, sb] = [(L.shirt >> 16) & 255, (L.shirt >> 8) & 255, L.shirt & 255]; for (let y = 44; y < 64; y++) for (let x = 0; x < 64; x++) { const i = (y * AW + x) * 4, k = (d[i] + d[i + 1] + d[i + 2]) / (0x3c + 0x4a + 0x37) * 0.82; d[i] = Math.min(255, sr * k); d[i + 1] = Math.min(255, sg * k); d[i + 2] = Math.min(255, sb * k); }
+  g.putImageData(im, 0, 0);
+}
 function handTex() {
   return canvasTex(AW, AH, (g) => {
     const rng = makeRng(77);
@@ -82,9 +91,11 @@ function handTex() {
     }
     p('#1c211a', REG.cut[0] - 2, REG.cut[1] - 2, 12, 12);
     p(S, REG.skin[0] - 2, REG.skin[1] - 2, 16, 16); p(M, REG.skin[0] + 3, REG.skin[1] + 5, 4, 1);
+    repaint(g);
   });
 }
 let MAT = null;
+look.onChange(() => { if (!MAT) return; const t = handTex(); t.userData.shared = true; MAT.map.dispose(); MAT.map = t; });
 function material() { if (!MAT) { const t = handTex(); t.userData.shared = true; MAT = mat({ map: t }); } return MAT; }
 
 // ---------------------------------------------------------------- skeleton

@@ -63,6 +63,13 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - `src/records.js` (localStorage `dlii-board`, `dlii-name`; three letters; a friend's score from a challenge link, `&w=ABC`) and `src/board.js` (the board: point, touch, click, tap). RECORDS page in menu.js for panel and phone.
    - The list is PER DEVICE. A shared online one needs a server and Josh's own account somewhere: offered, not decided.
    - Test: tools/patio.py.
+16. ARRIVAL, YOUR LOOK, 1978 (done). The story is set in Mexico City, 1978, in the made-up Gran Hotel Umbral: a contract of seven nights as the lift operator.
+    - `src/arrival.js`: film before the first night 1 (flag `dlii-arrived`; never in dev runs, with `?debug` only with `&arrival`): taxi, front of the hotel, desk, changing room. While `arrival.active`, `frame()` runs `arrivalInput` + `arrival.update` INSTEAD of the game. Two presses within 3 s skip to the mirror. Replay: HOW TO PLAY > WATCH THE ARRIVAL. In VR the words are a plate, on a screen they are `#arrival-sub`. No camera moves in VR; changes go through `blackout`.
+    - `src/look.js`: what you look like (localStorage `dlii-look`), only looks. `outfitOf()` feeds player.js (every mirror and double), `handLook()` recolours hands.js. Page `look` in menu.js (CHARACTER on the title).
+    - `src/street.js`: pieces of the city (vocho, facades, lamps), used by the arrival and the courtyard gate.
+    - `src/patio.js` is now a dark tenement: colours are graded in `still()`, few bulbs alive, washing, somebody behind a sheet (gone when you come near), people at lit windows (light goes out when looked at), a taxi waiting.
+    - Planned next, not started: pay in an envelope and a shop (money separate from points; only looks), manager's calls and the previous operator's notes, night 7 and three endings.
+
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

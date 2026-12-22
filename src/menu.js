@@ -3,6 +3,7 @@ import { TOUCH, spanish, setLang, challenge } from './platform.js';
 import { createPhoneMenu } from './phonemenu.js';
 import { bestOf } from './score.js';
 import { records } from './records.js';
+import { look, ROWS } from './look.js';
 import * as THREE from 'three';
 import { loadProgress, NIGHTS } from './progress.js';
 import { KIND_NAMES } from './events.js';
@@ -208,7 +209,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
 
   function addButton(label, y, onClick, { w = 0.62, h = 0.105, x = 0, sub = null } = {}) {
-    if (dom) { const main = ['START', 'CONTINUE', 'RESUME', 'TRY AGAIN', 'NEXT NIGHT', 'START TEST', 'TAKE THE CHALLENGE'].includes(label); dom.button(label, y, onClick, { sub, w, cls: main ? 'main' : label === 'DEV' || (label === 'BACK' && h < 0.08) ? 'small' : '' }); return null; }
+    if (dom) { const main = ['START', 'CONTINUE', 'RESUME', 'TRY AGAIN', 'NEXT NIGHT', 'START TEST', 'TAKE THE CHALLENGE', 'DONE'].includes(label); dom.button(label, y, onClick, { sub, w, cls: main ? 'main' : label === 'DEV' || (label === 'BACK' && h < 0.08) ? 'small' : '' }); return null; }
     const texN = buttonTexture(w, h, label, false, sub), texH = buttonTexture(w, h, label, true, sub);
     const plate = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false, fog: false, transparent: true, opacity: 0.85 }));
     plate.scale.set(w + 0.014, h + 0.014, 0.018); plate.renderOrder = ORDER + 2;
@@ -243,7 +244,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       const p = loadProgress(), last = NIGHTS.length, es = spanish() ? 1 : 0;
       // past the last night the seventh button is the one you have reached
       const nights = NIGHTS.map((q, i) => { const n = i === last - 1 && p.unlocked > last ? p.unlocked : q.n; return { n, name: q.name[es], open: n <= p.unlocked, best: bestOf(n) }; });
-      dom.home({ nights, at: Math.min(p.night, p.unlocked), go: (n) => menu.onAction('start', { night: n }), how: () => nav(() => render('howto')), settings: () => nav(() => render('settings')), records: toRecords('title'), dev: DEV ? () => nav(() => render('dev')) : null });
+      dom.home({ nights, at: Math.min(p.night, p.unlocked), go: (n) => menu.onAction('start', { night: n }), how: () => nav(() => render('howto')), settings: () => nav(() => render('settings')), records: toRecords('title'), look: act('look'), dev: DEV ? () => nav(() => render('dev')) : null });
       return;
     }
     addBackground(h);
@@ -278,7 +279,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       addButton('SETTINGS', y, () => nav(() => render('settings'))); y -= 0.125;
     }
     if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
-    addButton('RECORDS', -0.37, toRecords('title'), { w: 0.4, h: 0.075, x: DEV ? -0.28 : 0 }); if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.3, h: 0.075, x: 0.28 });
+    addButton('CHARACTER', -0.37, act('look'), { w: 0.4, h: 0.075, x: DEV ? -0.37 : -0.24 }); addButton('RECORDS', -0.37, toRecords('title'), { w: 0.36, h: 0.075, x: DEV ? 0.03 : 0.2 }); if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.26, h: 0.075, x: 0.36 });
     const rec = bestOf(prog.night);
     addText([{ text: `${prog.unlocked > 1 ? T(`Nights survived: ${prog.unlocked - 1}   ·   `, `Noches superadas: ${prog.unlocked - 1}   ·   `) : ''}${rec ? T(`Best on night ${prog.night}: ${rec}`, `Tu récord en la noche ${prog.night}: ${rec}`) : T('Headphones recommended', 'Usa audífonos')}`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
   }
@@ -319,10 +320,16 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'Passengers get off where they live. They can be wrong. Or lie.', size: 0.0255, color: '#b8ada0' },
       { text: 'Look closely. Some of them are very good at it.', size: 0.0255, color: '#a33', bold: false },
     ], 0.0085, 0.66);
-    addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4 });
+    addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4, x: -0.28 }); addButton('WATCH THE ARRIVAL', -0.395, act('arrival'), { w: 0.52, x: 0.24 });
   }
 
   let from = 'title';
+  /** In front of the mirror of the changing room (arrival.js shows you there). */
+  function buildLook() {
+    addBackground(1.0); addTitle(dom ? 'YOUR CHARACTER' : 'YOUR CHARACTER', 0.4, 0.075, '#e8e0c8'); const T = (a) => a[spanish() ? 1 : 0], now = look.now, go = (fn) => () => nav(() => { fn(); render('look'); });
+    ROWS.filter((r) => r.n(now) > 1).forEach((r, i) => addButton(r.name[0], 0.275 - Math.floor(i / 2) * 0.105, go(() => look.step(r.k)), { w: 0.53, h: 0.092, x: i % 2 ? 0.285 : -0.285, sub: `< ${r.of ? T(r.of(now[r.k])) : `${now[r.k] + 1} / ${r.n(now)}`} >` }));
+    addButton('RANDOM', -0.33, go(() => look.random()), { w: 0.36, h: 0.12, x: -0.37 }); addButton('DONE', -0.33, act('ready'), { w: 0.7, h: 0.12, x: 0.2 });
+  }
   /** The best nights, wherever you are (the same list hangs in the courtyard, board.js). */
   function buildRecords() {
     const T = (a, b) => (spanish() ? b : a), L = records.list(), mine = records.last, at = mine ? L.findIndex((e) => e.id === mine.id) : -1, top = L.slice(0, 8).map((e, i) => [e, i]); if (at >= 8) top[7] = [L[at], at];
@@ -461,7 +468,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     clear();
     if (s === 'dev' && screen !== 'dev') devFrom = screen;
     screen = s;
-    ({ title: buildTitle, howto: buildHowTo, records: buildRecords, settings: buildSettings, dev: buildDev, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
+    ({ title: buildTitle, howto: buildHowTo, records: buildRecords, look: buildLook, settings: buildSettings, dev: buildDev, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
   }
 
   const _v = new THREE.Vector3();

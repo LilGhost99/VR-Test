@@ -68,7 +68,7 @@ export function createMobile({ canvas, look, tap, act, turned }) {
       if (was < TAP) { stick.classList.remove('idle'); stick.style.left = f.x0 + 'px'; stick.style.top = f.y0 + 'px'; }
       let x = f.x - f.x0, y = f.y - f.y0; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; }
       knob.style.transform = `translate(${x}px,${y}px)`; m.move.x = x / R; m.move.y = y / R;
-    } else if (!menuUp) look(dx, dy);
+    } else if (!menuUp || m.free) look(dx, dy);
   }
   function endOf(e, cancelled) {
     const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId);

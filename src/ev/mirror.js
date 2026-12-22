@@ -21,6 +21,7 @@
 //             turn: everybody in there turns to look at you; nobody out here does
 //             Never harmful. A bullet cracks the glass (up to 6, always works) and cuts the scare short.
 import { makePlayer } from '../player.js';
+import { look } from '../look.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, finishTex } from '../psx.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
@@ -116,7 +117,7 @@ export function create(ctx) {
   glass.position.set(0, H / 2, 0); glass.name = 'mirror'; hang.add(glass);
 
   // ---------------------------------------------------------------- you in there (player.js)
-  let P = null; const player = () => P || (P = makePlayer()), you = { position: new THREE.Vector3(), rotation: new THREE.Euler(), k: 0, tex: null }; // position: the eyes
+  let P = null; const player = () => { if (P && P.version !== look.version) { const s = stand.get(P.object); if (s) unstand(s); P.dispose(); P = null; } return P || (P = makePlayer()); }, you = { position: new THREE.Vector3(), rotation: new THREE.Euler(), k: 0, tex: null }; // position: the eyes
   /** Head, hands and body where yours are (or, in the event, where it wants them). */
   function poseYou() {
     const p = player(), free = you2.on, w = {}; if (!free) for (const [q, side] of [['L', 'left'], ['R', 'right']]) { const s = hands.slots.find((n) => n.source && n.source.handedness === side && n.model && n.model.root.visible); if (s) w[q] = s.model.rig.fore.getWorldPosition(new THREE.Vector3()); } w.own = true;

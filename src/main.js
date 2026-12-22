@@ -7,6 +7,7 @@ import { buildCorridor, THEMES, COR } from './corridor.js';
 import { hallPath, PATH } from './hall.js';
 import { buildPatio, PATIO } from './patio.js';
 import { records } from './records.js';
+import { createArrival } from './arrival.js';
 import { createMenu } from './menu.js';
 import { makeTextPanel } from './ui.js';
 import { walkCycle, idlePose } from './humanoid.js';
@@ -23,7 +24,7 @@ import { createContact } from './contact.js';
 import { createCrew } from './crew.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
-import { TOUCH, how, tr, challenge, challengeLink } from './platform.js';
+import { TOUCH, how, tr, spanish, challenge, challengeLink } from './platform.js';
 import { createScore } from './score.js';
 import { createMobile } from './mobile.js';
 import { createSteal } from './steal.js';
@@ -134,6 +135,7 @@ function onSelect(src) {
   audio.init();
   if (src) rayFrom(src);
   if (menu.visible) { menu.select(raycaster); return; }
+  if (arrival.active) { arrival.tap(); return; }
   if (game.board && game.board.select(raycaster)) { haptics.play('button', handOf(src)); return; } // the records in the courtyard
   if (hitsClose()) { game.pressClose(handOf(src)); return; }
   const hand = src && src.userData.input && src.userData.input.handedness;
@@ -159,6 +161,7 @@ function pcPunch() {
 }
 
 // desktop / phone look controls
+const gazeW = new THREE.Vector3();
 let yaw = 0, pitch = 0, dragging = false, moved = 0, lastX = 0, lastY = 0;
 const cv = renderer.domElement;
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -185,6 +188,7 @@ function useAt(x, y) {
   audio.init(); camera.updateMatrixWorld();
   raycaster.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
   if (menu.visible) menu.select(raycaster);
+  else if (arrival.active) arrival.tap();
   else if (game.board && game.board.select(raycaster)) { /* the records in the courtyard */ }
   else if (hitsClose()) game.pressClose();
   else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
@@ -198,7 +202,7 @@ function useAt(x, y) {
 const centre = () => { audio.init(); camera.updateMatrixWorld(); raycaster.setFromCamera(new THREE.Vector2(0, 0), camera); return raycaster; };
 const mobile = TOUCH ? createMobile({
   canvas: cv,
-  look(dx, dy) { const k = menu.settings.look || 1; yaw -= dx * 0.0052 * k; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0046 * k)); },
+  look(dx, dy) { tilted = true; const k = menu.settings.look || 1; yaw -= dx * 0.0052 * k; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0046 * k)); },
   tap(x, y) { if (!renderer.xr.isPresenting) useAt(x, y); },
   act: {
     close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
@@ -210,7 +214,7 @@ const mobile = TOUCH ? createMobile({
 /** On the first screen the doors stand to the right of the letters. */
 let shifted = '';
 function shiftView() {
-  const on = game.state === 'intro' && menu.visible, k = on ? innerWidth + 'x' + innerHeight : ''; if (k === shifted) return; shifted = k;
+  if (arrival.active) return; const on = game.state === 'intro' && menu.visible, k = on ? innerWidth + 'x' + innerHeight : ''; if (k === shifted) return; shifted = k;
   if (on) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.235, innerHeight * 0.03, innerWidth, innerHeight); else camera.clearViewOffset();
 }
 const _ray = new THREE.Ray(), centreRay = () => { camera.getWorldPosition(_ray.origin); camera.getWorldDirection(_ray.direction); return _ray; };
@@ -226,6 +230,7 @@ document.addEventListener('visibilitychange', () => { if (TOUCH && document.visi
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
+  if (arrival.active) { if (['Escape', 'Space', 'Enter'].includes(e.code) && !e.repeat) arrival.tap(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
   if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
@@ -1937,7 +1942,7 @@ const game = {
     this.updateBodies(dt);
     gear.update(dt);
     events.update(dt); this.teach();
-    if (this.corridor) this.corridor.update(dt, this.exploring ? camera.getWorldPosition(camWorld) : null);
+    if (this.corridor) this.corridor.update(dt, this.exploring ? camera.getWorldPosition(camWorld) : null, this.exploring ? camera.getWorldDirection(gazeW) : null);
     if (this.nextCorridor) this.nextCorridor.update(dt);
     for (const p of this.shaft) p.c.update(dt);
     this.applyCorridorLights();
@@ -1974,8 +1979,29 @@ async function share({ link, points, night }) {
   try { if (navigator.share) { await navigator.share({ text, url: link }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${text} ${link}`); menu.note(tr('LINK COPIED', 'LINK COPIADO')); } catch (e) { window.prompt(tr('Copy this link:', 'Copia este link:'), link); }
 }
+// ---- how you got here, and the changing room (arrival.js). While it runs the game itself stands still.
+const arrival = createArrival({
+  scene, camera, lights: corridorLights, fog: scene.fog, inVR: () => renderer.xr.isPresenting, tilt(p) { if (!renderer.xr.isPresenting && !tilted) pitch = p; },
+  view(x, y, z, w, p = 0) {
+    tilted = false; if (!renderer.xr.isPresenting) { yaw = 0; pitch = p; player.rotation.set(0, w, 0); player.position.set(x, (y ?? 1.62) - camera.position.y, z); camera.rotation.set(pitch, 0, 0, 'YXZ'); player.updateMatrixWorld(true); return; }
+    player.updateMatrixWorld(true); const d = camera.getWorldDirection(new THREE.Vector3()); turnPlayer(angDiff(Math.atan2(-d.x, -d.z), w)); player.updateMatrixWorld(true); camera.getWorldPosition(headW); player.position.x += x - headW.x; player.position.z += z - headW.z; player.position.y += y == null ? -player.position.y : y - headW.y; player.updateMatrixWorld(true);
+  },
+  world(on) { elev.group.visible = on; if (game.corridor) game.corridor.group.visible = on; if (on) { player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); yaw = pitch = 0; game.hazed = true; game.fogFrom = null; game.fogP = null; shifted = '?'; } else { nightCard.hide(); panel.mesh.visible = false; menu.hide(); camera.clearViewOffset(); shifted = ''; } },
+  dark(k) { blackout.visible = k > 0.002; blackout.material.opacity = k; },
+  menu(on) { if (!on) { menu.hide(); return; } menu.show('look', {}); const at = new THREE.Vector3(0.58, 1.5, -0.98); if (!menu.group.visible) return; camera.getWorldPosition(camWorld); at.y = camWorld.y - 0.1; menu.group.position.copy(at); menu.group.lookAt(camWorld.x, at.y, camWorld.z); },
+});
+let tilted = false; // (somebody turned the view by hand: leave it alone)
+/** Input during the film: look round, press to skip, use the page in front of the mirror. */
+function arrivalInput(dt) {
+  gear.show(false); if (renderer.xr.isPresenting) { hands.room = null; hands.pointAt = null; hands.update(dt); let over = false; for (const c of controllers) { rayFrom(c); const h = menu.visible && !over && menu.hover(raycaster); over = over || h; c.userData.line.scale.z = menu.visible ? 2 : 0.001; c.userData.line.material.opacity = h ? 0.9 : 0.4; } }
+  menu.update(dt); if (mobile) { mobile.free = !menu.visible; mobile.update({ menu: true, es: spanish() }); }
+}
 menu.onAction = (action, value) => {
   audio.click();
+  if (action === 'ready') { arrival.ready(); return; }
+  if (action === 'look') { arrival.play(() => game.toTitle(), ['mirror']); return; }
+  if (action === 'arrival') { arrival.play(() => game.toTitle()); return; }
+  if (action === 'start' && value && value.night === 1 && !value.dev && arrival.due && (!DEBUG || /[?&]arrival/.test(location.search))) { if (mobile) mobile.full(); arrival.play(() => game.start(value)); return; }
   if (action === 'challenge') game.start({ night: challenge.night, challenge });
   else if (action === 'share') share(value);
   else if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
@@ -2167,8 +2193,7 @@ function frame() {
   if (!renderer.xr.isPresenting) {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
   }
-  updateInput(dt);
-  if (!game.paused) game.update(dt);
+  if (arrival.active) { arrivalInput(dt); arrival.update(dt); } else { if (mobile) mobile.free = false; updateInput(dt); if (!game.paused) game.update(dt); }
   camera.updateMatrixWorld();
   audio.updateListener(camera);
   renderer.render(scene, camera);
@@ -2187,7 +2212,7 @@ renderer.xr.addEventListener('sessionstart', () => {
 });
 renderer.xr.addEventListener('sessionend', () => {
   ui.style.display = '';
-  game.resetRun(); game.setState('intro'); menu.hide(); // nothing keeps running behind the landing page
+  arrival.stop(); game.resetRun(); game.setState('intro'); menu.hide(); // nothing keeps running behind the landing page
 });
 
 if (TOUCH) { // a phone plays on its own screen
@@ -2249,7 +2274,7 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     lookNow: () => [yaw, pitch],
-    game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
+    arrival, game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
     gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, darkness, mobile, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }
