@@ -63,7 +63,7 @@ const HANDS = ['left', 'right'];
  *  level()    'off' | 'low' | 'full' (the menu setting)
  *  active()   false while paused or in a menu
  */
-export function createHaptics({ session, level, active }) {
+export function createHaptics({ session, level, active, phone = false }) {
   let voices = [];  // { hand, key, steps, i, left (ms) }
   const out = {};   // what each hand's motor was last told: { act, v, left }
   const held = {};  // drag feel: { x, y, z, sp, since }
@@ -137,6 +137,7 @@ export function createHaptics({ session, level, active }) {
         // a new strength, or this one goes on longer than the motor was told (the drag feel)
         if (v > 0 && (Math.abs(v - o.v) > 0.01 || (o.left <= ms && dur > o.left + 1))) {
           const act = actuator(h);
+          if (phone && !act && h === 'right' && v > 0.25 && navigator.vibrate) { try { navigator.vibrate(Math.round(dur)); } catch (e) { /* off */ } o.v = v; o.left = dur; } // (Android; an iPhone has none)
           if (act) { drive(act, v, Math.max(1, Math.round(dur))); o.act = act; o.v = v; o.left = dur; }
         } else if (v === 0 && o.left > ms) silence(o);
       }

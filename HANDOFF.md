@@ -30,6 +30,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Flashlight battery: `BATTERY` in flashlight.js (62 s of light, 14 s to fill in its clips in the red box, not during a power cut; empty: shake it / press X or F for a few seconds). Four lamps on its back. DEV row FLASHLIGHT.
    - Bodies: point at one + grip from standing (`grabFar`, movement x2.6), let go near the open doors and it slides out; on-screen tip (`events.tip`), first times only.
    - Blood: `src/gore.js` (drops, splash on the wall / glass behind, runs, soaking wound, pool, drag trail; black ichor for impostors). One mesh for all stains, cleared per run.
+8. [DONE, untested on a real phone] Phone version, landscape (test: `tools/phone.py`): `src/platform.js` (`TOUCH`, `how(pc, phone)` for texts; `?touch` forces it), `src/mobile.js` (DOM buttons, stick, look, tap; only buttons that do something now are shown). A tap uses things but never fires. DRAG = `game.grabPhone` / `dropPhone`. Turned upright = pause. New prompts need a phone wording through `how()`.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

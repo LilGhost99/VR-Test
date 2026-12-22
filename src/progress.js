@@ -3,6 +3,7 @@
 // mode, file://, quota) -> every access is wrapped and falls back to night 1.
 
 const KEY = 'dlii-progress';
+import { how } from './platform.js';
 export const MAX_NIGHT = 99;
 
 /**
@@ -24,7 +25,7 @@ export const NIGHTS = [
   { n: 3, sub: '12:00 AM', line: 'There are more of them tonight.',
     features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, events: ['door', 'phone', 'roof'], eventCount: 3 } },
   { n: 4, sub: '12:00 AM', line: "It knows which floor you're on.",
-    intro: ['The power fails on some floors.', 'Flashlight in the box. X / PC F', 'Light their faces. Then decide.'],
+    intro: ['The power fails on some floors.', how('Flashlight in the box. X / PC F', 'The flashlight is in the box.'), 'Light their faces. Then decide.'],
     features: {
       stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true,
       events: ['door', 'phone', 'roof', 'fuse'], eventCount: 4,

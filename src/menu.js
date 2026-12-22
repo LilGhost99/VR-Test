@@ -1,4 +1,5 @@
 // In-world menu that works in VR (laser pointer) and on flat screens (mouse).
+import { TOUCH } from './platform.js';
 import * as THREE from 'three';
 import { loadProgress } from './progress.js';
 import { KIND_NAMES } from './events.js';
@@ -262,7 +263,20 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 1.0;
     addBackground(h);
     addTitle('HOW TO PLAY', 0.39, 0.085, '#d23a1a');
-    addText([
+    if (TOUCH) addText([
+      { text: 'Someone walks up to the doors. Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
+      { text: 'If it is NOT human, press CLOSE.', size: 0.036, color: '#ff8a1e', glow: '#802000', gap: 0.02 },
+      { text: 'Left thumb: walk.   Right thumb: look round.', size: 0.031, color: '#b8ada0' },
+      { text: 'Tap things to use them: phone, box, chain, fuses.', size: 0.031, color: '#b8ada0', gap: 0.02 },
+      { text: 'NIGHT 2: tap the RED BOX open. Take the revolver,', size: 0.031, color: '#b8ada0' },
+      { text: 'tap the rounds to load it, then SHUT GUN.', size: 0.031, color: '#b8ada0' },
+      { text: 'Someone inside is wrong? FIRE. Doors open: hold DRAG,', size: 0.031, color: '#d8c39a' },
+      { text: 'look at the doors and let go.', size: 0.031, color: '#d8c39a', gap: 0.02 },
+      { text: 'NIGHT 4: the flashlight is in the box. Put it back', size: 0.031, color: '#b8ada0' },
+      { text: 'there to charge it.', size: 0.031, color: '#b8ada0', gap: 0.02 },
+      { text: 'Look closely. Some of them are very good at it.', size: 0.031, color: '#a33', bold: false },
+    ], 0.01, 0.66);
+    else addText([
       { text: 'Someone walks up to the doors. Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
       { text: 'If it is NOT human, press CLOSE.', size: 0.034, color: '#ff8a1e', glow: '#802000', gap: 0.015 },
       { text: 'CLOSE: touch it, or point + pull the trigger', size: 0.029, color: '#b8ada0' },

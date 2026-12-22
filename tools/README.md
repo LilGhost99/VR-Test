@@ -57,3 +57,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 `glass.py` (marks on the windows, `src/glass.js` + `src/contact.js`): rejects every monster at the door at real speed and checks, vertex by vertex, that no part of it comes through the shut doors, that it leaves its own kind of mark before the cabin goes, and the cost per frame. `python3 glass.py shots` also saves the windows. Run it after touching a monster's door attack.
 
 `feel.py` (hands against walls vertex by vertex, hanging chain, battery, dragging bodies out with a VR hand, blood): `ALL PASS`. `python3 feel.py shots` renders `out/feel_*.png`.
+
+`phone.py` (landscape phone with emulated fingers, `SIZE=667x331` for a small one): both thumbs, every button, supply box, jammed doors, dragging bodies, turning the phone: `ALL PASS`, pictures in `out/phone_*.png`.

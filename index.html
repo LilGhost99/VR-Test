@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>DON'T LET IT IN — VR</title>
 <meta name="theme-color" content="#14160f">
 <link rel="icon" href="./favicon.ico" sizes="48x48">
@@ -22,6 +25,8 @@
            border: 2px solid #5a1010; cursor: pointer; min-width: 260px; }
   button:hover:not(:disabled) { background: #3a0c0c; }
   button:disabled { opacity: 0.45; cursor: default; }
+  @media (max-height: 520px) { #logo { display: none; } h1 { font-size: 34px; } p { font-size: 14px; margin: 3px 0; } button { padding: 12px 26px; margin: 8px; } small { margin-top: 8px; } #menu { padding: 10px 24px; } }
+  body.phone { position: fixed; inset: 0; } /* (iOS: no rubber-band scrolling) */
   small { color: #777; margin-top: 18px; display: block; }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
@@ -34,7 +39,7 @@
   <p>Let <b>humans</b> in. <span class="warn">If it is not human, press CLOSE.</span></p>
   <button id="vr">ENTER VR</button>
   <button id="flat">PLAY WITHOUT VR</button>
-  <small>Quest: point at the CLOSE button and pull the trigger, or touch it. Browser: drag to look, click CLOSE (or press SPACE).<br>Headphones recommended. Contains disturbing imagery and jumpscares.</small>
+  <small id="hint">Quest: point at the CLOSE button and pull the trigger, or touch it. Browser: drag to look, click CLOSE (or press SPACE).<br>Headphones recommended. Contains disturbing imagery and jumpscares.</small>
 </div>
 <script type="module" src="./src/main.js"></script>
 </body>

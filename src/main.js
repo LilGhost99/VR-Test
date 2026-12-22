@@ -21,6 +21,8 @@ import { createContact } from './contact.js';
 import { createCrew } from './crew.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
+import { TOUCH, how } from './platform.js';
+import { createMobile } from './mobile.js';
 import { createGore } from './gore.js';
 import { sfx as gearSfx } from './sfx_gear.js';
 import { createEvents } from './events.js';
@@ -32,7 +34,7 @@ let START_FLOOR = 20; // where a run starts (the DEV page can start lower)
 
 // ---------------- renderer / scene ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * 0.4);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * (TOUCH ? 0.5 : 0.4)); // (a phone: small screen, small print)
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
@@ -51,7 +53,7 @@ scene.add(hemi);
 const player = new THREE.Group(); // dolly
 player.position.set(0, 0, 0.3);
 scene.add(player);
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.03, 60);
+const camera = new THREE.PerspectiveCamera(TOUCH ? 62 : 70, window.innerWidth / window.innerHeight, 0.03, 60);
 camera.position.set(0, 1.6, 0);
 player.add(camera);
 
@@ -99,7 +101,7 @@ const gun = buildPistol();
 // night 4+: the flashlight. Not even in the scene on other nights.
 const flash = createFlashlight({ scene, camera });
 // controller vibration (off / low / full in the settings); silent while paused or in a menu
-const haptics = createHaptics({ session: () => renderer.xr.getSession(), level: () => menu.settings.vibration, active: () => !game.paused && !menu.visible });
+const haptics = createHaptics({ session: () => renderer.xr.getSession(), level: () => menu.settings.vibration, active: () => !game.paused && !menu.visible, phone: TOUCH });
 const handOf = (c) => (c && c.userData.input && c.userData.input.handedness) || undefined; // undefined: unknown
 const grabHand = (id) => handOf(controllers[['c0', 'c1'].indexOf(id)]) || 'none';        // 'pc' / 'dbg' grabs: no hand
 // a wasted bullet: a little star of sparks where it hits (shares the flash geometry / material)
@@ -155,6 +157,7 @@ let yaw = 0, pitch = 0, dragging = false, moved = 0, lastX = 0, lastY = 0;
 const cv = renderer.domElement;
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('pointerdown', (e) => {
+  if (mobile && e.pointerType !== 'mouse') return; // fingers: mobile.js
   dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
   if (e.button === 2) pcGrab(e); // hold the right button to drag a body (you can still look around)
 });
@@ -168,17 +171,42 @@ window.addEventListener('pointerup', (e) => {
   if (e.button === 2) { game.grabEnd('pc'); dragging = false; return; }
   if (!dragging) return; dragging = false;
   if (moved < 8 && !renderer.xr.isPresenting) {
-    audio.init();
-    const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
-    if (menu.visible) menu.select(raycaster);
-    else if (hitsClose()) game.pressClose();
-    else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
-    else if (events.select(raycaster)) { /* phone, chain, fuses */ }
-    else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // touch screens: tap the torch
-    else game.shoot(raycaster); // the shot goes from the camera through where you clicked
+    if (!useAt(e.clientX, e.clientY)) game.shoot(raycaster); // the shot goes from the camera through where you clicked
   }
 });
+/** Click / tap: use whatever is there. False when it was nothing. */
+function useAt(x, y) {
+  audio.init(); camera.updateMatrixWorld();
+  raycaster.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+  if (menu.visible) menu.select(raycaster);
+  else if (hitsClose()) game.pressClose();
+  else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
+  else if (events.select(raycaster)) { /* phone, chain, fuses */ }
+  else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // tap the torch
+  else return false;
+  return true;
+}
+// ---- phones ----
+const centre = () => { audio.init(); camera.updateMatrixWorld(); raycaster.setFromCamera(new THREE.Vector2(0, 0), camera); return raycaster; };
+const mobile = TOUCH ? createMobile({
+  canvas: cv,
+  look(dx, dy) { yaw -= dx * 0.0052; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0046)); },
+  tap(x, y) { if (!renderer.xr.isPresenting) useAt(x, y); },
+  act: {
+    close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
+    light() { audio.init(); game.toggleFlash(); }, push() { pcPunch(); }, pause() { game.pause(); },
+    grab(down) { if (down) game.grabPhone(centre().ray); else game.dropPhone(); },
+  },
+  turned(p) { if (p) game.pause(); }, // held upright: wait
+}) : null;
+/** What the buttons need to know, every frame. */
+function mobileState() {
+  const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
+  const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
+  mobile.update({ menu: busy, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
+    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), jam: events.active === 'door' });
+}
+document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -200,6 +228,7 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('pointermove', (e) => { // the flashlight points at the mouse (a finger only looks around)
   if (e.pointerType === 'mouse') flash.setMouse((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
 });
+window.addEventListener('orientationchange', () => setTimeout(() => window.dispatchEvent(new Event('resize')), 350)); // (iOS settles its size late)
 window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
 });
@@ -1369,6 +1398,18 @@ const game = {
     this.grabs.set(id, { b: best.b, i: best.i, dist: Math.max(0.7, Math.min(1.4, best.t)), dirLocal: ray.direction.clone().applyQuaternion(q) });
     return true;
   },
+  /** Phone: hold the button and the nearest body hangs in front of you; look at the doors and let go. */
+  grabPhone(ray) {
+    if (!this.grabRay('pc', ray)) {
+      let best = null; for (const b of this.bodies) if (b.rd && b.rd.mode === 'sim' && !b.out) { const c = b.rd.center(new THREE.Vector3()), d = c.distanceTo(ray.origin); if (!best || d < best.d) best = { c, d }; }
+      if (!best || !this.grabRay('pc', new THREE.Ray(ray.origin.clone(), best.c.sub(ray.origin).normalize()))) return false;
+    }
+    const g = this.grabs.get('pc'); g.dist = 1.3; g.dirLocal.set(0, -0.62, -1).normalize(); return true;
+  },
+  dropPhone() {
+    const g = this.grabs.get('pc'); if (!g) return; const b = g.b; this.grabEnd('pc');
+    camera.getWorldDirection(_palm); if (this.doorsOpen() && !b.out && b.rd && !(b.rd.slideT > 0) && _palm.z < -0.55) { b.rd.slide(2.4); b.slides = 2; }
+  },
   grabMove(id, pos) {
     const g = this.grabs.get(id); if (!g) return; const T = g.b.rd.target;
     if (!g.p0) { T.copy(pos); return; }
@@ -1438,7 +1479,7 @@ const game = {
       rd.update(dt, { gap, obstacles, out: b.out });
       gore.body(b.wet || (b.wet = {}), rd.center(_bc), b.impostor ? 'ichor' : 'blood', dt, rd.lastV < 0.0025 || rd.sleeping);
       if (!b.out && b.t > 1.3 && this.doorsOpen() && !this.grabs.size && !(rd.slideT > 0) && !events.active && !(this.tipped.drag > 2) && this.tipped.dragAt !== this.floor) {
-        this.tipped.dragAt = this.floor; this.tipped.drag = (this.tipped.drag || 0) + 1; events.tip(renderer.xr.isPresenting || events.fakeVR ? 'DRAG IT OUT: AIM + GRIP' : 'DRAG IT OUT: HOLD E', 4);
+        this.tipped.dragAt = this.floor; this.tipped.drag = (this.tipped.drag || 0) + 1; events.tip(renderer.xr.isPresenting || events.fakeVR ? 'DRAG IT OUT: AIM + GRIP' : how('DRAG IT OUT: HOLD E', 'HOLD THE DRAG BUTTON'), 4);
       }
       if (b.out && !b.far && this.doorT <= 0.001 && this.doorTarget === 0) { this.removeBody(b); continue; } // doors shut on it: gone
       // the impostor you shot but kept: two floors later it gets back up
@@ -1735,7 +1776,7 @@ const gore = createGore({ parent: elev.group, scene, elev });
 hands.onWall = (side, p) => { haptics.play('wall', side); gearSfx.pat(p, p.z < -0.98 && elev.glass.WIN.y0 < p.y && p.y < elev.glass.WIN.y1); };
 flash.onLow = (dead) => { // told once a night
   const vrOn = renderer.xr.isPresenting || events.fakeVR, k = dead ? 'dead' : 'low'; haptics.play('dry', 'left'); if (game.tipped[k]) return; game.tipped[k] = true;
-  events.tip(dead ? (vrOn ? 'NO BATTERY: SHAKE IT' : 'NO BATTERY: TAP F') : 'LOW BATTERY: RED BOX', 3.5);
+  events.tip(dead ? (vrOn ? 'NO BATTERY: SHAKE IT' : how('NO BATTERY: TAP F', 'NO BATTERY: TAP LIGHT')) : 'LOW BATTERY: RED BOX', 3.5);
 };
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
@@ -1916,12 +1957,13 @@ function updateInput(dt) {
   if (!renderer.xr.isPresenting && !menu.visible) { // WASD / arrows
     const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-    movePlayer(kx, ky, dt);
+    movePlayer(kx, ky, dt); if (mobile) movePlayer(mobile.move.x, mobile.move.y, dt);
   }
-  events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (dragging && moved < 40 && mouseOnDoors()));
+  events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (mobile && mobile.hold) || (dragging && moved < 40 && mouseOnDoors()));
   clampPlayer();
   flash.update(dt, torchShown);
   menu.update(dt);
+  if (mobile) mobileState();
 }
 
 // ---------------- loop ----------------
@@ -1954,7 +1996,12 @@ renderer.xr.addEventListener('sessionend', () => {
   game.resetRun(); game.setState('intro'); menu.hide(); // nothing keeps running behind the landing page
 });
 
+if (TOUCH) { // a phone plays on its own screen
+  document.body.classList.add('phone'); vrBtn.remove(); flatBtn.textContent = 'PLAY';
+  document.getElementById('hint').innerHTML = 'Hold your phone sideways. Left thumb: walk. Right thumb: look. Tap things to use them.<br>Headphones on, silent mode off. Contains disturbing imagery and jumpscares.';
+}
 async function setupVR() {
+  if (TOUCH) return;
   if (!navigator.xr) { vrBtn.textContent = 'VR NOT AVAILABLE'; vrBtn.disabled = true; return; }
   const ok = await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
   if (!ok) { vrBtn.textContent = 'VR NOT AVAILABLE'; vrBtn.disabled = true; return; }
@@ -1968,7 +2015,7 @@ async function setupVR() {
 }
 setupVR();
 flatBtn.addEventListener('click', () => {
-  ui.style.display = 'none'; audio.init(); game.toTitle();
+  ui.style.display = 'none'; audio.init(); if (mobile) mobile.start(); game.toTitle();
 });
 
 elev.setDoor(0);
@@ -2006,7 +2053,8 @@ if (DEBUG) {
     look(y, p) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); renderer.render(scene, camera); },
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
+    lookNow: () => [yaw, pitch],
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, contact, gore, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, contact, gore, mobile, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

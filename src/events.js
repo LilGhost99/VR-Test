@@ -13,6 +13,7 @@
 // Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
 // The debug page (tools) plays without events unless it asks: game.eventsOn = true (see tools/events.py).
+import { how } from './platform.js';
 import { createChain, LEN } from './chain.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
@@ -65,7 +66,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       door.jam = JAM.at; door.t = 0; door.near = 0; door.hits = 0; door.squeal = 0; door.last = {}; door.warned = 0;
       elev.doorL.add(fingers); fingers.position.set((0.55 + 0.02) / 2, 1.32, 0); fingers.visible = false;
       sfx.jam(v.set(0, 1.4, -1)); haptics.play('jam'); game.doorShake = 0.3;
-      say(vr() ? 'PUSH THE DOORS SHUT' : 'HOLD SPACE TO PUSH', v.set(0, 0.8, -0.93));
+      say(vr() ? 'PUSH THE DOORS SHUT' : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH'), v.set(0, 0.8, -0.93));
     },
     /** How hard the player pushes this frame, in door widths per second. */
     force(dt) {
@@ -251,7 +252,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       if (roof.stage === 'steps') {
         const at = [0.7, 1.35, 1.95, 2.5, 3.0]; // from over the doors to right above you
         if (roof.n < at.length && roof.t > at[roof.n]) { sfx.roofStep(new THREE.Vector3(0.5 - roof.n * 0.12, 2.6, -0.8 + roof.n * 0.33)); game.doorShake = Math.max(game.doorShake || 0, 0.12); haptics.play('touch', 'both'); if (roof.n === 2) game.flicker(0.3, 0.6); roof.n++; }
-        if (roof.t > 3.8) { roof.stage = 'open'; roof.t = 0; sfx.hatch(world(hatchAt)); ahead(vr() ? 'ABOVE YOU! PULL THE CHAIN' : 'ABOVE YOU! CLICK THE CHAIN'); }
+        if (roof.t > 3.8) { roof.stage = 'open'; roof.t = 0; sfx.hatch(world(hatchAt)); ahead(vr() ? 'ABOVE YOU! PULL THE CHAIN' : how('ABOVE YOU! CLICK THE CHAIN', 'ABOVE YOU! TAP THE CHAIN')); }
       } else if (roof.stage === 'open') {
         const was = roof.open; roof.openT += dt;
         if (roof.held) {
