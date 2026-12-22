@@ -21,7 +21,7 @@ import { audio } from './audio.js';
 import { sfx } from './sfx_events.js';
 
 export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse'];
-export const JAM = { at: 0.34, push: 0.5, hold: 0.06, back: 0.012, pc: 0.12, blow: 0.03, reach: 9, limit: 15 };
+export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
   let cur = null, curK = null, curE = null; // what is going on right now
@@ -79,7 +79,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
         const was = door.last[side], inward = was != null ? (was - p.x) * s : 0; door.last[side] = p.x;
         f += JAM.hold + Math.max(0, Math.min(0.03, inward)) / panelTravel * JAM.push / dt; door.hand = door.hand ? 'both' : side;
       } else if (events.hold) f = JAM.pc;
-      return Math.min(0.4, f);
+      return Math.min(JAM.max, f);
     },
     update(dt) {
       const vis = game.visitor; door.t += dt;

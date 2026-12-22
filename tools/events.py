@@ -29,14 +29,18 @@ async def main():
         r = await ev('''() => { const { g, E } = EV; EV.at('butcher', 'door'); const t = EV.until(() => E.active === 'door', 600); EV.step(230); return { t, jam: +g.doorT.toFixed(2), state: g.state }; }''')
         check('door: jams half shut on a monster', r['t'] is not None and 0.25 < r['jam'] < 0.45 and r['state'] == 'closing', r); await shot('ev_door1.png')
         r = await ev('''() => { const { g, E } = EV; E.hold = true; const t = EV.until(() => E.active !== 'door', 1200); E.hold = false; const t2 = EV.until(() => g.state === 'descending', 600); return { push: t, leaves: t2, state: g.state, jam: g.doorT }; }''')
-        check('door, PC: holding SPACE shuts it in 2-6 s and the cabin leaves', r['push'] and 2 < r['push'] < 6 and r['state'] == 'descending' and r['jam'] == 0, r)
+        check('door, PC: holding SPACE shuts it in 3-7 s and the cabin leaves', r['push'] and 3 < r['push'] < 7 and r['state'] == 'descending' and r['jam'] == 0, r)
         r = await ev('''() => { const { g, E } = EV, out = []; for (const id of ['smiler', 'butcher', 'crawler', 'open-face', 'tall-man', 'twins']) { EV.at(id, 'door', -7); const t = EV.until(() => g.state === 'jumpscare' || g.state === 'descending', 60 * 30); out.push([id, g.state, t && +t.toFixed(1)]); if (id === 'crawler') { EV.step(20); } EV.until(() => g.state === 'gameover', 300); } return out; }''')
         check('door: doing nothing lets it in, never before 8 s', all(q[1] == 'jumpscare' and q[2] > 8 for q in r), r)
         r = await ev('''() => { const { g, E, T, palms } = EV; EV.vr(true); const out = []; for (const id of ['smiler', 'butcher', 'crawler']) { EV.at(id, 'door'); EV.until(() => E.active === 'door', 600); EV.step(60);
             let t = 0, strokes = 0; for (; t < 60 * 12 && E.active === 'door'; t++) { const k = (t % 48) / 48, off = elevX(); if (t % 48 === 0) strokes++; const push = k < 0.6; // stroke towards the middle, then back off the panel
               palms.left = new T.Vector3(DBG.elev.doorL.position.x - 0.1 + (push ? k * 0.3 : 0), 1.3, push ? -0.95 : -0.6); palms.right = new T.Vector3(DBG.elev.doorR.position.x + 0.1 - (push ? k * 0.3 : 0), 1.3, push ? -0.95 : -0.6); EV.step(); }
             out.push([id, E.active, +(t / 60).toFixed(1), strokes, g.state]); palms.left = palms.right = null; } EV.vr(false); return out; function elevX() { return 0; } }''')
-        check('door, VR: a few strokes with both hands shut it', all(q[1] is None and 0.8 < q[2] < 8 for q in r), r)
+        check('door, VR: strokes with both hands shut it in 3-7 s', all(q[1] is None and 3 < q[2] < 7 for q in r), r)
+        r = await ev('''() => { const { g, E, T, palms } = EV; EV.vr(true); const out = []; for (const id of ['smiler', 'butcher', 'crawler']) { EV.at(id, 'door'); EV.until(() => E.active === 'door', 600); EV.step(60);
+            let t = 0; for (; t < 60 * 20 && E.active === 'door'; t++) { const k = (t % 36) / 36, push = k < 0.6; palms.right = new T.Vector3(DBG.elev.doorR.position.x + 0.1 - (push ? k * 0.4 : 0), 1.3, push ? -0.95 : -0.6); EV.step(); }
+            out.push([id, +(t / 60).toFixed(1), g.state]); palms.right = null; } EV.vr(false); return out; }''')
+        check('door, VR: one quick hand is enough too', all(q[2] == 'closing' for q in r), r)
         r = await ev('''() => { const { g, E } = EV; EV.at('butcher', 'door'); EV.until(() => E.active === 'door'); EV.step(60); g.pause(); DBG.menu.onAction('title'); const a = [E.active, E.clampDoor(0)]; g.eventsOn = false; g.start({ night: 1 }); EV.step(60); g.eventsOn = true; return a; }''')
         check('door: quitting to the menu clears it', r == [None, 0], r)
         await ev("""() => { EV.ride = (k, seed = 77) => { const { g, E } = EV; DBG.menu.hide(); g.seed = seed; g.start({ night: 4, dev: { night: 4, visitor: null, dark: 'none', impostor: 'none', immortal: false, ammo: true, ready: true, events: k, length: 20 } });

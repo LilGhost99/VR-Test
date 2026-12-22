@@ -6,8 +6,9 @@
 //   VR   grip at the lid lifts it, touching it or point + trigger pops it open. Grip (or point + trigger) on an item
 //        takes it, and it stays in the hand without holding anything. Grip at its empty place puts it back.
 //        A (right) swings the cylinder out / in; a round brought to it goes in; a flick of the wrist or the trigger shuts it.
-//        Worn: grip at your right hip holsters / draws the revolver, grip at your chest clips / takes the torch, which keeps
-//        shining where you look (or click the right / left stick). Hands are free meanwhile.
+//        The revolver is the exception: it is in the right hand only while the grip is squeezed. Let go and it drops into
+//        the holster at your right hip (or back in the box, at its place); grip at the hip draws it. Grip at your chest (or
+//        left stick click) clips / takes the torch, which keeps shining where you look.
 //   PC   G = holster, T = torch on the chest; click the lid / an item / its empty place; click the rounds to load them; R swings the cylinder.
 //
 // The box is fixed to the cabin (elev.group) in axes parallel to the world's: x = out from the wall, y = up, z = along it.
@@ -57,7 +58,7 @@ function paint(g, f) {
   if (f.gun) {
     line('REVOLVER', 11, true, E.redDk); line('OPEN: A / PC: R', 21); line('ROUNDS GO IN BEHIND', 28); line('SHUT IT. THEN PULL', 35);
     if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line('FLASHLIGHT', 47, true, E.redDk); line('X / PC: F', 57); }
-    line('GRIP HERE: PUT BACK', 63, false, E.rustDk); line(f.flashlight ? 'AT HIP, CHEST: WEAR' : 'AT YOUR HIP: HOLSTER', 69, false, E.rustDk);
+    line('GRIP HERE: PUT BACK', 63, false, E.rustDk); line('GUN: KEEP GRIP HELD', 69, false, E.rustDk);
   } else { line('NIGHT STAFF', 13, true, E.redDk); line('REVOLVER    ISSUED: 0', 27); line('FLASHLIGHT  ISSUED: 0', 35); line('IF YOU NEED THIS BOX', 50); line('YOU WILL KNOW.', 57); }
   g.restore();
   // back board: olive felt with the outline of everything that belongs there, whether it was issued tonight or not
@@ -160,6 +161,8 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
   const vr = () => renderer.xr.isPresenting;
   const slotOf = (side) => hands.slots.find((s) => s.source && s.source.handedness === side) || null;
   const boxPos = () => root.localToWorld(new THREE.Vector3(D, H / 2, 0));
+  /** The revolver is only in the hand while the grip button is squeezed (flat screen: always). */
+  const gripped = () => !vr() || grips.right.down;
   const can = () => !game.paused && !['intro', 'gameover', 'jumpscare'].includes(game.state);
 
   // ---- what you wear: a holster at the right hip and a clip on the chest, carried along under the head ----
@@ -173,6 +176,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
   const holster = boxes([[0.012, 0.075, 0.2, 0.03, 0.028, -0.13], [0.012, 0.075, 0.2, -0.03, 0.028, -0.13], [0.072, 0.012, 0.2, 0, 0.07, -0.13], [0.072, 0.012, 0.2, 0, -0.014, -0.13], [0.072, 0.09, 0.012, 0, 0.028, -0.236], [0.012, 0.05, 0.12, -0.036, 0.03, 0.0]]);
   const clip = boxes([[0.05, 0.13, 0.014, 0, -0.03, 0.05], [0.07, 0.022, 0.02, 0, 0.01, 0.045], [0.03, 0.34, 0.006, 0.0, 0.04, 0.062]]);
   hip.add(holster); chest.add(clip);
+  let fly = null; // let go of: the revolver swings from where the hand was into the holster
   let wearYaw = null; const eul = new THREE.Euler(0, 0, 0, 'YXZ'), nearWas = { left: false, right: false };
   /** Under the head whatever it looks at: the body turns after it, slowly, or at once past ~45 degrees. */
   function carryWear(dt) {
@@ -182,6 +186,11 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     if (Math.abs(d) > 0.8) wearYaw += d - Math.sign(d) * 0.8; else if (Math.abs(eul.x) < 0.5) wearYaw += d * Math.min(1, dt * 1.6);
     wear.rotation.set(0, wearYaw, 0); wear.updateMatrixWorld(true);
     holster.visible = vr() && !!has.gun; clip.visible = vr() && !!has.torch;
+    if (fly) {
+      fly.t += dt / 0.24; const k = Math.min(1, fly.t), e = k * k * (3 - 2 * k);
+      if (!worn.gun || k >= 1) { fly = null; if (worn.gun) { gun.root.position.set(0, 0, 0); gun.root.rotation.set(0, 0, 0); sfx.stow(); } }
+      else { hip.worldToLocal(gun.root.position.copy(fly.p)).multiplyScalar(1 - e); hip.getWorldQuaternion(qa).invert().multiply(fly.q); gun.root.quaternion.copy(qa).slerp(qb.identity(), e); }
+    }
     if (torchWorn()) {
       if (flash.root.parent !== chest) { chest.add(flash.root); flash.root.position.set(0, 0, 0); }
       // it shines where you look, a little lower
@@ -229,7 +238,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     get total() { return ammo.count + (round ? 1 : 0) + gun.live; },
     /** New run: everything back in its place, lid shut, gun empty. */
     reset(features = game.features, rounds = 0, endless = false) {
-      avail = {}; has = {}; round = false; worn.gun = worn.torch = false; wearYaw = null; for (const k in ITEMS) avail[k] = ITEMS[k].need(features);
+      avail = {}; has = {}; round = false; worn.gun = worn.torch = false; wearYaw = fly = null; for (const k in ITEMS) avail[k] = ITEMS[k].need(features);
       gun.reset(); ammo.clear(); ammo.fill(avail.rounds ? rounds : 0, avail.rounds && endless);
       lid.open = lid.seen = false; lid.a = lid.v = 0; lid.pull = null; nagT = 0; rearm = true; nearT = dipT = 0; haveQ = false;
       for (const s in grips) grips[s].mode = null;
@@ -252,7 +261,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     },
     take(id, { silent = false } = {}) {
       if (!avail[id] || has[id]) return false;
-      if (id === 'gun' && vr()) { const s = slotOf('right'); if (!s || s.tracked) { gear.nag(); return false; } } // needs a controller
+      if (id === 'gun' && vr()) { const s = slotOf('right'); if (!s || s.tracked || (!silent && !gripped())) { gear.nag(); return false; } } // needs a controller, and its grip squeezed
       has[id] = true; if (id in worn) worn[id] = false; if (id === 'gun') syncRight(); else syncLeft();
       if (!silent) { if (id === 'note') sfx.paper(boxPos()); else sfx.take(boxPos()); haptics.play('pick', id === 'gun' ? 'right' : 'left'); }
       return true;
@@ -268,12 +277,19 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     setWorn(id, on = !worn[id], { silent = false } = {}) {
       if (!has[id] || on === worn[id]) return false;
       if (id === 'gun' && on && gun.open) gear.cylinder(false, { silent });
-      if (id === 'gun' && !on && vr()) { const s = slotOf('right'); if (!s || s.tracked) return false; }
+      if (id === 'gun' && !on && vr()) { const s = slotOf('right'); if (!s || s.tracked || (!silent && !gripped())) return false; }
       if (id === 'torch' && !on && round) gear.dropRound({ silent: true });
       if (id === 'torch' && !on && has.note) gear.stow('note', { silent: true });
       worn[id] = on; if (id === 'gun') syncRight(); else syncLeft();
       if (!silent) { if (on) sfx.stow(); else sfx.take(); haptics.play('pick', id === 'gun' ? 'right' : 'left'); }
       return true;
+    },
+    /** The grip was released: back in the box if the hand is at its place, otherwise it drops into the holster. */
+    letGo(palm) {
+      if (!has.gun || worn.gun) return false;
+      if (palm && gear.near(palm) === 'gun') return gear.stow('gun');
+      gun.root.updateWorldMatrix(true, false); fly = { t: 0, p: gun.root.getWorldPosition(new THREE.Vector3()), q: gun.root.getWorldQuaternion(new THREE.Quaternion()) };
+      if (gun.open) gear.cylinder(false); gear.setWorn('gun', true, { silent: true }); haptics.play('pick', 'right'); return true;
     },
     /** Swing the cylinder out / in (no argument: toggle). Spent cases drop out when it opens. */
     cylinder(o = !gun.open, { silent = false } = {}) {
@@ -343,6 +359,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
       if (!side && has.note) { gear.stow('note'); return true; } // done reading
       if (side === 'right' && has.gun && !worn.gun) return false;             // that trigger fires
       const p = gear.pick(raycaster); if (!p) return false;
+      if (p.id === 'gun' && vr()) { gear.nag(); return true; } // that one is picked up by hand
       gear.act(p.id, side); return true;
     },
     act(id, side) {
@@ -366,10 +383,9 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
       const g = grips[side]; if (!g) return false;
       if (down && !g.down) {
         g.down = true; g.mode = null; if (!can()) return false;
+        if (side === 'right' && has.gun && !worn.gun) { g.mode = 'hold'; return true; } // squeezed again after a pause
         let id = gear.near(palm);
-        const full = side === 'right' ? has.gun && !worn.gun : false;
-        if (full && id && id !== 'lid' && id !== 'gun' && !(id === 'rounds' && !slotOf('left'))) id = null; // a hand with the gun in it only puts the gun back
-        if (full && id === 'gun' && gun.open) id = null;                                                      // ...and not while loading
+        if (side === 'right' && id === 'gun' && has.gun) id = null; // (it is in the holster)
         if (side === 'left' && id === 'gun' && has.gun) id = null;
         if (id === 'lid') { g.mode = 'lid'; g.t = t; root.worldToLocal(v.copy(palm)); lid.pull = { side, a0: lid.a, h0: handAngle(v) }; if (!lid.open) sfx.latch(boxPos()); haptics.play('latch', side); }
         else if (id) { g.mode = 'used'; gear.act(id, side); }
@@ -380,6 +396,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
         if (g.mode === 'lid') { const was = lid.pull ? lid.pull.a0 : lid.a, moved = Math.abs(lid.a - was) > 0.25; const o = moved ? lid.a > (was > 1.5 ? 2.2 : 0.7) : was < 1.5; lid.pull = null; lid.open = o; if (o) lid.seen = true; sfx.lid(boxPos(), o); }
         g.mode = null;
       }
+      if (side === 'right' && !g.down && vr() && can() && has.gun && !worn.gun) gear.letGo(palm); // only the squeezed grip holds it
       if (g.mode === 'lid' && lid.pull) { root.worldToLocal(v.copy(palm)); lid.a = Math.max(0, Math.min(LID_OPEN, lid.pull.a0 + handAngle(v) - lid.pull.h0)); }
       return g.down && !!g.mode;
     },

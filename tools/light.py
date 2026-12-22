@@ -121,7 +121,7 @@ async def checks(pg, errs):
       c0.dispatchEvent({ type: 'connected', data: L }); c1.dispatchEvent({ type: 'connected', data: Rr });
       const wasAuto = [c0, c1].map(c => c.matrixAutoUpdate); for (const c of [c0, c1]) { c.matrixAutoUpdate = true; c.visible = true; }
       c0.position.set(-0.2, 1.25, -0.25); c1.position.set(0.2, 1.25, -0.25); DBG.flash.root.removeFromParent(); DBG.gun.root.removeFromParent();
-      LT.step(3); res.inLeft = DBG.flash.root.parent === c0; res.gunRight = DBG.gun.root.parent === c1;
+      press(Rr, 1, true); LT.step(3); res.inLeft = DBG.flash.root.parent === c0; res.gunRight = DBG.gun.root.parent === c1;
       press(L, 4, true); LT.step(5); res.x = DBG.flash.on; press(L, 4, false); LT.step(2); press(L, 4, true); LT.step(3); res.x2 = DBG.flash.on; press(L, 4, false); LT.step(2);
       press(Rr, 4, true); LT.step(3); res.aIgnored = !DBG.flash.on; press(Rr, 4, false); LT.step(2); press(L, 4, true); LT.step(2); press(L, 4, false);
       c0.rotation.set(0, 0.5, 0); LT.step(2); const d1 = DBG.flash.dir.clone(); c0.rotation.set(0, 0, 0); LT.step(2); res.follows = +d1.angleTo(DBG.flash.dir).toFixed(2);

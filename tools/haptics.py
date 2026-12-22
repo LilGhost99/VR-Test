@@ -139,10 +139,11 @@ async def main():
               // pistol: right trigger fires, left trigger doesn't
               DBG.renderer.xr.isPresenting = false; g.start({ night: 2 }); DBG.setup({ id: 'none', t: 0 }); H.run(2); DBG.gear.reset(g.features, 1); DBG.gear.ready(); DBG.renderer.xr.isPresenting = true; H.take();
               const r = H.ctrl('right'), l = H.ctrl('left'); for (const c of [r, l]) aim(c, new T.Vector3(0.1, 1.3, 0.3), new T.Vector3(0.1, 1.3, 5));
+              r.userData.squeeze = true; { const G = r.userData.input.gamepad; G.buttons = G.buttons || []; G.buttons[1] = { value: 1, pressed: true, touched: true }; } // the gun is in the fist
               DBG.updateInput(H.dt); DBG.updateInput(H.dt);
               l.dispatchEvent({ type: 'selectstart' }); H.run(0.3); o.leftTrigger = H.take();
               r.dispatchEvent({ type: 'selectstart' }); H.run(0.5); o.shot = H.take();
-              r.dispatchEvent({ type: 'selectstart' }); H.run(0.5); o.dry = H.take();
+              r.dispatchEvent({ type: 'selectstart' }); H.run(0.5); o.dry = H.take(); r.userData.input.gamepad.buttons[1] = { value: 0, pressed: false, touched: false }; r.userData.squeeze = false;
               DBG.renderer.xr.isPresenting = false; return o; })()''' % order)
             tag = f'[controller 0 = {order[2]}]'
             for h in ['left', 'right']:
@@ -153,7 +154,7 @@ async def main():
         # ---- 4b. supply box and revolver: felt in the hand that does it, silent box otherwise ----
         r = await ev(r'''(() => { const g = DBG.game, G = DBG.gear, o = {}; DBG.renderer.xr.isPresenting = false; g.start({ night: 4 }); DBG.setup({ id: 'none', night: 4, t: 0 }); H.run(2); G.reset(g.features, 3); H.take(); DBG.renderer.xr.isPresenting = true;
           const d = (k, f) => { f(); H.run(0.5); o[k] = H.take(); };
-          d('lid', () => G.setLid(true)); d('gun', () => G.take('gun')); d('torch', () => G.take('torch')); d('open', () => G.cylinder(true)); d('round', () => G.takeRound({ direct: false })); d('load', () => G.load()); d('shut', () => G.cylinder(false)); d('idle', () => {}); d('stow', () => G.stow('torch'));
+          d('lid', () => G.setLid(true)); d('gun', () => { G.grip('right', new DBG.THREE.Vector3(0.3, 1, 0.3), true); G.take('gun'); }); d('torch', () => G.take('torch')); d('open', () => G.cylinder(true)); d('round', () => G.takeRound({ direct: false })); d('load', () => G.load()); d('shut', () => G.cylinder(false)); d('idle', () => {}); d('stow', () => G.stow('torch'));
           DBG.renderer.xr.isPresenting = false; return o; })()''')
         check('box and revolver: gun / cylinder right, torch / round left, a round going in both, nothing while idle', [hs(r[k]) for k in ['gun', 'open', 'shut', 'torch', 'round', 'stow', 'load', 'lid', 'idle']] == [['right']] * 3 + [['left']] * 3 + [['left', 'right'], [], []], {k: mx(v) for k, v in r.items()})
 
