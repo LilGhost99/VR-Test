@@ -10,6 +10,7 @@ import { records } from './records.js';
 import { wallet } from './wallet.js';
 import { createStall } from './shop.js';
 import { createHub, createHints, HUB } from './hub.js';
+import { createReader, story, ENDINGS } from './story.js';
 import { look } from './look.js';
 import { createArrival } from './arrival.js';
 import { DESPAIR } from './ev/despair.js';
@@ -254,7 +255,7 @@ window.addEventListener('pointermove', (e) => {
   raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   menu.hover(raycaster);
 });
-const hints = createHints({ camera, inVR: () => renderer.xr.isPresenting });
+const hints = createHints({ camera, inVR: () => renderer.xr.isPresenting }), reader = createReader({ camera, scene, inVR: () => renderer.xr.isPresenting });
 const mouseAt = new THREE.Vector2();
 window.addEventListener('pointermove', (e) => { // the flashlight points at the mouse (a finger only looks around)
   mouseAt.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -432,7 +433,7 @@ const game = {
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     if (this.corridor) this.corridor.group.position.y = 0;
     this.dropShaft(); this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
-    this.autoCloseAt = null; this.paused = false; this.exploring = false; this.boarding = null; hints.hush();
+    this.autoCloseAt = null; this.paused = false; this.exploring = false; this.boarding = null; hints.hush(); reader.hush();
     elev.group.position.y = 0; elev.group.rotation.z = 0;
     elev.glass.clear(); contact.reset(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
     audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater(); haptics.stop();
@@ -445,6 +446,7 @@ const game = {
     START_FLOOR = dv ? dv.length : 20;
     menu.hide();
     if (this.state === 'hub' || this.boarding || this.exploring) { yaw = pitch = 0; this.doorT = this.doorTarget = 0; elev.setDoor(0); } // up from the courtyard: facing the doors, and they are shut
+    if (!dv) story.due = false; // (went up again instead)
     this.challenge = opts.challenge || null; this.lobby = null; if (mobile) mobile.full();
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
     this.features = featuresForNight(this.night);
@@ -671,14 +673,16 @@ const game = {
   /** The stall, the clock, the mirror. company: those you saved, a night later (not when tonight's are here). */
   furnish(company, pay = 0) {
     const c = this.corridor; if (!c || !c.solids) return; if (!c.stall) c.stall = createStall({ parent: c.group, pay });
-    if (!c.hub) c.hub = createHub({ patio: c, company, hints, due: wallet.due, onPay: () => { wallet.collect(); if (this.board) this.board.refresh(); }, inVR: () => renderer.xr.isPresenting, go: (n) => this.goUp(n), dress: () => menu.onAction('look'), lift: () => { this.blink = 0.7; } });
+    if (!c.hub) c.hub = createHub({ patio: c, company, hints, due: wallet.due, finale: story.due, reader, onSign: () => this.ending('desk'), onPay: () => { wallet.collect(); if (this.board) this.board.refresh(); }, inVR: () => renderer.xr.isPresenting, go: (n) => this.goUp(n), dress: () => menu.onAction('look'), lift: () => { this.blink = 0.7; } });
     const L = this.shared; c.board.share = L && !renderer.xr.isPresenting ? () => share(L) : null;
   },
   /** Out in the courtyard, whichever way you got there. */
   get outside() { return (this.state === 'hub' || this.state === 'win') && !!this.exploring && !this.boarding && !!(this.corridor && this.corridor.hub); },
   /** The first pay ever is waiting in the courtyard: you go and get it, so that you know the place. Afterwards all of it can be skipped. */
   get owed() { return !!(this.corridor && this.corridor.hub && this.corridor.hub.owed); },
-  payFirst() { if (!hints.text) hints.say(tr('Your pay first', 'Primero recoge tu paga'), { secs: 3 }); },
+  /** One of the three (story.js), as a film; afterwards the courtyard as always. */
+  ending(id) { const E = ENDINGS[id], es = spanish() ? 1 : 0; hints.hush(); reader.hush(); arrival.card = [tr(`ENDING ${E.n} OF 3`, `FINAL ${E.n} DE 3`), E.name[es], E.sub[es]]; arrival.play(() => { story.end(id); this.toTitle(); }, [E.film, 'card']); },
+  payFirst() { if (this.corridor.hub.finale) { if (!hints.text) hints.say(tr('The seven nights are over', 'Ya se acabaron las siete noches'), { secs: 3 }); return; } if (!hints.text) hints.say(tr('Your pay first', 'Primero recoge tu paga'), { secs: 3 }); },
   /** Straight into the night chosen on the clock. */
   goUp(night) { if (!this.outside) return; if (this.owed) { this.payFirst(); return; } this.boarding = { t: 0, night: night || this.corridor.hub.sel, fast: true }; hints.hush(); audio.ding(); },
   updateOutside(dt) {
@@ -689,7 +693,7 @@ const game = {
     }
     if (this.blink > 0) { this.blink -= dt; elev.setLight(this.blink <= 0 || Math.sin(this.blink * 31) > 0 ? 1 : 0.15); }
     if (!this.outside) return; const hub = this.corridor.hub; camera.getWorldPosition(camWorld); camera.getWorldDirection(gazeW); hub.update(dt, camWorld, gazeW, menu.visible); if (!this.outside || menu.visible) return;
-    if (this.told >= 0 && (this.told += dt) > (this.owed ? 0.3 : 1.6)) { this.told = -1; if (this.owed && this.state === 'hub') this.payFirst(); else if (this.owed) hints.say(tr('Somebody outside has your pay', 'Afuera te esperan con tu paga'), { secs: 5 }); else hints.say(renderer.xr.isPresenting ? 'Walk into the elevator to begin' : how('Walk into the elevator, or press ENTER', 'Walk into the elevator, or tap PLAY', 'Entra al elevador, o toca JUGAR'), { id: 'walk', max: 3, secs: 5 }); }
+    if (this.told >= 0 && (this.told += dt) > (this.owed ? 0.3 : 1.6)) { this.told = -1; if (this.owed && this.state === 'hub') this.payFirst(); else if (this.owed && this.corridor.hub.finale) hints.say(tr('Seven nights. It is over', 'Siete noches. Ya cumpliste'), { secs: 5 }); else if (this.owed) hints.say(tr('Somebody outside has your pay', 'Afuera te esperan con tu paga'), { secs: 5 }); else hints.say(renderer.xr.isPresenting ? 'Walk into the elevator to begin' : how('Walk into the elevator, or press ENTER', 'Walk into the elevator, or tap PLAY', 'Entra al elevador, o toca JUGAR'), { id: 'walk', max: 3, secs: 5 }); }
     if (camWorld.z < -1.7) this.left = true; else if (this.left && camWorld.z > -0.3 && this.owed) this.payFirst(); else if (this.left && camWorld.z > -0.3) { this.exploring = false; this.boarding = { t: 0, night: hub.sel }; this.doorTarget = 0; audio.door(); hints.hush(); }
   },
 
@@ -1906,8 +1910,8 @@ const game = {
     records.list(); // (first: it takes over the old bests once)
     const r = this.score.finish(won, this.night, !this.devRun), c = this.challenge; records.forget(); if (!this.devRun) records.add({ points: r.points, grade: r.grade, night: this.night }); if (c && c.beat) records.rival(c);
     const link = this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }); this.shared = link && r.points > 0 ? { link, points: r.points, night: this.night } : null;
-    const pay = wallet.count({ won, night: this.night, stats: this.stats, grade: r.grade }); const first = won && !this.devRun && !c && !wallet.paid && (!DEBUG || params.has('hub')); if (first) wallet.owe(pay.total); else if (!this.devRun) wallet.add(pay.total);
-    return { owed: first, pay, cash: wallet.cash, score: r, beat: c && c.beat, link };
+    const pay = wallet.count({ won, night: this.night, stats: this.stats, grade: r.grade }); const fin = won && !this.devRun && !c && this.night >= 7 && (!DEBUG || params.has('hub')); if (fin) story.due = true; const first = !fin && won && !this.devRun && !c && !wallet.paid && (!DEBUG || params.has('hub')); if (first) wallet.owe(pay.total); else if (!this.devRun) wallet.add(pay.total);
+    return { finale: fin, forced: fin && !story.ends.length, owed: first, pay, cash: wallet.cash, score: r, beat: c && c.beat, link };
   },
 
   /** Night 1, first time ever: two floors with a line that says what to do, and one more to let go of the hand. */
@@ -2086,7 +2090,7 @@ function standAt(x, z, w) {
 }
 /** PC, in the courtyard: the two keys worth knowing, small, in a corner. */
 const foot = document.createElement('div'); foot.style.cssText = 'position:fixed;right:18px;bottom:14px;z-index:4;pointer-events:none;display:none;font:700 14px/1.2 "Courier New",monospace;color:#b8ac88;text-shadow:0 1px 3px #000'; document.body.appendChild(foot); let footWas = '';
-function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside ? `${game.owed ? '' : `ENTER  play night ${game.corridor.hub.sel}     `}ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
+function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside && !reader.open ? `${game.owed ? '' : `ENTER  play night ${game.corridor.hub.sel}     `}ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
 let tilted = false; // (somebody turned the view by hand: leave it alone)
 /** Input during the film: look round, press to skip, use the page in front of the mirror. */
 function arrivalInput(dt) {
@@ -2101,7 +2105,8 @@ menu.onAction = (action, value) => {
     try { Object.keys(localStorage).filter((k) => k.startsWith('dlii-')).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* storage unavailable */ }
     location.reload(); return;
   }
-  if ((action === 'start' || action === 'nextnight') && !(value && value.dev) && game.owed) { if (!game.exploring) { menu.onAction('explore'); return; } menu.hide(); game.payFirst(); return; }
+  if ((action === 'start' || action === 'nextnight') && !(value && value.dev) && game.owed && !(game.corridor.hub.finale && !(game.final && game.final.forced) && !game.exploring)) { if (!game.exploring) { menu.onAction('explore'); return; } menu.hide(); game.payFirst(); return; }
+  if (action === 'finale') { story.rehearse(); game.enterHub(); return; }
   if (action === 'arrival') { arrival.play(() => game.toTitle()); return; }
   if (action === 'start' && value && value.night === 1 && !value.dev && arrival.due && (!DEBUG || /[?&]arrival/.test(location.search))) { if (mobile) mobile.full(); arrival.play(() => game.start(value)); return; }
   if (action === 'challenge') game.start({ night: challenge.night, challenge });
@@ -2176,6 +2181,7 @@ function clampPlayer() {
     let x = Math.max(-lim, Math.min(lim, headW.x)), z = Math.max(-17.6, Math.min(0.82, headW.z));
     for (const [sx, sz, r] of (game.corridor && game.corridor.solids) || []) { const ex = x - sx, ez = z - sz, d = Math.hypot(ex, ez); if (d < r && d > 1e-4) { x = sx + ex / d * r; z = sz + ez / d * r; } }
     player.position.x += x - headW.x; player.position.z += z - headW.z;
+    if (z < PATIO.gate && game.outside && game.corridor.hub.finale) { game.ending(game.corridor.hub.tale.following ? 'dawn' : 'same'); return; }
     if (z < PATIO.gate && game.state === 'hub' && !menu.visible) { const n = Math.max(0, 7 - loadProgress().unlocked + 1); player.position.z += PATIO.gate + 0.15 - z; if (!hints.text) hints.say(n ? tr(`${n} ${n > 1 ? 'nights' : 'night'} to go. Not one less`, `${n > 1 ? `Te faltan ${n} noches` : 'Te falta una noche'}. Ni una menos`) : tr('The taxi does not look at you', 'El taxi no te voltea a ver')); }
     if (z < PATIO.gate && game.state === 'win' && game.owed) { player.position.z += PATIO.gate + 0.15 - z; game.payFirst(); return; }
     if (z < PATIO.gate && game.state === 'win' && !menu.visible) { player.position.z += PATIO.gate + 0.9 - z; game.pause(); } // through the gate: what now? (the same page as before)
@@ -2383,6 +2389,6 @@ if (DEBUG) {
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     lookNow: () => [yaw, pitch],
     arrival, game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, darkness, mobile, hints, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, darkness, mobile, hints, reader, story, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

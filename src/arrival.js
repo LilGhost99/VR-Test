@@ -8,7 +8,7 @@ import { grid, tone, vec, glow, lamps, worn, vocho, block } from './street.js';
 import { cockpit } from './vocho.js';
 import { makeHumanoid, idlePose } from './humanoid.js';
 import { makePlayer } from './player.js';
-import { look } from './look.js';
+import { look, outfitOf } from './look.js';
 import { MANAGER } from './hub.js';
 import { pixelText } from './cabin/panel.js';
 import { audio } from './audio.js';
@@ -27,7 +27,7 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
   const hush = () => { plate.visible = false; sub.style.display = 'none'; };
   const eye = new THREE.Vector3(), dir = new THREE.Vector3();
   function say(a, b = '', secs = 3.4, color = '#e8dcb4') {
-    sayT = secs; if (!inVR()) { sub.textContent = b ? `${a}\n${b}` : a; sub.style.color = color; sub.style.display = 'block'; return; }
+    sayT = secs; if (inVR() && a.includes('\n')) { [a, b] = [a.split('\n')[1], `${a.split('\n')[0]}. ${b}`]; } if (!inVR()) { sub.style.bottom = name === 'card' ? '38vh' : ''; if (name !== 'card') sub.style.bottom = 'max(26px,6vh)'; sub.textContent = b ? `${a}\n${b}` : a; sub.style.color = color; sub.style.display = 'block'; return; }
     const g = tex.image.getContext('2d'); g.clearRect(0, 0, TW, TH); g.fillStyle = 'rgba(8,8,6,0.8)'; g.fillRect(0, b ? 0 : 7, TW, b ? TH : 20); pixelText(g, a, TW / 2, b ? 6 : 13, color, { align: 'center' }); if (b) pixelText(g, b, TW / 2, 20, color, { align: 'center' }); tex.needsUpdate = true;
     camera.getWorldPosition(eye); camera.getWorldDirection(dir); dir.y = 0; dir.normalize(); plate.position.set(eye.x + dir.x * 1.5, eye.y - 0.52, eye.z + dir.z * 1.5); plate.rotation.set(0, Math.atan2(-dir.x, -dir.z), 0); plate.visible = true; sayT = secs;
   }
@@ -70,11 +70,11 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
   }
   const SHOTS = {
     // ------------------------------------------------------------------------------------------ the taxi
-    taxi() {
-      const r = makeRng(1978), LEN = 56; air(0x2a2725, 0.085); view(0.18, 1.14, 0.34, 0.03, 0.0);
+    taxi(o = {}) {
+      const r = makeRng(1978), LEN = 56, sun = !!o.dawn; if (sun) air(0xd8a878, 0.03); else air(0x2a2725, 0.085); view(0.18, 1.14, 0.34, 0.03, 0.0);
       // the city goes by: one block, three times
       const signs = [], list = []; for (let z = -4; z > -LEN; z -= 14) for (const s of [-1, 1]) list.push([s * 4.6, 5.4, z - (s > 0 ? 7 : 0), 0xffa850, 5, 3.2]);
-      for (const l of list.slice()) for (const d of [-LEN, LEN]) if (Math.abs(l[2] + d + LEN / 2) < LEN / 2 + 9) list.push([l[0], l[1], l[2] + d, l[3], l[4], l[5]]); const k = new Paint(lamps(list, 0x12151f, 40)); k.free(0, 0);
+      for (const l of list.slice()) for (const d of [-LEN, LEN]) if (Math.abs(l[2] + d + LEN / 2) < LEN / 2 + 9) list.push([l[0], l[1], l[2] + d, l[3], l[4], l[5]]); const k = new Paint(sun ? lamps([], 0xe0ac84) : lamps(list, 0x12151f, 40)); k.free(0, 0);
       grid(k, vec(-4, 0, 0), vec(8, 0, 0), vec(0, 0, -LEN), 16, 100, (i, j) => tone(r, (i === 7 || i === 8) && j % 10 < 4 ? 0x8a8468 : 0x34363c, 0.16)); for (const s of [-1, 1]) { grid(k, vec(s > 0 ? 4 : -6.5, 0.14, 0), vec(2.5, 0, 0), vec(0, 0, -LEN), 4, 60, (i, j) => tone(r, 0x5c5a58, 0.1)); k.b(0x6a6864, 0.12, 0.15, LEN, s * 4, 0.07, -LEN / 2); }
       block(k, r, -1, 6.5, 0, LEN, signs); block(k, r, 1, 6.5, 0, LEN, signs);
       for (let z = -4; z > -LEN; z -= 14) for (const s of [-1, 1]) { const q = z - (s > 0 ? 7 : 0); k.cyl(0x23241f, 0.07, 5.4, s * 5, 2.7, q); k.b(0x23241f, 0.7, 0.07, 0.07, s * 4.7, 5.4, q); glow(k, (e) => { e.b(0xffd890, 0.4, 0.1, 0.2, s * 4.5, 5.33, q); for (let i = 0; i < 5; i++) e.b(0x5a4022, 0.24 - i * 0.03, 0.004, 0.5, s * (3.4 - i * 0.05) + (r() - 0.5) * 0.2, 0.012, q + 2.5 - i * 1.1); }); }
@@ -84,7 +84,7 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
       // the tall towers of the Centro, always the same distance away
       const far = canvasTex(192, 96, (g, w, h) => { const q = makeRng(4); g.clearRect(0, 0, w, h); for (let i = 0; i < 26; i++) { const x = q.int(0, w - 14), bw = q.int(8, 20), bh = q.int(14, 42); g.fillStyle = '#11131c'; g.fillRect(x, h - bh, bw, bh); for (let j = 0; j < bh / 2; j++) if (q() < 0.5) { g.fillStyle = q() < 0.8 ? '#5a4726' : '#3a4a4a'; g.fillRect(x + q.int(1, bw - 2), h - q.int(2, bh), 1, 1); } } const T = 92; g.fillStyle = '#171a26'; g.fillRect(T, 26, 13, 70); g.fillRect(T + 2, 18, 9, 10); g.fillRect(T + 4, 11, 5, 8); g.fillRect(T + 6, 0, 1, 12); for (let y = 28; y < 94; y += 3) for (let x = 0; x < 6; x++) if (q() < 0.42) { g.fillStyle = '#8a6a34'; g.fillRect(T + 1 + x * 2, y, 1, 1); } g.fillStyle = '#e03a2a'; g.fillRect(T + 6, 0, 1, 1); g.globalCompositeOperation = 'destination-in'; const F = g.createLinearGradient(0, 0, w, 0); for (const [a, b] of [[0, 0], [0.3, 1], [0.7, 1], [1, 0]]) F.addColorStop(a, `rgba(0,0,0,${b})`); g.fillStyle = F; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }), sky = new THREE.Mesh(new THREE.PlaneGeometry(70, 35), new THREE.MeshBasicMaterial({ map: far, transparent: true, fog: false, depthWrite: false })); sky.position.set(0, 15, -58); sky.material.opacity = 0.34; sky.renderOrder = -2; root.add(sky);
       // the taxi itself (vocho.js): its outside with no glass, its inside, and the same inside again lit from each kerb as the lamps go by
-      const DZ = -0.3, c = new Paint(lamps([[0.16, 1.02, -0.8, 0xc8d090, 0.1], [0, 2.2, -3, 0xffb060, 1.1, 1.4]], 0x23252e)); vocho(c, 0, DZ, 0, { open: true }); solid(c); const ci = new Paint(lamps([[0.0, 1.0, -0.75, 0xd8c888, 0.13, 0.6], [0, 1.5, -2, 0xffb060, 0.5], [0, 1.4, 0.9, 0x8a94b0, 0.12]], 0x1a1b20)); cockpit(ci, 0, DZ, {}); solid(ci);
+      const DZ = -0.3, c = new Paint(lamps([[0.16, 1.02, -0.8, 0xc8d090, 0.1], [0, 2.2, -3, 0xffb060, 1.1, 1.4]], 0x23252e)); vocho(c, 0, DZ, 0, { open: true }); solid(c); const ci = new Paint(lamps([[0.0, 1.0, -0.75, 0xd8c888, 0.13, 0.6], [0, 1.5, -2, 0xffb060, 0.5], [0, 1.4, 0.9, 0x8a94b0, 0.12]], sun ? 0x8a6448 : 0x1a1b20)); cockpit(ci, 0, DZ, {}); solid(ci);
       const sweep = [-1, 1].map((q) => { const w = new Paint(lamps([[q * 2.6, 2.3, -0.5, 0xffa850, 3.2, 1.6]], 0)); cockpit(w, 0, DZ, {}); const m = solid(w); m.material.blending = THREE.AdditiveBlending; m.material.transparent = true; m.material.depthWrite = false; m.material.fog = false; m.renderOrder = 1; return m; });
       const face = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.15), flat({ map: canvasTex(48, 48, (g) => { g.fillStyle = '#0a0b09'; g.fillRect(0, 0, 48, 48); g.fillStyle = '#d8cf9a'; for (let i = 0; i < 25; i++) { const a = 2.4 + i / 24 * 4.6, l = i % 4 ? 2 : 5; for (let q = 0; q < l; q++) g.fillRect(24 + Math.cos(a) * (21 - q) | 0, 24 + Math.sin(a) * (21 - q) | 0, 1, 1); } pixelText(g, 'KM', 24, 32, '#8a8462', { align: 'center' }); }) })); face.position.set(-0.31, 0.87, -0.879); root.add(face); const hand = new THREE.Mesh(new THREE.PlaneGeometry(0.004, 0.06).translate(0, 0.026, 0), flat({ color: 0xff5a30 })); hand.position.set(-0.31, 0.87, -0.877); root.add(hand);
       const mk = new Paint(lamps([[0.2, 1.3, 0, 0xffe0a0, 0.5]], 0x202022)); mk.free(0, 0); mk.b(0x24262a, 0.2, 0.13, 0.12, 0.2, 1.06, -1.04); mk.b(0x8a8a84, 0.21, 0.012, 0.125, 0.2, 1.125, -1.04); mk.b(0x8a1c14, 0.012, 0.12, 0.05, 0.315, 1.09, -1.02, 0, 0, -0.9); solid(mk);
@@ -99,17 +99,37 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
       const h = makeHumanoid({ seed: 61, female: false, height: 0.98, width: 1.02, skin: 0x9a6844, hair: 0x5e5a52, hairStyle: 'cap', capColor: 0x3a3630, top: 'dress-shirt', shirt: 0x7a7668, tie: false, print: 'none', jacket: 0x4a3c30, jacketStyle: 'leather', skirt: false, pantsStyle: 'slacks', pants: 0x2e2c28, faceOpts: { age: 0.7, beard: 'moustache' } }); h.root.position.set(-0.32, -0.49, -0.24); h.root.rotation.y = Math.PI; for (const l of [h.legL, h.legR]) { l.hip.rotation.x = -1.45; l.knee.rotation.x = 1.2; } for (const [a, s] of [[h.armL, 1], [h.armR, -1]]) { a.shoulder.rotation.set(-0.75, 0, s * 0.12); a.elbow.rotation.x = -0.55; } root.add(h.root);
       lamp3(0, 0.3, 1.3, -1.6, 0xffb070, 0.9); lamp3(1, 0.35, 1.0, -0.6, 0xa8c088, 0.25);
       const fall = rain(260, [-6, 6, -22, -1.4, 7], 10), hiss = wet(0.55), radio = bolero([0.2, 0.9, -0.9], 0.55); let s = 0, puff = 0, sq = 0;
-      return { dur: 21, cues: [[0.6, () => say(tr('MEXICO CITY, 1978', 'CIUDAD DE MEXICO, 1978'), tr('ALMOST MIDNIGHT', 'CASI MEDIANOCHE'), 3.6, '#ffc46a')], [5.2, () => { say(tr('THE UMBRAL? AT THIS HOUR?', 'AL UMBRAL? A ESTA HORA?')); }], [9.8, () => say(tr('I DROVE THE LAST ONE TOO', 'AL DE ANTES TAMBIEN LO TRAJE'), tr('SAME SEAT. SAME RAIN.', 'EN ESE ASIENTO. ASI LLOVIA.'), 4)], [14.8, () => say(tr('HE NEVER CALLED', 'NUNCA ME HABLO'), tr('FOR THE RIDE BACK', 'PARA IR POR EL'), 3.8)]],
+      if (sun) { halo.visible = tint.visible = false; sky.visible = false; for (const m of neon) m.material.color.setScalar(0.4); }
+      return { dur: 21, cues: o.cues || [[0.6, () => say(tr('MEXICO CITY, 1978', 'CIUDAD DE MEXICO, 1978'), tr('ALMOST MIDNIGHT', 'CASI MEDIANOCHE'), 3.6, '#ffc46a')], [5.2, () => { say(tr('THE UMBRAL? AT THIS HOUR?', 'AL UMBRAL? A ESTA HORA?')); }], [9.8, () => say(tr('I DROVE THE LAST ONE TOO', 'AL DE ANTES TAMBIEN LO TRAJE'), tr('SAME SEAT. SAME RAIN.', 'EN ESE ASIENTO. ASI LLOVIA.'), 4)], [14.8, () => say(tr('HE NEVER CALLED', 'NUNCA ME HABLO'), tr('FOR THE RIDE BACK', 'PARA IR POR EL'), 3.8)]],
         update(t, dt) {
           const v = 7.5 * smooth(0, 1.5, t + 1.5) * (1 - smooth(16.5, 20, t)); s += v * dt; tiles.forEach((m, i) => { m.position.z = 12 - (i - 1) * LEN + (s % LEN); }); neon.forEach((m, i) => { let z = m.userData.z + (s % LEN) + 12; if (z > 26) z -= LEN; m.position.z = z; m.visible = !(i % 4 === 1 && Math.sin(t * 27) * Math.sin(t * 6.1) > 0.3); tint.geometry.attributes.position.setZ(i, m.visible ? z : 90); }); tint.geometry.attributes.position.needsUpdate = true; halo.position.z = s % LEN;
           { const p = mist.geometry.attributes.position; puffs.forEach((q, i) => { let z = q[2] + (s * 0.92 % 46); if (z > (i % 2 ? -7 : -1.5)) z -= 46; p.setXYZ(i, q[0] + Math.sin(t * 0.3 + i) * 0.5, q[1], z); }); p.needsUpdate = true; } hand.rotation.z = 2.2 - v * 0.33 + Math.sin(t * 9) * 0.03;
           sweep.forEach((m, i) => { const q = ((s + 12 - (i ? 11 : 4)) % 14 + 14) % 14, d = Math.min(q, 14 - q); m.material.color.setScalar(Math.max(0, 1 - d / 3.6) ** 2 * 0.9); m.visible = d < 3.6; });
-          fall(dt, v * 0.09); hiss(dt); radio(dt); const w = Math.sin(t * 3.1); for (const q of wip) q.rotation.z = w * 0.95; drops.material.opacity = 0.35 + 0.65 * Math.abs(w); drops.material.map.offset.y = (Math.floor(t * 9) % 40) / 40; sq -= dt; if (sq < 0) { sq = 1.01; at([0, 1.2, -1], 0.25, (o, n) => audio._tone(o, n, 0.3, { type: 'sawtooth', f: 520, f2: 760, a: 0.08, vol: 0.03 }), 1); }
+          if (!sun) { fall(dt, v * 0.09); hiss(dt); } radio(dt); if (o.each) o.each(t, dt); const w = sun ? 1 : Math.sin(t * 3.1); for (const q of wip) q.rotation.z = w * 0.95; drops.material.opacity = sun ? 0 : 0.35 + 0.65 * Math.abs(w); drops.material.map.offset.y = (Math.floor(t * 9) % 40) / 40; sq -= dt; if (sq < 0) { sq = 1.01; at([0, 1.2, -1], 0.25, (o, n) => audio._tone(o, n, 0.3, { type: 'sawtooth', f: 520, f2: 760, a: 0.08, vol: 0.03 }), 1); }
           puff -= dt; if (puff < 0) { puff = 0.5; at([0, 0.5, 1.6], 1.1, (o, n) => { for (let i = 0; i < 9; i++) audio._noise(o, n + i * 0.055, 0.045, { type: 'lowpass', f: 150 + v * 11, a: 0.004, vol: 0.6 }); audio._tone(o, n, 0.56, { type: 'sawtooth', f: 38 + v * 2.4, a: 0.05, vol: 0.1 }); }, 2); }
           beads.rotation.z = Math.sin(t * 2.3) * 0.12; beads.rotation.x = Math.sin(t * 1.7) * 0.08 - smooth(16.5, 18, t) * 0.25 * (1 - smooth(18, 20.5, t)); h.torso.rotation.z = Math.sin(t * 1.3) * 0.012; h.head.rotation.y = -0.5 * (smooth(5, 5.6, t) - smooth(7.4, 8, t)) - 0.35 * (smooth(14.6, 15.2, t) - smooth(18, 18.6, t));
           const look = t % 5.5 > 5 && t < 14 ? 0 : 1; eyes.material.color.setScalar(0.55 + 0.45 * look); lights[0].intensity = 0.55 + 0.7 * Math.max(0, Math.sin(s * 0.45)) ** 3;
         } };
     },
+    // ------------------------------------------------------------------------------------------ the three endings (story.js) and their title
+    /** You signed: you are the one behind the desk now, and somebody comes in through the door. */
+    endDesk() {
+      const S = SHOTS.lobby(); S.man.root.visible = false; view(1.25, null, -1.72, Math.PI - 0.25, 0); const h = makeHumanoid({ seed: 4242, female: false, height: 0.98, width: 0.97, skin: 0xb07c56, hair: 0x2a1c14, hairStyle: 'messy', top: 'dress-shirt', shirt: 0x8c8a7a, tie: false, print: 'none', jacket: 0x4a4636, jacketStyle: 'plain', pants: 0x2c2a26, faceOpts: { age: 0.1, tired: true } }), o = h.root; o.visible = false; root.add(o); lamp3(1, 0, 2.6, 3.4, 0xffb060, 1.3); let step = 0;
+      return { dur: 21, cues: [[1.2, () => say(tr('A permanent position', 'Puesto de planta'), tr('Nobody retires from here', 'Aquí nadie se jubila'), 3.6)], [6.2, () => say(tr('You are late', 'Llega tarde'))], [10.2, () => say(tr('Seven nights', 'Siete noches'), tr('Not one less', 'Ni una menos'), 3.4)], [14.4, () => say(tr('Outside they cross out a name', 'Afuera están tachando un nombre'), tr('It was yours', 'Era el tuyo'), 4.2)]],
+        update(t, dt) {
+          const off = (t > 5 && t < 5.5) || (t > 9 && t < 9.45); dark(off ? 1 : 0); const n = t > 9.2 ? 2 : t > 5.2 ? 1 : 0; if (n !== step) { step = n; audio.lightPop(); o.visible = true; o.position.set(n > 1 ? 0.75 : 0.1, 0, n > 1 ? 0.75 : 4.0); o.rotation.y = Math.PI + (n > 1 ? -0.2 : -0.18); if (n > 1) lamp3(1, 0.6, 2.4, 1.2, 0xffb060, 1.3); }
+          if (o.visible) { idlePose(h, t); h.head.rotation.y = Math.sin(t * 0.7) * 0.25 * (step < 2 ? 1 : 0.2); } const s = Math.floor(t); if (s !== this.s) { this.s = s; at([1.35, 3.3, -2.5], 1.6, (g, m) => audio._noise(g, m, 0.03, { type: 'bandpass', f: 2600, q: 5, a: 0.001, vol: 0.8 }), 1); }
+        } };
+    },
+    /** You took the taxi alone: it knows only one way. */
+    endSame() { return SHOTS.taxi({ cues: [[0.8, () => say(tr('Seven nights', 'Siete noches'), tr('You can go home now', 'Ya te puedes ir a tu casa'), 3.6, '#ffc46a')], [5.2, () => say(tr('Home? Of course', '¿A su casa? Claro que sí'))], [9.4, () => say(tr('And where is that?', '¿Y por dónde queda?'), '', 3.2)], [13.2, () => say(tr('Do not worry', 'No se apure'), tr('Nobody ever remembers', 'A todos se les olvida'), 3.4)], [17.2, () => say(tr('To the Umbral, then', 'Al Umbral, entonces'), '', 3)]] }); },
+    /** You called him by his name: it is getting light and there are two of you in the back. */
+    endDawn() {
+      const h = makeHumanoid({ ...outfitOf({ body: 0, skin: 1, face: 0, hair: 1, dye: 5, beard: 1, glasses: 0, hat: 0, mask: 0, suit: 3, gloves: 0 }), seed: 1957 }), S = SHOTS.taxi({ dawn: true, cues: [[0.8, () => say(tr('Two passengers', 'Dos pasajeros'), tr('That is a first', 'Eso sí que nunca'), 3.6)], [5.2, () => say(tr('My name is Tomas', 'Me llamo Tomás'), tr('I was starting to forget', 'Ya se me estaba olvidando'), 3.8, '#ffc46a')], [10, () => say(tr('Where to?', '¿A dónde los llevo?'))], [13.6, () => say(tr('Where there is sun', 'A donde haya sol'), '', 3.2, '#ffc46a')], [17.4, () => say(tr('Behind you, there is no hotel', 'Atrás ya no hay ningún hotel'), '', 3.2)]],
+        each: (t) => { idlePose(h, t); for (const l of [h.legL, h.legR]) { l.hip.rotation.x = -1.45; l.knee.rotation.x = 1.3; } h.head.rotation.y = -0.85 * (smooth(4.6, 5.4, t) - smooth(8.8, 9.6, t)) - 0.9 * smooth(16.6, 17.6, t); } });
+      view(0.36, 1.16, 0.62, 0.3, 0); h.root.position.set(-0.36, -0.5, 0.26); h.root.rotation.y = Math.PI; root.add(h.root); lamp3(1, 0.1, 1.35, -0.5, 0xffc890, 1.5); return S;
+    },
+    card() { air(0x000000, 0.03); view(0, null, 0, 0, 0); return { dur: 8, cues: [[0.6, () => { const [a, b, c] = A.card || ['', '', '']; say(`${a}\n${b}`, c, 6.6, '#e8dcb4'); }]], update() {} }; },
     // ------------------------------------------------------------------------------------------ the front of the hotel
     hotel() {
       const r = makeRng(20); air(0x232226, 0.042); view(0.5, null, 12.3, 0, 0);
@@ -156,7 +176,7 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
       const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), flat({ map: canvasTex(24, 12, () => {}) })), num = (n) => { const g = dial.material.map.image.getContext('2d'); g.fillStyle = '#120a04'; g.fillRect(0, 0, 24, 12); pixelText(g, String(n), 12, 3, '#ff9a2c', { align: 'center' }); dial.material.map.needsUpdate = true; }; dial.position.set(-1.6, 3.05, -5.8); root.add(dial); num(20); let shown = 20;
       const h = makeHumanoid(MANAGER); h.face.frozen = true; h.root.position.set(1.25, 0, -1.62); h.root.rotation.y = -0.32; root.add(h.root);
       lamp3(0, 1.5, 1.35, -0.75, 0xffc070, 1.5); lamp3(1, -1.6, 2.6, -4.6, 0xffb060, 1.6); let tick = 0, gone = false, snap = false;
-      return { dur: 25, cues: [[1.2, () => say(tr('YOU ARE LATE', 'LLEGA TARDE'))], [5, () => say(tr('SEVEN NIGHTS.', 'SIETE NOCHES.'), tr('NOT ONE LESS.', 'NI UNA MENOS.'), 3.6)], [9.4, () => say(tr('LET THE PEOPLE IN', 'SUBA A LA GENTE'), tr('ONLY THE PEOPLE', 'SOLO A LA GENTE'), 3.8)], [13.8, () => say(tr('IF IT KNOCKS LIKE A PERSON', 'SI TOCA COMO GENTE'), tr('AND IS NOT ONE, CLOSE.', 'Y NO ES GENTE, CIERRE.'), 4.2)]],
+      return { man: h, dur: 25, cues: [[1.2, () => say(tr('YOU ARE LATE', 'LLEGA TARDE'))], [5, () => say(tr('SEVEN NIGHTS.', 'SIETE NOCHES.'), tr('NOT ONE LESS.', 'NI UNA MENOS.'), 3.6)], [9.4, () => say(tr('LET THE PEOPLE IN', 'SUBA A LA GENTE'), tr('ONLY THE PEOPLE', 'SOLO A LA GENTE'), 3.8)], [13.8, () => say(tr('IF IT KNOCKS LIKE A PERSON', 'SI TOCA COMO GENTE'), tr('AND IS NOT ONE, CLOSE.', 'Y NO ES GENTE, CIERRE.'), 4.2)]],
         update(t, dt) {
           tick -= dt; if (tick < 0) { tick = 1; at([1.35, 3.3, -5.9], 1.6, (o, n) => audio._noise(o, n, 0.03, { type: 'bandpass', f: 2600, q: 5, a: 0.001, vol: 0.8 }), 1); at([0, 3, 0], 0.4, (o, n) => audio._noise(o, n, 1.3, { type: 'bandpass', f: 420, q: 0.8, a: 0.5, vol: 0.12 }), 2); }
           const n = t < 14 ? Math.max(1, 20 - Math.floor(t * 1.4)) : 1; if (n !== shown) { shown = n; num(n); if (n === 1) audio.ding(); }
@@ -196,11 +216,11 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
     /** Not seen yet on this device. */
     get due() { try { return !localStorage.getItem(SEEN); } catch (e) { return false; } },
     /** shots: which ones, in order. */
-    play(then, shots = ['taxi', 'hotel', 'lobby', 'mirror']) { if (A.active) return; A.active = true; done = then; order = shots.slice(); world(false); root.visible = true; ask = 0; try { if (shots.length > 1) localStorage.setItem(SEEN, '1'); } catch (e) { /* storage unavailable */ } next(); },
+    play(then, shots = ['taxi', 'hotel', 'lobby', 'mirror']) { if (A.active) return; A.active = true; done = then; order = shots.slice(); world(false); root.visible = true; ask = 0; try { if (shots.includes('taxi')) localStorage.setItem(SEEN, '1'); } catch (e) { /* storage unavailable */ } next(); },
     /** The page in front of the mirror is finished. */
     ready() { if (name === 'mirror' && !leaving) { leaving = 0.001; menu(false); inMenu = false; } },
     /** Any press during the film: the second one within three seconds skips to the mirror. */
-    tap() { if (!A.active || name === 'mirror') return; if (ask > 0) { ask = 0; order = order.filter((n) => n === 'mirror'); leaving = Math.max(leaving, 0.001); } else { ask = 3; say(how('PRESS AGAIN TO SKIP', 'TAP AGAIN TO SKIP', 'TOCA OTRA VEZ PARA SALTAR'), '', 2.6, '#9aa48c'); } },
+    tap() { if (!A.active || name === 'mirror') return; if (ask > 0) { ask = 0; order = order.filter((n) => n === 'mirror' || n === 'card'); leaving = Math.max(leaving, 0.001); } else { ask = 3; say(how('PRESS AGAIN TO SKIP', 'TAP AGAIN TO SKIP', 'TOCA OTRA VEZ PARA SALTAR'), '', 2.6, '#9aa48c'); } },
     stop() { if (A.active) { done = null; finish(); } },
     update(dt) {
       if (!A.active || !shot) return; ask -= dt; t += dt; if (sayT > 0) { sayT -= dt; if (sayT <= 0) hush(); }

@@ -210,7 +210,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
 
   function addButton(label, y, onClick, { w = 0.62, h = 0.105, x = 0, sub = null } = {}) {
-    if (dom) { const main = ['START', 'CONTINUE', 'RESUME', 'TRY AGAIN', 'NEXT NIGHT', 'GET YOUR PAY', 'START TEST', 'TAKE THE CHALLENGE', 'DONE'].includes(label); dom.button(label, y, onClick, { sub, w, cls: main ? 'main' : label === 'DEV' || (label === 'BACK' && h < 0.08) ? 'small' : '' }); return null; }
+    if (dom) { const main = ['START', 'CONTINUE', 'RESUME', 'TRY AGAIN', 'NEXT NIGHT', 'GET YOUR PAY', 'WALK OUT', 'START TEST', 'TAKE THE CHALLENGE', 'DONE'].includes(label); dom.button(label, y, onClick, { sub, w, cls: main ? 'main' : label === 'DEV' || (label === 'BACK' && h < 0.08) ? 'small' : '' }); return null; }
     const texN = buttonTexture(w, h, label, false, sub), texH = buttonTexture(w, h, label, true, sub);
     const plate = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false, fog: false, transparent: true, opacity: 0.85 }));
     plate.scale.set(w + 0.014, h + 0.014, 0.018); plate.renderOrder = ORDER + 2;
@@ -393,7 +393,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     row('PASSENGERS', { normal: 'NORMAL', busy: 'BUSY, ALWAYS', none: 'QUIET' }[dev.crew], -0.28, -0.2, cycle('crew', ['normal', 'busy', 'none']));
     row('FLASHLIGHT', dev.battery ? 'BATTERY RUNS DOWN' : 'NEVER RUNS DOWN', 0.28, -0.2, cycle('battery', [true, false]));
     addButton('START TEST', -0.305, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.11 });
-    addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07, x: -0.2 }); addButton(`MONEY +500 ($${wallet.cash})`, -0.41, () => nav(() => { wallet.add(500); render('dev'); }), { w: 0.42, h: 0.07, x: 0.2 });
+    addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.26, h: 0.07, x: -0.42 }); addButton('ENDINGS', -0.41, act('finale'), { w: 0.32, h: 0.07, x: -0.1 }); addButton(`MONEY +500 ($${wallet.cash})`, -0.41, () => nav(() => { wallet.add(500); render('dev'); }), { w: 0.42, h: 0.07, x: 0.3 });
   }
 
   /** Points first, then what they come from. */
@@ -452,6 +452,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
     if (spanish()) ending.text = { '#9fd39f': 'No dejaste a nadie atrás.', '#d01010': 'Todavía los oyes tocar. ¿Valió la pena?', '#d8b890': 'Tú saliste. No todos pudieron.' }[ending.color];
     if (dom) dom.result(data, true, ending); else addText([...statsLines(s), ...envelope(), { text: ' ', size: 0.012 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
+    if (data.finale) { addButton('WALK OUT', -0.165, act('explore'), { w: 0.62, h: 0.12, sub: 'THE SEVEN NIGHTS ARE OVER' }); share(-0.25); if (!data.forced) addButton('NEXT NIGHT', -0.32, act('nextnight'), { w: 0.6 }); return; }
     if (data.owed) { addButton('GET YOUR PAY', -0.165, act('explore'), { w: 0.62, h: 0.12, sub: 'IN THE COURTYARD' }); share(-0.25); return; }
     addButton('NEXT NIGHT', -0.165, act('nextnight'), { w: 0.62, h: 0.12, sub: `NIGHT ${(data.night || 1) + 1}` });
     share(-0.25);
