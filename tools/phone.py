@@ -7,7 +7,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         W, H = [int(x) for x in os.environ.get('SIZE', '844x390').split('x')]
-        cx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=True, is_mobile=True, device_scale_factor=2, user_agent=UA); pg = await cx.new_page(); errs = []; bad = []
+        cx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=True, is_mobile=True, device_scale_factor=2, user_agent=UA, locale=os.environ.get('LOC', 'en-US')); pg = await cx.new_page(); errs = []; bad = []
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and '404' not in m.text else None)
         await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG'); await pg.wait_for_timeout(2500); ev = pg.evaluate; cdp = await cx.new_cdp_session(pg)
         def check(n, c, i=''): print('PASS' if c else 'FAIL', n, i); bad.append(n) if not c else None
@@ -23,10 +23,13 @@ async def main():
         await pg.screenshot(path=os.path.join(OUT, 'phone_land.png'))
         q = await mid('#flat'); check('landing page: PLAY fits on the screen, no VR button', q['b'] < H and not await ev("!!document.getElementById('vr')"), q)
         await tap(q['x'], q['y']); await pg.wait_for_timeout(300); await step(3); check('PLAY opens the menu', await ev("DBG.menu.visible && document.getElementById('menu').style.display === 'none'")); await snap('title')
-        await ev("DBG.menu.show('howto')"); await snap('howto'); await ev("DBG.menu.show('title')")
-        # start from the 3D menu with a tap on its button
-        pos = await ev("() => { DBG.camera.updateMatrixWorld(true); DBG.scene.updateMatrixWorld(true); const out = []; DBG.menu.group.traverse((o) => { if (o.userData.btn) { const v = o.getWorldPosition(new DBG.THREE.Vector3()).project(DBG.camera); out.push([(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]); } }); return out; }")
-        await tap(*pos[0]); await step(2); check('a tap on a menu button works', await ev('!DBG.menu.visible'), pos[:2])
+        await ev("DBG.menu.show('title')"); await ev("DBG.menu.show('title')")
+        # every screen of the phone menu: big letters, nothing cut off sideways, buttons a thumb can hit
+        SCREENS = {'title': {}, 'howto': {}, 'settings': {}, 'dev': {}, 'pause': {'night': 2}, 'gameover': {'night': 3, 'floor': 9, 'name': 'The Smiler', 'hint': 'Its smile kept growing past its face.', 'stats': {'saved': 3, 'blocked': 4, 'lost': 1}, 'score': {'points': 2140, 'grade': '-', 'best': 3000, 'top': 3}, 'link': 'x'}, 'win': {'night': 3, 'stats': {'saved': 5, 'blocked': 6, 'leftBehind': 1}, 'score': {'points': 4210, 'grade': 'A', 'best': 4210, 'record': True, 'top': 5}, 'beat': 4000, 'link': 'x'}}
+        for n, d in SCREENS.items():
+            q = await ev("([n, d]) => { DBG.menu.show(n, d); const r = document.getElementById('pm'), B = [...r.querySelectorAll('button')], P = [...r.querySelectorAll('p')]; return { small: P.length ? Math.min(...P.map((p) => parseFloat(getComputedStyle(p).fontSize))) : 99, h: Math.min(...B.map((b) => b.offsetHeight)), wide: [...r.children].some((c) => c.scrollWidth > c.clientWidth + 1), over: [...r.children].map((c) => c.scrollHeight - c.clientHeight), panel: DBG.menu.group.visible, main: B[0].getBoundingClientRect().bottom }; }", [n, d])
+            check(f'menu page {n}: readable', q['small'] >= 15 and q['h'] >= 42 and not q['wide'] and not q['panel'] and q['main'] <= H, q); await pg.screenshot(path=os.path.join(OUT, f'phone_m_{n}.png'))
+        await ev("DBG.menu.show('title')"); await pg.locator('#pm button').first.tap(); await step(2); check('a tap on a menu button works', await ev('!DBG.menu.visible'))
         # both thumbs
         S = "() => { const c = DBG.camera.getWorldPosition(new DBG.THREE.Vector3()), d = DBG.camera.getWorldDirection(new DBG.THREE.Vector3()); return [c.x, c.z, Math.atan2(-d.x, -d.z)]; }"
         await ev("() => { DBG.setup({ id: 'commuter', kind: 'human', t: 1 }); DBG.look(0, 0); window.requestAnimationFrame(() => 0); }")

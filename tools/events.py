@@ -21,10 +21,10 @@ async def main():
             print('PASS' if c else 'FAIL', n, i); bad.append(n) if not c else None
         async def shot(n): await ev('EV.shot()'); await pg.screenshot(path=os.path.join(OUT, n))
         # ---- planning ----
-        r = await ev('''() => { const { g } = EV, o = {}; for (const n of [1, 2, 3, 4]) { const q = { n: {}, bad: [], kinds: {} }; const f = (g.start({ night: n }), g.features); q.newest = f.events[f.events.length - 1]; q.want = f.eventCount;
+        r = await ev('''() => { const { g } = EV, o = {}; for (const n of [3, 4, 5, 6, 7]) { const q = { n: {}, bad: [], kinds: {} }; const f = (g.start({ night: n }), g.features); q.newest = f.events[f.events.length - 1]; q.want = f.eventCount;
           for (let s = 1; s <= 60; s++) { g.seed = s * 7919; g.buildSchedule(); const c = g.schedule, a = c.map((e, i) => e.event ? i : -1).filter(i => i >= 0); q.n[a.length] = (q.n[a.length] || 0) + 1; for (const i of a) { q.kinds[c[i].event] = (q.kinds[c[i].event] || 0) + 1; if (!EV.E.KINDS[c[i].event].ok(c[i], i)) q.bad.push([s, i]); }
             if (!c.some(e => e.event === q.newest)) q.bad.push(['no ' + q.newest, s]); if (a.some((i, k) => k && i - a[k - 1] < 2)) q.close = (q.close || 0) + 1; } o[n] = q; } return o; }''')
-        for n in '1234': check(f'night {n}: {r[n]["want"]} event(s), tonight\'s new kind always there', not r[n]['bad'] and list(r[n]['n']) == [str(r[n]['want'])] and r[n].get('close', 0) <= 3, r[n])
+        for n in '34567': check(f'night {n}: {r[n]["want"]} event(s), tonight\'s new kind always there', not r[n]['bad'] and list(r[n]['n']) == [str(r[n]['want'])] and r[n].get('close', 0) <= 3, r[n])
         # ---- the doors jam ----
         r = await ev('''() => { const { g, E } = EV; EV.at('butcher', 'door'); const t = EV.until(() => E.active === 'door', 600); EV.step(230); return { t, jam: +g.doorT.toFixed(2), state: g.state }; }''')
         check('door: jams half shut on a monster', r['t'] is not None and 0.25 < r['jam'] < 0.45 and r['state'] == 'closing', r); await shot('ev_door1.png')

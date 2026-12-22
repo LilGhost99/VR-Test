@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { makeRng, canvasTex } from './psx.js';
 import { pixelText, pixelTextWidth } from './cabin/panel.js';
 import { audio } from './audio.js';
+import { spanish } from './platform.js';
 import { sfx } from './sfx_crew.js';
 import { sfx as evSfx } from './sfx_events.js';
 
@@ -27,7 +28,7 @@ export const CREW = {
   stay: -0.72,                                   // CLOSE still keeps a leaver who is not past this z
   meet: 1.5, maxTaken: 2, help: 0.8,              // help: somebody leans on jammed doors
 };
-const L = {
+const EN = {
   floor: ['%, PLEASE.', 'FLOOR %.', 'I LIVE ON %.', '%. HURRY.', '% FOR ME.', 'CAN YOU STOP AT %?'],
   ground: ['ALL THE WAY DOWN.', 'GROUND FLOOR. PLEASE.', 'JUST GET ME OUT OF HERE.', 'DOWN. AS FAR AS IT GOES.'],
   silent: ['...'],
@@ -47,6 +48,28 @@ const L = {
   letin: ['LET IT IN.', 'IT IS COLD OUT THERE.'],
   horror: ['OH GOD. SHUT IT!', 'IT TOOK THEM!', 'CLOSE IT! CLOSE IT!'],
 };
+// The same lines, one by one, for a phone in Spanish (the pixel font has no accents; at most 28 letters).
+const ES = {
+  floor: ['AL %, POR FAVOR.', 'PISO %.', 'VIVO EN EL %.', 'AL %. RAPIDO.', 'YO VOY AL %.', 'PUEDES PARAR EN EL %?'],
+  ground: ['HASTA ABAJO.', 'PLANTA BAJA. POR FAVOR.', 'SOLO SACAME DE AQUI.', 'ABAJO. LO MAS ABAJO.'],
+  silent: ['...'],
+  mine: ['AQUI ES.', 'MI PISO.', 'AQUI ME BAJO.', 'AQUI. ES ESTE.'],
+  bye: ['GRACIAS.', 'SUERTE.', 'CUIDATE.', 'NO PARES POR NADIE.'],
+  no: ['NO. AQUI NO.', 'ESTE NO.', 'YA NO ME BAJO.', 'SIGUE. POR FAVOR.', 'ALGO ANDA MAL AFUERA.'],
+  after: ['PASALE.', 'QUE ENTRE PRIMERO.', 'ESPERA. VIENE ALGUIEN.'],
+  missed: ['ESE ERA MI PISO!', 'OYE! AHI VIVO!', 'POR QUE HICISTE ESO?'],
+  full: ['TE DEJO MI LUGAR.', 'YA NO CABEMOS. YO CAMINO.'],
+  open: ['DEJALO ENTRAR.', 'NECESITA AYUDA.', 'YO LO CONOZCO!', 'ABRE. TIENE MIEDO.', 'NO LO PODEMOS DEJAR.'],
+  shut: ['CIERRA. CIERRA!', 'ESO NO ES UNA PERSONA.', 'NO DEJES ENTRAR A ESO.', 'MIRA COMO CAMINA.', 'CIERRA LA PUERTA!'],
+  chat: ['QUE NOCHE TAN LARGA.', 'OISTE ESO?', 'MI HERMANA ESTA ABAJO.', 'SIEMPRE ES TAN LENTO?', 'OI GRITOS ALLA ARRIBA.', 'NO PARES. POR FAVOR.', 'CUANTOS QUEDAN?', 'SABIA MI NOMBRE.', 'YA MERO LLEGAMOS?'],
+  odd: ['HUELES CALIENTITO.', 'ME GUSTA AQUI ADENTRO.', 'YA MERO LLEGAMOS?', 'TU CORAZON HACE RUIDO.', 'YO YA ESTUVE AQUI.'],
+  accuse: ['NO CONFIES EN ESE.', 'ESE NO DEJA DE MIRAR.', 'QUIEN ES ESE?', 'ESE NO RESPIRA.'],
+  back: ['SOY YO. PISO EQUIVOCADO.', 'ME CONOCES. ABREME.', 'TUVE QUE REGRESAR.', 'TE ACUERDAS DE MI?'],
+  push: ['EMPUJA!', 'AYUDAME A EMPUJAR!', 'YO TENGO ESTE LADO!'],
+  letin: ['DEJALO ENTRAR.', 'HACE FRIO ALLA AFUERA.'],
+  horror: ['DIOS MIO. CIERRA!', 'SE LO LLEVO!', 'CIERRALE! CIERRALE!'],
+};
+const L = new Proxy(EN, { get: (o, k) => (spanish() ? ES : o)[k] });
 const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const full = (arm) => !!(arm.gripping || arm.gripPalm); // something in that hand (humanoid.js holdInHand)
 const toward = (a, b, k) => a + (b - a) * k;
@@ -56,7 +79,9 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
   const v = new THREE.Vector3(), v2 = new THREE.Vector3(), fwd = new THREE.Vector3();
   const pick = (a) => a[Math.floor(rng() * a.length)];
   const busy = () => !!(game.devRun && game.devRun.crew === 'busy');
-  const off = () => !crew.on || !!(game.devRun && game.devRun.crew === 'none');
+  const off = () => !crew.on || !!(game.devRun ? game.devRun.crew === 'none' : game.features.crew === 'off');
+  /** Night 2: people only get off. No talk about who is at the doors, nobody taken, nobody back. */
+  const calm = () => !busy() && !!game.features && game.features.crew === 'calm';
   const chance = (k) => rng() < k || busy(); // (always one draw, so the dev switch keeps the rest of the run)
   const standing = (f = () => true) => game.passengers.filter((p) => p.crew && p.state === 'standing' && !p.unmasked && f(p));
   const free = (p) => !p.crew.off && !p.crew.help && !p.caught;
@@ -125,7 +150,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
 
   // ---------------------------------------------------------------- a stop
   function arrive() {
-    stop = { floor: game.floor, t: 0, advised: false, adviseZ: -8 + rng() * 4.5, advise: chance(CREW.advice), greet: false };
+    stop = { floor: game.floor, t: 0, advised: false, adviseZ: -8 + rng() * 4.5, advise: chance(CREW.advice) && !calm(), greet: false };
     const w = outside(), kind = w ? w.def.kind : 'empty';
     let n = 0;
     for (const p of standing()) {
@@ -206,7 +231,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
   }
   function endKill() { if (kill.c && kill.c === game.corridor && kill.c.setPower && !game.outage) kill.c.setPower(1); kill.p.caught = false; kill = null; }
 
-  function lose(p) { p.crew.lost = false; if (!p.crew.again) game.stats.saved--; game.stats.lost++; comeBack(p, true); }
+  function lose(p) { p.crew.lost = false; if (!p.crew.again) game.stats.saved--; game.stats.lost++; game.score.lost(); comeBack(p, true); }
 
   /** Whoever got off may be waiting at a later stop. */
   function comeBack(p, wasTaken) {
@@ -221,7 +246,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
 
   // ---------------------------------------------------------------- the ride
   function updateRide(dt) {
-    if (!ride) ride = { chat: chance(CREW.chat), at: 0.9 + rng() * 1.8 };
+    if (!ride) ride = { chat: chance(CREW.chat) && !calm(), at: 0.9 + rng() * 1.8 };
     if (!ride.chat || game.stateT < ride.at || game.gearHold || events.active || game.outage || quiet < 2.5) return;
     ride.chat = false; const p = pick(standing(free)); if (!p) return;
     const others = standing((q) => q !== p), imp = others.find((q) => q.impostor && q.floors >= 1), r = rng(), r2 = rng();
@@ -263,7 +288,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     /** CLOSE while somebody is on the way out: whoever is still inside stays. */
     keep() { for (const p of game.passengers) if (p.crew && p.crew.off && p.state === 'leaving' && p.z > CREW.stay && !p.caught) stay(p, pick(L.missed)); },
     /** Out of sight, or the cabin left. */
-    gone(p) { if (!p.crew || p.caught) return; if (p.crew.lost) { lose(p); return; } game.stats.home++; comeBack(p, false); },
+    gone(p) { if (!p.crew || p.caught) return; if (p.crew.lost) { lose(p); return; } game.stats.home++; if (!p.impostor) game.score.home(p.floors); if (!calm()) comeBack(p, false); },
     /** What a helper adds to the push on jammed doors, in door widths per second. */
     push() { return jam && jam.p && jam.p.crew.helpK > 0.8 ? 0.016 : 0; },
     helping: (p) => !!(p.crew && p.crew.helpK > 0.05),

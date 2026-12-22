@@ -234,7 +234,11 @@ export function buildPanel() {
   const dg = dispTex.image.getContext('2d'); dg.imageSmoothingEnabled = false;
   const disp = new THREE.Mesh(new THREE.PlaneGeometry(DISP.w, DISP.h), flat({ map: dispTex }));
   disp.position.set(0, DISP.y, FZ + 0.0015); cp.add(disp);
+  let streak = 1, now = [20, ''];
+  /** The streak, x2 .. x5, small under the arrow (score.js). */
+  function setStreak(m) { if (m === streak) return; streak = m; setDisplay(...now); }
   function setDisplay(n, arrow = '') {
+    now = [n, arrow];
     dg.fillStyle = C.amberBg; dg.fillRect(0, 0, 32, 16);
     // faint "unlit" dot grid so it reads as a dot-matrix display
     dg.fillStyle = '#35241a'; for (let y = 1; y < 16; y += 2) for (let x = 1; x < 32; x += 2) dg.fillRect(x, y, 1, 1);
@@ -250,6 +254,7 @@ export function buildPanel() {
         dg.fillRect(5 - Math.floor(w / 2), 6 + i, w, 1);
       }
     }
+    if (streak > 1) pixelText(dg, 'x' + streak, 1, 11, '#ff6a3a', { font: '3x5' });
     dispTex.needsUpdate = true;
   }
   setDisplay(20);
@@ -298,7 +303,7 @@ export function buildPanel() {
   const timers = new Map();
   return {
     group: cp, closeHit,
-    setDisplay,
+    setDisplay, setStreak,
     setHover(on) { closeFaceMat.emissive.setHex(on ? 0x5a3a14 : 0x000000); },
     press(action) {
       const b = buttons[action] || buttons.close;

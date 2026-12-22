@@ -59,3 +59,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 `feel.py` (hands against walls vertex by vertex, hanging chain, battery, dragging bodies out with a VR hand, blood): `ALL PASS`. `python3 feel.py shots` renders `out/feel_*.png`.
 
 `phone.py` (landscape phone with emulated fingers, `SIZE=667x331` for a small one): both thumbs, every button, supply box, jammed doors, dragging bodies, turning the phone: `ALL PASS`, pictures in `out/phone_*.png`.
+
+`score.py` (points, streak, first-night lessons, challenge link on a second device, Spanish phone pages in `out/es_*.png`): `ALL PASS`.

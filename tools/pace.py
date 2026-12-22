@@ -10,14 +10,14 @@ async def main():
         await pg.goto(f'http://localhost:{PORT}/index.html?debug&still'); await pg.wait_for_function('window.DBG')
         def check(n, c, i=''):
             print('PASS' if c else 'FAIL', n, i); bad.append(n) if not c else None
-        r = await pg.evaluate('''() => { const g = DBG.game, o = {}; for (const n of [1, 2, 3, 4]) { const q = { stops: new Set(), drops: {}, bad: [], imp: [99, 0], humans: [99, 0] };
+        r = await pg.evaluate('''() => { const g = DBG.game, o = {}; for (const n of [1, 2, 3, 4, 5, 6, 7]) { const q = { stops: new Set(), drops: {}, bad: [], imp: [99, 0], humans: [99, 0] };
           for (let s = 1; s <= 80; s++) { g.seed = s * 7919; g.start({ night: n }); const c = g.schedule; q.stops.add(c.length);
             c.forEach((e, i) => { const d = e.floor - e.to; q.drops[d] = (q.drops[d] || 0) + 1; if (d < 1 || d > 3 || (c[i + 1] ? c[i + 1].floor : 1) !== e.to) q.bad.push([s, i]); });
-            if (c[0].floor !== 20 || (n === 1 && (c[0].kind !== 'human' || c[1].kind !== 'monster'))) q.bad.push(['start', s]);
+            if (c[0].floor !== 20 || (n === 1 && (c[0].kind !== 'human' || c[1].kind !== 'monster' || !['crawler', 'butcher', 'tall-man', 'backwards'].includes(c[1].def.id)))) q.bad.push(['start', s]);
             const im = c.map((e, i) => e.impostor ? i : -1).filter(i => i >= 0); if (im.some(i => i < 2 || i > c.length - 5)) q.bad.push(['imp', s, im]);
             const mm = (a, v) => { a[0] = Math.min(a[0], v); a[1] = Math.max(a[1], v); }; mm(q.imp, im.length); mm(q.humans, c.filter(e => e.kind === 'human').length); }
           q.stops = [...q.stops]; o[n] = q; } return o; }''')
-        for n, st, im in ((1, 9, 0), (2, 11, 1), (3, 13, 2), (4, 15, 2)):
+        for n, st, im in ((1, 7, 0), (2, 9, 1), (3, 11, 2), (4, 13, 2), (5, 14, 2), (6, 15, 2), (7, 15, 2)):
             q = r[str(n)]; check(f'night {n}: {st} stops, chained floors, {im} impostor(s) early enough', q['stops'] == [st] and not q['bad'] and q['imp'] == [im, im] and q['humans'][0] >= 3, q)
         r = await pg.evaluate('''() => { const g = DBG.game, o = { max: 0, shown: [], builds: [] }; g.seed = 5; g.start({ night: 1 }); DBG.gear.ready();
           let last = null, st = ''; const lens = []; for (let i = 0; i < 60 * 240; i++) { const t0 = performance.now(), was = g.state; g.update(1 / 60); if (was !== 'descending' && g.state === 'descending') o.builds.push([g.drops, Math.round(performance.now() - t0)]);

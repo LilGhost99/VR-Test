@@ -167,7 +167,7 @@ export function buildElevator() {
 
   return {
     group: g, doorL, doorR, glass, closeHit, panel: ctrlPanel, signs, light, lightPanel,
-    setDisplay: (n, arrow) => ctrlPanel.setDisplay(n, arrow),
+    setDisplay: (n, arrow) => ctrlPanel.setDisplay(n, arrow), setStreak: (m) => ctrlPanel.setStreak(m),
     /** t: 0 closed .. 1 open */
     setDoor(t) {
       const e = t * t * (3 - 2 * t);

@@ -313,6 +313,11 @@ export class Audio {
     this._tone(o, t, 0.25, { f: 75, f2: 38, vol: 0.5 });
     this._noise(o, t, 0.16, { type: 'bandpass', f: 480, q: 4, vol: 0.4 });
   }
+  streak(m) { // the display ticks up; 0: it drops
+    if (!this.ready) return; const o = this._plain(0.22), t = this.now;
+    if (m) for (let i = 0; i < 2; i++) this._tone(o, t + i * 0.09, 0.09, { type: 'square', f: (520 + m * 70) * (i ? 1.5 : 1), a: 0.004, vol: 0.12 });
+    else this._tone(o, t, 0.4, { type: 'square', f: 300, f2: 110, a: 0.005, vol: 0.12 });
+  }
   sting() { // short horror stab
     if (!this.ready) return; const o = this._plain(0.6); const t = this.now;
     [220, 233, 311, 466].forEach((f) => this._tone(o, t, 1.8, { type: 'sawtooth', f, vol: 0.12, a: 0.01 }));

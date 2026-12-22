@@ -53,7 +53,7 @@ async def main():
         ammo = await pg.evaluate(f"(() => {{ const g = DBG.game; g.start({{night:4, dev:{base}}}); const G = DBG.gear, a = G.rounds, out = {{}}; G.ready(); for (let i = 0; i < 20; i++) {{ const r = g.shoot(new DBG.THREE.Raycaster(new DBG.THREE.Vector3(0,1.6,0), new DBG.THREE.Vector3(0,0,1))); out[r] = (out[r] || 0) + 1; if (r === 'empty') G.ready(); DBG.step(0.3); }} return [a, G.rounds, out]; }})()")
         check('endless ammo: the box never empties, the cylinder does', ammo[0] == ammo[1] == 6 and ammo[2].get('empty', 0) >= 2 and ammo[2].get('wasted', 0) >= 16, ammo)
         r = await pg.evaluate('(() => { const g = DBG.game; g.start({night:1}); return [g.devRun, g.night, g.schedule.length]; })()')
-        check('a normal run afterwards is normal', r == [None, 1, 9], r)
+        check('a normal run afterwards is normal', r == [None, 1, 7], r)
         check('no errors', not errs, errs[:5])
         await b.close()
         print('ALL PASS' if not bad else f'FAIL: {bad}')

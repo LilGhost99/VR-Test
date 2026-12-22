@@ -55,7 +55,7 @@ async def main():
         check('a free hand is where it really is; out through the open doors too; along a wall it slides', abs(r['free'][0] - .1) < .01 and r['out'][2] < -1.4 and abs(r['back'][2] + .5) < .01 and .85 < r['wall'][0] < .97 and abs(r['slide'][1] - 1.5) < .02 and abs(r['slide'][2] - .1) < .02, r)
         check('one tick per touch, not a buzz', 1 <= r['ticks'] <= 3, r['ticks'])
         # ---- the chain ----
-        r = await ev('''() => { const g = DBG.game, E = DBG.events, T = DBG.THREE, { V } = FL, o = {}; TT.vr(false); g.eventsOn = true; g.start({ night: 3 }); DBG.gear.ready();
+        r = await ev('''() => { const g = DBG.game, E = DBG.events, T = DBG.THREE, { V } = FL, o = {}; TT.vr(false); g.eventsOn = true; g.start({ night: 6 }); DBG.gear.ready();
           const handle = () => { const c = DBG.elev.group.getObjectByName('hatch-chain'), P = c.geometry.attributes.position; let y = 9, x = 0, z = 0, near = 9; const cam = DBG.camera.getWorldPosition(V()), v = V(); for (let i = 0; i < P.count; i++) { c.localToWorld(v.fromBufferAttribute(P, i)); near = Math.min(near, v.distanceTo(cam)); y = Math.min(y, v.y); if (i >= P.count - 48) { x += v.x / 48; z += v.z / 48; } } return { y: +y.toFixed(3), x: +x.toFixed(3), z: +z.toFixed(3), near: +near.toFixed(3) }; };
           TT.step(200); o.rest = handle(); let sway = 0; for (let i = 0; i < 200; i++) { TT.step(1); const h = handle(); sway = Math.max(sway, Math.hypot(h.x - 0.3, h.z - 0.6)); } o.sway = +sway.toFixed(3);
           const cur = E.KINDS.roof; g.setState('descending'); g.entry = g.schedule[3] || g.schedule[0]; g.entry.event = 'roof'; g.entry.eventDone = false; let i = 0; for (; i < 72 * 12 && cur.stage !== 'open'; i++) TT.step(); TT.step(60); o.down = handle();

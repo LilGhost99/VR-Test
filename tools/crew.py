@@ -34,7 +34,7 @@ HELP = r'''() => { const g = DBG.game, C = DBG.crew, T = DBG.THREE; document.get
           const im = g.passengers.find(p => p.impostor && p.floors >= 4); if (im) { g.passengers.splice(g.passengers.indexOf(im), 1); im.inst.object.removeFromParent(); } }
       E.hold = false; return { state: g.state, min: +(n / 3600).toFixed(1), stats: { ...g.stats }, said: C.log.map(q => q[1]), back: C.returns, kinds: g.schedule.map(e => e.kind[0] + (e.back ? '*' : '')).join('') }; },
     /** A cabin with these people standing in it, at a stop with this visitor. */
-    scene(ids, visitor, kind, o = {}) { DBG.setup({ id: 'none', kind: 'human', night: o.night || 1, t: 0 }); g.schedule = []; g.clearVisitor(); g.setState('open'); g.doorT = g.doorTarget = 1; C.on = false;
+    scene(ids, visitor, kind, o = {}) { DBG.setup({ id: 'none', kind: 'human', night: o.night || 1, t: 0 }); g.features = { ...g.features, crew: 'all' }; g.schedule = []; g.clearVisitor(); g.setState('open'); g.doorT = g.doorTarget = 1; C.on = false;
       for (const id of ids) { g.spawnVisitor(DBG.HUMANS.find(h => h.id === id), 77 + ids.indexOf(id) * 13); const v = g.visitor; v.z = -0.95; v.inst.object.position.z = -0.95; C.on = true; g.boardPassenger(v); C.on = false; g.autoCloseAt = null; for (let i = 0; i < 200; i++) g.update(1 / 60); g.autoCloseAt = null; }
       C.on = true; for (const p of g.passengers) { p.crew.tellIn = 0; p.crew.dest = 1; } g.stateT = 0;
       g.schedule = [{ floor: 12, to: 10, kind: visitor ? kind : 'empty', def: visitor ? [...DBG.MONSTERS, ...DBG.HUMANS].find(d => d.id === visitor) : null, theme: 'apartment', seed: 5 }, ...[10, 9, 7, 5, 4, 2].map(f => ({ floor: f, to: f - 1, kind: 'human', def: DBG.HUMANS[f % DBG.HUMANS.length], theme: 'hotel', seed: f * 9 }))];

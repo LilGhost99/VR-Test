@@ -21,7 +21,8 @@ import { createContact } from './contact.js';
 import { createCrew } from './crew.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
-import { TOUCH, how } from './platform.js';
+import { TOUCH, how, tr, challenge, challengeLink } from './platform.js';
+import { createScore } from './score.js';
 import { createMobile } from './mobile.js';
 import { createGore } from './gore.js';
 import { sfx as gearSfx } from './sfx_gear.js';
@@ -190,7 +191,7 @@ function useAt(x, y) {
 const centre = () => { audio.init(); camera.updateMatrixWorld(); raycaster.setFromCamera(new THREE.Vector2(0, 0), camera); return raycaster; };
 const mobile = TOUCH ? createMobile({
   canvas: cv,
-  look(dx, dy) { yaw -= dx * 0.0052; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0046)); },
+  look(dx, dy) { const k = menu.settings.look || 1; yaw -= dx * 0.0052 * k; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0046 * k)); },
   tap(x, y) { if (!renderer.xr.isPresenting) useAt(x, y); },
   act: {
     close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
@@ -204,7 +205,7 @@ function mobileState() {
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
   mobile.update({ menu: busy, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
-    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), jam: events.active === 'door' });
+    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), jam: events.active === 'door', mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
 const keys = new Set();
@@ -236,6 +237,7 @@ window.addEventListener('resize', () => {
 // ---------------- game ----------------
 const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]];
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
+const PLAIN = ['crawler', 'butcher', 'tall-man', 'backwards']; // nobody takes these for people
 const DESCENT_TIME = [0, 4.5, 5.7, 6.8]; // seconds for a ride of 1 / 2 / 3 storeys
 const _bc = new THREE.Vector3(), _room = { gap: 0 };
 const DOOR_FACE_Z = -1.105;   // outer face of the closed doors: nothing outside may cross it
@@ -273,7 +275,8 @@ const FOG_DARK = new THREE.Color(0x040403), _hp = new THREE.Vector3();
 const DARK = { hemi: 0.1, cabin: 0.17, spill: 0.1 };
 
 const game = {
-  tipped: {},
+  tipped: {}, challenge: null,
+  score: createScore({ onStreak(m, up) { elev.setStreak(m); if (up === null) return; audio.streak(up ? m : 0); haptics.play(up ? 'touch' : 'dry', 'both'); } }),
   state: 'intro', floor: START_FLOOR, t: 0, stateT: 0,
   corridor: null, visitor: null, schedule: [], passengers: [],
   stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0, home: 0, lost: 0 },
@@ -311,7 +314,7 @@ const game = {
   },
 
   pause() {
-    if (this.state === 'win' && this.exploring && !menu.visible) { this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR }); return; }
+    if (this.state === 'win' && this.exploring && !menu.visible) { this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final }); return; }
     if (this.paused || ['intro', 'gameover', 'win', 'jumpscare'].includes(this.state)) return;
     this.paused = true; audio.setMoving(false); this.openMenu('pause');
   },
@@ -320,8 +323,8 @@ const game = {
     const rng = makeRng(this.seed);
     // the cabin does not stop everywhere: each night has its number of stops and skips a random 0-2 storeys between them
     const dv = this.devRun, whole = dv && dv.length < 20;
-    const k0 = { 10: 0.7, 30: 1.4 }[menu.settings.floors] || 1; // settings: short / normal / long night
-    const n = whole ? START_FLOOR - 1 : Math.max(5, Math.min(START_FLOOR - 1, Math.round((this.features.stops || START_FLOOR - 1) * k0)));
+    const k0 = { 10: 0.7, 30: 1.4 }[this.challenge ? this.challenge.floors : menu.settings.floors] || 1; // settings: short / normal / long night
+    const n = whole ? START_FLOOR - 1 : Math.max(7, Math.min(START_FLOOR - 1, Math.round((this.features.stops || START_FLOOR - 1) * k0)));
     const drop = new Array(n).fill(1); // storeys from stop i to the next one (the last: to the courtyard)
     const dr = makeRng((this.seed ^ 0x51a7e) >>> 0);
     for (let left = START_FLOOR - 1 - n; left > 0;) { const i = Math.floor(dr() * n); if (drop[i] < 3) { drop[i]++; left--; } }
@@ -367,6 +370,8 @@ const game = {
     const nImp = Math.min(cand.length, this.features.impostors || 0); // per night (progress.js)
     for (let i = 0; i < nImp; i++) { const e = cand.splice(Math.floor(rng() * cand.length), 1)[0]; e.impostor = true; }
     if (this.features.flashlight) scheduleOutages(this.schedule, this.seed); // floors where the power dies (own random stream)
+    // night 1 teaches: the first monster is one nobody can take for a person
+    if (this.night === 1) { const e = this.schedule[1], j = MONSTERS.filter((m) => PLAIN.includes(m.id)); if (j.length && e.kind === 'monster') { const d = j[Math.floor(makeRng(this.seed ^ 0x77)() * j.length)], o = this.schedule.find((q, i) => i > 1 && q.def === d); if (o) o.def = e.def; e.def = d; } }
     if (this.devRun) devSchedule(this.schedule, this.devRun, rng);
     events.plan(this.schedule, this.features, this.seed, dv && dv.events);
   },
@@ -405,15 +410,17 @@ const game = {
     const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // DEV page (dev.js)
     START_FLOOR = dv ? dv.length : 20;
     menu.hide();
+    this.challenge = opts.challenge || null;
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
     this.features = featuresForNight(this.night);
     if (dv) devFeatures(this.features, dv);
-    else setCurrentNight(this.night); // only sticks for unlocked nights
+    else if (!this.challenge) setCurrentNight(this.night); // only sticks for unlocked nights
     this.resetRun();
     this.applyFeatures();
     this.stats = { saved: 0, leftBehind: 0, blocked: 0, humans: 0, impostors: 0, kicked: 0, home: 0, lost: 0 };
     this.glareUntil = 0;
-    this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
+    this.seed = this.challenge ? this.challenge.seed : (this.seed * 1103515245 + 12345) & 0x7fffffff;
+    this.runSeed = this.seed; this.score.reset(); this.lesson = this.night === 1 && !dv && loadProgress().unlocked === 1 ? 0 : -1;
     this.buildSchedule(); crew.reset(this.seed);
     // one round per impostor in this run, plus one spare, all in the box; the gun is empty
     gear.reset(this.features, this.schedule.filter((e) => e.impostor).length + 1, !!(dv && dv.ammo));
@@ -762,6 +769,7 @@ const game = {
     audio.door();
     const v = this.visitor;
     if (v && !v.entered) {
+      if (v.def.kind === 'monster' || v.impostor) this.score.keptOut(-v.z); else this.score.refused();
       if (v.def.kind === 'monster' || v.impostor) this.stats.blocked++;
       else if (v.z > -9) this.stats.leftBehind++; // only counts if they got close enough to see you do it
       v.slam = { t: 0, cool: 0.4, hits: 0, freeze: v.z > -3 ? 0.35 + v.rng() * 0.25 : 0.12, startZ: v.z };
@@ -1049,6 +1057,7 @@ const game = {
     v.entered = true;
     attachUpright(scene, v.inst.object);
     if (!v.impostor && !v.again) this.stats.saved++;
+    this.score.letIn(!v.impostor);
     if (this.passengers.filter((q) => q.state !== 'leaving').length >= PASSENGER_SPOTS.length) crew.makeRoom(); // the impostor never volunteers to get off
     const used = new Set(this.passengers.filter((p) => p.state !== 'leaving').map((p) => p.spot));
     const spot = Math.max(0, PASSENGER_SPOTS.findIndex((_, i) => !used.has(i)));
@@ -1306,13 +1315,13 @@ const game = {
     const h = p.inst.h, hp = o3pos(p.inst.object);
     const b = { inst: p.inst, h, impostor: p.impostor, floors: 0, out: false, t: 0, hit: { point: point.clone(), dir: dir.clone() }, pending: 0, rd: null };
     if (p.impostor) {
-      this.stats.impostors++;
+      this.stats.impostors++; this.score.caught();
       if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, true)); h.head.rotation.z = 0.35; }
       audio.sting(); audio.growl(hp, 1.6);
       audio.later(() => audio.shriek(hp), 120);
       b.pending = 0.8; // stands there shrieking, then collapses
     } else {
-      this.stats.kicked++;
+      this.stats.kicked++; this.score.shot();
       this.glareUntil = this.t + 8;
       audio.later(() => audio.breath(hp), 80);
     }
@@ -1479,7 +1488,7 @@ const game = {
       rd.update(dt, { gap, obstacles, out: b.out });
       gore.body(b.wet || (b.wet = {}), rd.center(_bc), b.impostor ? 'ichor' : 'blood', dt, rd.lastV < 0.0025 || rd.sleeping);
       if (!b.out && b.t > 1.3 && this.doorsOpen() && !this.grabs.size && !(rd.slideT > 0) && !events.active && !(this.tipped.drag > 2) && this.tipped.dragAt !== this.floor) {
-        this.tipped.dragAt = this.floor; this.tipped.drag = (this.tipped.drag || 0) + 1; events.tip(renderer.xr.isPresenting || events.fakeVR ? 'DRAG IT OUT: AIM + GRIP' : how('DRAG IT OUT: HOLD E', 'HOLD THE DRAG BUTTON'), 4);
+        this.tipped.dragAt = this.floor; this.tipped.drag = (this.tipped.drag || 0) + 1; events.tip(renderer.xr.isPresenting || events.fakeVR ? 'DRAG IT OUT: AIM + GRIP' : how('DRAG IT OUT: HOLD E', 'HOLD THE DRAG BUTTON', 'USA EL BOTON DE ARRASTRAR'), 4);
       }
       if (b.out && !b.far && this.doorT <= 0.001 && this.doorTarget === 0) { this.removeBody(b); continue; } // doors shut on it: gone
       // the impostor you shot but kept: two floors later it gets back up
@@ -1630,7 +1639,7 @@ const game = {
       elev.setLight(0.05);
       audio.setDread(0.3); audio.setPresence && audio.setPresence(0);
       const d = sc.v.def;
-      this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: d.hint || 'It was not human.', tip, stats: { ...this.stats } });
+      this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: d.hint || 'It was not human.', tip, stats: { ...this.stats }, ...this.result(false) });
     }
   },
 
@@ -1647,11 +1656,26 @@ const game = {
 
   win() {
     this.setState('win');
-    if (!this.devRun) completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
+    if (!this.devRun && (!this.challenge || loadProgress().unlocked >= this.night)) completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
     audio.setDread(0);
     // everyone who rode down with you walks out into the night first
-    for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; this.passengerLeave(p); }
-    this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR });
+    for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; if (!p.impostor) this.score.home(p.floors); this.passengerLeave(p); }
+    this.final = this.result(true);
+    this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final });
+  },
+
+  /** Points, grade, record, and the link that gives a friend this very night. */
+  result(won) {
+    const r = this.score.finish(won, this.night, !this.devRun), c = this.challenge;
+    return { score: r, beat: c && c.beat, link: this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }) };
+  },
+
+  /** Night 1, first time ever: two floors with a line that says what to do, and one more to let go of the hand. */
+  teach() {
+    const v = this.visitor; if (this.lesson < 0 || this.state !== 'open' || !v || v.entered || v.z < -9 || this.lessonAt === this.floor) return;
+    const m = v.def.kind === 'monster', i = this.schedule.indexOf(this.entry); if (i > 2) { this.lesson = -1; return; }
+    this.lessonAt = this.floor; const vrOn = renderer.xr.isPresenting || events.fakeVR;
+    events.tip(i === 2 ? tr('NOW YOU DECIDE', 'AHORA DECIDES TU') : m ? (vrOn ? 'NOT HUMAN! PRESS CLOSE' : how('NOT HUMAN! PRESS SPACE', 'NOT HUMAN! TAP CLOSE', 'NO ES HUMANO! CIERRA')) : tr('A HUMAN. LET THEM IN', 'ES HUMANO. DEJALO ENTRAR'), i === 2 ? 2.5 : 5);
   },
 
   applyCorridorLights() {
@@ -1761,7 +1785,7 @@ const game = {
     touch.after(dt);
     this.updateBodies(dt);
     gear.update(dt);
-    events.update(dt);
+    events.update(dt); this.teach();
     if (this.corridor) this.corridor.update(dt);
     if (this.nextCorridor) this.nextCorridor.update(dt);
     for (const p of this.shaft) p.c.update(dt);
@@ -1776,7 +1800,7 @@ const gore = createGore({ parent: elev.group, scene, elev });
 hands.onWall = (side, p) => { haptics.play('wall', side); gearSfx.pat(p, p.z < -0.98 && elev.glass.WIN.y0 < p.y && p.y < elev.glass.WIN.y1); };
 flash.onLow = (dead) => { // told once a night
   const vrOn = renderer.xr.isPresenting || events.fakeVR, k = dead ? 'dead' : 'low'; haptics.play('dry', 'left'); if (game.tipped[k]) return; game.tipped[k] = true;
-  events.tip(dead ? (vrOn ? 'NO BATTERY: SHAKE IT' : how('NO BATTERY: TAP F', 'NO BATTERY: TAP LIGHT')) : 'LOW BATTERY: RED BOX', 3.5);
+  events.tip(dead ? (vrOn ? 'NO BATTERY: SHAKE IT' : how('NO BATTERY: TAP F', 'NO BATTERY: TAP LIGHT', 'SIN PILA: TOCA EL BOTON')) : tr('LOW BATTERY: RED BOX', 'POCA PILA: A LA CAJA ROJA'), 3.5);
 };
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
@@ -1788,10 +1812,18 @@ game.eventsOn = !DEBUG; // tests play without them unless they ask
 const touch = createTouch({ game, hands, gear, player, camera, haptics, closeHit: elev.closeHit, spots: PASSENGER_SPOTS, stopZ: STOP_Z, inVR: () => renderer.xr.isPresenting });
 
 const menu = createMenu({ scene, camera, audio, renderer });
+/** Hand the link to a friend: the phone's own share sheet, otherwise the clipboard. */
+async function share({ link, points, night }) {
+  const text = tr(`I got ${points} points on night ${night} of DON'T LET IT IN. Same night, same people: beat me.`, `Hice ${points} puntos en la noche ${night} de DON'T LET IT IN. Te toca la misma noche y la misma gente: a ver si me ganas.`);
+  try { if (navigator.share) { await navigator.share({ text, url: link }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text} ${link}`); menu.note(tr('LINK COPIED', 'LINK COPIADO')); } catch (e) { window.prompt(tr('Copy this link:', 'Copia este link:'), link); }
+}
 menu.onAction = (action, value) => {
   audio.click();
-  if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
-  else if (action === 'restart') game.start({ night: game.night, dev: game.devRun }); // try again = same night
+  if (action === 'challenge') game.start({ night: challenge.night, challenge });
+  else if (action === 'share') share(value);
+  else if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
+  else if (action === 'restart') game.start({ night: game.night, dev: game.devRun, challenge: game.challenge }); // try again = same night
   else if (action === 'nextnight') game.start({ night: game.night + 1, dev: game.devRun });
   else if (action === 'resume') { menu.hide(); crew.show(true); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
@@ -1998,7 +2030,8 @@ renderer.xr.addEventListener('sessionend', () => {
 
 if (TOUCH) { // a phone plays on its own screen
   document.body.classList.add('phone'); vrBtn.remove(); flatBtn.textContent = 'PLAY';
-  document.getElementById('hint').innerHTML = 'Hold your phone sideways. Left thumb: walk. Right thumb: look. Tap things to use them.<br>Headphones on, silent mode off. Contains disturbing imagery and jumpscares.';
+document.getElementById('hint').innerHTML = tr('Hold your phone sideways. Headphones on, silent mode off.<br>Contains disturbing imagery and jumpscares.', 'Pon tu cel de lado. Usa audífonos y quita el modo silencio.<br>Tiene imágenes perturbadoras y sustos.');
+  if (tr(0, 1)) { flatBtn.textContent = 'JUGAR'; const [a, b] = document.querySelectorAll('#menu p'); a.textContent = 'Vas en un elevador que baja 20 pisos. No sabes dónde se va a parar. Cada vez que se abre la puerta, alguien camina hacia ti.'; b.innerHTML = 'Si es <b>humano</b>, déjalo entrar. <span class="warn">Si no es humano, cierra la puerta.</span>'; }
 }
 async function setupVR() {
   if (TOUCH) return;

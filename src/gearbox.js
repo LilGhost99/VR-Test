@@ -19,7 +19,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { pixelText } from './cabin/panel.js';
 import { createAmmo, TRAY } from './ammo.js';
 import { sfx } from './sfx_gear.js';
-import { how } from './platform.js';
+import { how, tr } from './platform.js';
 import { BATTERY } from './flashlight.js';
 
 export const BOX = { x: -1.0, y: 1.02, z: -0.61, D: 0.125, H: 0.36, W: 0.38, lip: 0.035 }; // (z: centre; nothing else hangs there)
@@ -58,9 +58,9 @@ function paint(g, f) {
   p(E.redDk, 0, 0, 95, 81); p(E.red, 2, 2, 91, 77); p(E.creamDk, 5, 7, 85, 69); p(E.cream, 5, 7, 85, 67);
   const line = (t, y, big = false, c = E.ink) => pixelText(g, t, 47, y, c, { font: big ? '5x7' : '3x5', align: 'center' });
   if (f.gun) {
-    line('REVOLVER', 11, true, E.redDk); line(how('OPEN: A / PC: R', 'TAP THE ROUNDS HERE'), 21); line(how('ROUNDS GO IN BEHIND', 'THEN: SHUT GUN'), 28); line(how('SHUT IT. THEN PULL', 'ONE SHOT EACH'), 35);
-    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line(how('FLASHLIGHT: X', 'FLASHLIGHT'), 47, true, E.redDk); line('WEAK? ITS CLIPS CHARGE IT', 57); }
-    line(how('GRIP HERE: PUT BACK', 'TAP ITS PLACE:'), 63, false, E.rustDk); line(how('GUN: KEEP GRIP HELD', 'PUT IT BACK'), 69, false, E.rustDk);
+    line(tr('REVOLVER', 'PISTOLA'), 11, true, E.redDk); line(how('OPEN: A / PC: R', 'TAP THE ROUNDS HERE', 'TOCA LAS BALAS'), 21); line(how('ROUNDS GO IN BEHIND', 'THEN: SHUT GUN', 'LUEGO: CERRAR PISTOLA'), 28); line(how('SHUT IT. THEN PULL', 'ONE SHOT EACH', 'UN TIRO CADA UNA'), 35);
+    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line(how('FLASHLIGHT: X', 'FLASHLIGHT', 'LINTERNA'), 47, true, E.redDk); line(tr('WEAK? ITS CLIPS CHARGE IT', 'AQUI SE CARGA'), 57); }
+    line(how('GRIP HERE: PUT BACK', 'TAP ITS PLACE:', 'TOCA SU LUGAR'), 63, false, E.rustDk); line(how('GUN: KEEP GRIP HELD', 'PUT IT BACK', 'PARA GUARDARLA'), 69, false, E.rustDk);
   } else { line('NIGHT STAFF', 13, true, E.redDk); line('REVOLVER    ISSUED: 0', 27); line('FLASHLIGHT  ISSUED: 0', 35); line('IF YOU NEED THIS BOX', 50); line('YOU WILL KNOW.', 57); }
   g.restore();
   // back board: olive felt with the outline of everything that belongs there, whether it was issued tonight or not
@@ -138,7 +138,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
   const boxM = mat({ map: tex, emissive: 0xffffff, emissiveMap: glow });
   let painted = '';
   function repaint(f) {
-    const key = [!!f.gun, !!f.flashlight].join(); if (key === painted) return; painted = key;
+    const key = [!!f.gun, !!f.flashlight, tr(0, 1)].join(); if (key === painted) return; painted = key;
     paint(tex.image.getContext('2d'), f); tex.needsUpdate = true;
     // the lamp shines, the inside is lit by it (a dim copy of the paint)
     const g = glow.image.getContext('2d'); g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, 256, 180);

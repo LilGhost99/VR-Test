@@ -13,7 +13,7 @@
 // Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
 // The debug page (tools) plays without events unless it asks: game.eventsOn = true (see tools/events.py).
-import { how } from './platform.js';
+import { how, tr, spanish } from './platform.js';
 import { createChain, LEN } from './chain.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
@@ -66,7 +66,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       door.jam = JAM.at; door.t = 0; door.near = 0; door.hits = 0; door.squeal = 0; door.last = {}; door.warned = 0;
       elev.doorL.add(fingers); fingers.position.set((0.55 + 0.02) / 2, 1.32, 0); fingers.visible = false;
       sfx.jam(v.set(0, 1.4, -1)); haptics.play('jam'); game.doorShake = 0.3;
-      say(vr() ? 'PUSH THE DOORS SHUT' : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH'), v.set(0, 0.8, -0.93));
+      say(vr() ? 'PUSH THE DOORS SHUT' : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH', 'NO SUELTES CERRAR'), v.set(0, 0.8, -0.93));
     },
     /** How hard the player pushes this frame, in door widths per second. */
     force(dt) {
@@ -190,7 +190,12 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const riding = (from) => game.state === 'descending' && game.stateT > from && !game.gearHold && !game.outage;
 
   // ================================================================ the phone
-  const LINES = {
+  const LINES = () => spanish() ? {
+    human: [['EL QUE SIGUE TIENE MIEDO', 'DEJALO ENTRAR'], ['HAY ALGUIEN ESPERANDO', 'TE NECESITA'], ['ESTE TODAVIA RESPIRA', 'ABRELE']],
+    monster: [['EL QUE SIGUE NO ESTA VIVO', 'CIERRA LA PUERTA'], ['TRAE PUESTO A ALGUIEN', 'NO ESPERES'], ['NO DEJES ENTRAR A ESE', 'APURATE']],
+    empty: [['AHI NO HAY NADIE', 'SIGUE BAJANDO'], ['ESE PISO ESTA VACIO', 'CIERRA DE TODOS MODOS']],
+    impostor: [['A ESTE NO LO DISTINGO', 'VIGILALO DE CERCA']],
+  } : {
     human: [['THE NEXT ONE IS SCARED', 'LET THEM IN'], ['SOMEBODY IS WAITING', 'THEY NEED YOU'], ['THIS ONE STILL BREATHES', 'OPEN FOR THEM']],
     monster: [['THE NEXT ONE IS NOT ALIVE', 'SHUT THE DOORS'], ['IT IS WEARING SOMEBODY', 'DO NOT WAIT'], ['DO NOT LET THAT ONE IN', 'BE QUICK']],
     empty: [['NOBODY IS THERE', 'KEEP GOING'], ['THAT FLOOR IS EMPTY', 'SHUT IT ANYWAY']],
@@ -202,7 +207,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     call(rng) {
       const n = game.schedule.find((e) => e.floor === game.toFloor) || {}, truth = n.impostor ? 'impostor' : n.def ? n.kind : 'empty';
       const lie = truth !== 'impostor' && rng() < 0.34, about = !lie ? truth : truth === 'monster' ? 'human' : 'monster';
-      const l = LINES[about]; return { truth, lie, lines: [lie ? '1480 HERE' : '1408 HERE', ...l[Math.floor(rng() * l.length)]] };
+      const l = LINES()[about]; return { truth, lie, lines: [tr(lie ? '1480 HERE' : '1408 HERE', lie ? 'HABLA EL 1480' : 'HABLA EL 1408'), ...l[Math.floor(rng() * l.length)]] };
     },
     begin(e) { phone.t = 0; phone.stage = 'ring'; phone.ringT = 0; phone.msg = phone.call(makeRng((e.seed ^ 0x77e1) >>> 0)); phone.side = null; phone.line = -1; },
     targets: () => (phone.stage === 'ring' ? [{ id: 'handset', p: world(phoneAt, 0, 0.06, 0.09), r: 0.17 }] : phone.stage === 'talk' ? [{ id: 'hangup', p: world(phoneAt, 0, 0.06, 0.09), r: 0.17 }] : []),
@@ -214,7 +219,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       if (game.state !== 'descending') return true;
       phone.t += dt; lerpRate(dt, phone.stage === 'over' ? 1 : 0.08);
       if (phone.stage === 'ring') {
-        phone.ringT -= dt; if (phone.ringT <= 0) { phone.ringT = 1.9; sfx.ring(world(phoneAt)); if (phone.t < 0.1) ahead('PHONE, RIGHT OF THE DOORS'); }
+        phone.ringT -= dt; if (phone.ringT <= 0) { phone.ringT = 1.9; sfx.ring(world(phoneAt)); if (phone.t < 0.1) ahead(tr('PHONE, RIGHT OF THE DOORS', 'EL TELEFONO, A LA DERECHA')); }
         const k = phone.ringT > 0.95 ? Math.sin(phone.t * 90) * 0.0025 : 0; handset.position.set(HOOK.x + k, HOOK.y + Math.abs(k), HOOK.z);
         if (phone.t > 2.6) hush();
         if (phone.t > 9) { phone.stage = 'over'; phone.missed = true; }
@@ -252,7 +257,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       if (roof.stage === 'steps') {
         const at = [0.7, 1.35, 1.95, 2.5, 3.0]; // from over the doors to right above you
         if (roof.n < at.length && roof.t > at[roof.n]) { sfx.roofStep(new THREE.Vector3(0.5 - roof.n * 0.12, 2.6, -0.8 + roof.n * 0.33)); game.doorShake = Math.max(game.doorShake || 0, 0.12); haptics.play('touch', 'both'); if (roof.n === 2) game.flicker(0.3, 0.6); roof.n++; }
-        if (roof.t > 3.8) { roof.stage = 'open'; roof.t = 0; sfx.hatch(world(hatchAt)); ahead(vr() ? 'ABOVE YOU! PULL THE CHAIN' : how('ABOVE YOU! CLICK THE CHAIN', 'ABOVE YOU! TAP THE CHAIN')); }
+        if (roof.t > 3.8) { roof.stage = 'open'; roof.t = 0; sfx.hatch(world(hatchAt)); ahead(vr() ? 'ABOVE YOU! PULL THE CHAIN' : how('ABOVE YOU! CLICK THE CHAIN', 'ABOVE YOU! TAP THE CHAIN', 'ARRIBA! TOCA LA CADENA')); }
       } else if (roof.stage === 'open') {
         const was = roof.open; roof.openT += dt;
         if (roof.held) {
@@ -293,7 +298,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       return [];
     },
     act(id, side, held) {
-      if (id === 'pull') { fuse.stage = 'empty'; fuse.fall = 0.001; sfx.clip(world(fuseAt), false); sfx.glass(world(fuseAt)); haptics.play('latch', side || 'both'); say('NOW PUT A SPARE IN', world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5); }
+      if (id === 'pull') { fuse.stage = 'empty'; fuse.fall = 0.001; sfx.clip(world(fuseAt), false); sfx.glass(world(fuseAt)); haptics.play('latch', side || 'both'); say(tr('NOW PUT A SPARE IN', 'AHORA PON UNO NUEVO'), world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5); }
       else { fuse.on = +id.slice(5); sfx.clip(world(fuseAt), false); haptics.play('pick', side || 'both'); if (vr() && side && held) { fuse.stage = 'carry'; fuse.side = side; } else { fuse.stage = 'fly'; fuse.flyT = 0; } }
     },
     release(side) { if (fuse.stage === 'carry' && fuse.side === side) { fuse.stage = 'empty'; fuse.on = null; sfx.clip(world(fuseAt), false); } }, // let go: it is back in its clip
@@ -303,8 +308,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       fuse.t += dt; lerpRate(dt, fuse.stage === 'done' && fuse.back > 0.7 ? 1 : 0, 3.5);
       if (fuse.stage !== 'done') {
         let p = 0; for (const [t0, k] of dieAt) if (fuse.t >= t0) p = k; game.setPower(p);
-        if (fuse.t > 0.9 && fuse.t - dt <= 0.9) ahead('A FUSE BLEW. BEHIND YOU');
-        if (fuse.t > 5 && fuse.t - dt <= 5 && fuse.stage === 'burnt') say('PULL THE BURNT ONE OUT', world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5);
+        if (fuse.t > 0.9 && fuse.t - dt <= 0.9) ahead(tr('A FUSE BLEW. BEHIND YOU', 'UN FUSIBLE. DETRAS DE TI'));
+        if (fuse.t > 5 && fuse.t - dt <= 5 && fuse.stage === 'burnt') say(tr('PULL THE BURNT ONE OUT', 'SACA EL QUEMADO'), world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5);
         const knocks = [9, 16, 22, 27, 31, 34]; if (fuse.knock < knocks.length && fuse.t > knocks[fuse.knock]) { fuse.knock++; const q = new THREE.Vector3(Math.random() - 0.5, 1.4, -1.15); audio.bang(q); game.doorShake = 0.25 + fuse.knock * 0.05; haptics.play('touch', 'both'); if (fuse.knock > 3) sfx.rattle(q); if (fuse.knock > 4) audio.heartbeat(0.8); }
         if (fuse.t > 37) { fuse.stage = 'late'; attack('Whatever lives in the shaft', 'You sat in the dark too long. Pull the burnt fuse, push a spare in.', new THREE.Vector3(0, 0, -0.8)); return true; }
         if (fuse.stage === 'carry') { const q = hands.palm(fuse.side, v); if (q) { spare[fuse.on].position.copy(fuseAt.worldToLocal(q)); spare[fuse.on].position.z += 0.04; if (spare[fuse.on].position.distanceTo(slotAt(fuse.slot)) < 0.1) fuse.fit(); } }

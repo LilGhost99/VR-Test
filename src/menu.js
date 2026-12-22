@@ -1,7 +1,9 @@
 // In-world menu that works in VR (laser pointer) and on flat screens (mouse).
-import { TOUCH } from './platform.js';
+import { TOUCH, spanish, setLang, challenge } from './platform.js';
+import { createPhoneMenu } from './phonemenu.js';
+import { bestOf } from './score.js';
 import * as THREE from 'three';
-import { loadProgress } from './progress.js';
+import { loadProgress, NIGHTS } from './progress.js';
 import { KIND_NAMES } from './events.js';
 import { DEV, dev, visitorList, visitorName, LENGTHS } from './dev.js';
 
@@ -133,18 +135,20 @@ function buttonTexture(w, h, label, hover, sub) {
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 
 export function createMenu({ scene, camera, audio, renderer } = {}) {
+  const dom = TOUCH ? createPhoneMenu() : null; let shown = false; // a phone gets an ordinary page instead of the floating panel
   const root = new THREE.Group(); root.visible = false; root.name = 'menu';
   scene.add(root);
   const content = new THREE.Group(); root.add(content);
 
   const LONG = { 10: 'SHORT', 20: 'NORMAL', 30: 'LONG' }; // settings.floors: kept for old saves, now scales the stops per night
-  const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2, vibration: 'full' }; // vibration: 'off' | 'low' | 'full'
+  const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2, vibration: 'full', look: 1 }; // look: phone camera speed; vibration: 'off' | 'low' | 'full'
   try {
     const saved = JSON.parse(localStorage.getItem('dlii-settings') || 'null');
     if (saved && typeof saved === 'object') {
       if ([10, 20, 30].includes(saved.floors)) settings.floors = saved.floors;
       if (typeof saved.snapTurn === 'boolean') settings.snapTurn = saved.snapTurn;
       if ([0.8, 1.2, 1.7].includes(saved.moveSpeed)) settings.moveSpeed = saved.moveSpeed;
+      if ([0.7, 1, 1.5].includes(saved.look)) settings.look = saved.look;
       if (['off', 'low', 'full'].includes(saved.vibration)) settings.vibration = saved.vibration;
     }
   } catch (e) { /* storage unavailable */ }
@@ -155,11 +159,13 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   let screen = 'title', data = {}, hovered = null, t = 0, glitchT = 0;
 
   function clear() {
+    if (dom) { dom.clear(); return; }
     for (const ch of content.children.slice()) { content.remove(ch); disposeTree(ch); }
     buttons = []; flickers = []; hovered = null;
   }
 
   function addBackground(h) {
+    if (dom) return;
     const bg = panelBackground(W, h); bg.renderOrder = ORDER; content.add(bg);
     // thin dark backing box so the panel reads as a physical slab
     const slab = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x050303, depthTest: false, depthWrite: false, fog: false, transparent: true, opacity: 0.9 }));
@@ -167,6 +173,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
 
   function addTitle(text, y, size = 0.15, color = '#c21b1b', flicker = true) {
+    if (dom) { dom.title(text, color === '#e8e0c8'); return null; }
     const h = size * 1.6;
     const m = canvasPlane(W - 0.06, h, (g, cw, ch) => {
       const s = fitFont(g, text, Math.round(size * PX), cw * 0.94);
@@ -180,6 +187,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
 
   // lines: [{text, size(m), color, bold}]
   function addText(lines, y, h, align = 'center') {
+    if (dom) { dom.text(lines.map((l) => ({ text: l.text, color: l.color && l.size >= 0.028 ? l.color : null, cls: (l.size >= 0.036 ? 'big' : l.size < 0.026 ? 'dim' : '') + (l.gap ? ' gap' : '') }))); return null; }
     const m = canvasPlane(W - 0.1, h, (g, cw, ch) => {
       let total = 0; for (const l of lines) total += (l.size || 0.04) * PX * 1.3 + (l.gap || 0) * PX;
       let yy = (ch - total) / 2;
@@ -199,6 +207,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
 
   function addButton(label, y, onClick, { w = 0.62, h = 0.105, x = 0, sub = null } = {}) {
+    if (dom) { const main = ['START', 'CONTINUE', 'RESUME', 'TRY AGAIN', 'NEXT NIGHT', 'START TEST', 'TAKE THE CHALLENGE'].includes(label); dom.button(label, y, onClick, { sub, w, cls: main ? 'main' : label === 'DEV' || (label === 'BACK' && h < 0.08) ? 'small' : '' }); return null; }
     const texN = buttonTexture(w, h, label, false, sub), texH = buttonTexture(w, h, label, true, sub);
     const plate = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false, fog: false, transparent: true, opacity: 0.85 }));
     plate.scale.set(w + 0.014, h + 0.014, 0.018); plate.renderOrder = ORDER + 2;
@@ -231,21 +240,27 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 1.0;
     addBackground(h);
     addTitle("DON'T LET IT IN", 0.36, 0.13);
-    addText([{ text: '— 20 floors down. You never know where it stops. —', size: 0.026, color: '#9a8f86', bold: false }], 0.245, 0.05);
-    const prog = loadProgress();
+    const T = (a, b) => (spanish() ? b : a), prog = loadProgress();
+    addText([{ text: T('— 20 floors down. You never know where it stops. —', '20 pisos hacia abajo. No sabes dónde se va a parar.'), size: 0.026, color: '#9a8f86', bold: false }], 0.245, 0.05);
     let y = 0.13;
+    if (challenge && !data.seen) { // came in through a friend's link
+      addText([{ text: T(`Your friend made ${challenge.beat} points on night ${challenge.night}.`, `Tu amigo hizo ${challenge.beat} puntos en la noche ${challenge.night}.`), size: 0.034, color: '#ffb060' }, { text: T('Same night, same people. Beat it.', 'Misma noche, misma gente. A ver si le ganas.'), size: 0.03, color: '#d8d2c4' }], 0.15, 0.11);
+      addButton('TAKE THE CHALLENGE', -0.02, act('challenge'), { w: 0.8, h: 0.13 });
+      addButton('MAIN MENU', -0.18, () => nav(() => { data.seen = true; render('title'); }), { w: 0.5 });
+      return;
+    }
     if (prog.unlocked > 1) {
       addButton('CONTINUE', y, act('start', { night: prog.night }), { h: 0.12, sub: `NIGHT ${prog.night}` }); y -= 0.13;
       addButton('NEW GAME', y, act('start', { night: 1 }), { w: 0.5, h: 0.095, x: -0.28 });
       // night select: the last few unlocked nights (night 1 is NEW GAME)
-      const first = Math.max(2, prog.unlocked - 2);
-      const n = prog.unlocked - first + 1, bw = 0.085, gap = 0.014, x0 = 0.2 + bw / 2;
-      const lbl = canvasPlane(0.16, 0.05, (g, cw, ch) => {
+      const first = Math.max(2, Math.min(prog.unlocked, NIGHTS.length) - (dom ? 5 : 2));
+      const n = Math.min(prog.unlocked, NIGHTS.length) - first + 1, bw = 0.085, gap = 0.014, x0 = 0.2 + bw / 2;
+      const lbl = dom ? null : canvasPlane(0.16, 0.05, (g, cw, ch) => {
         fitFont(g, 'NIGHT', Math.round(0.034 * PX), cw * 0.95); g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillStyle = '#b8ada0'; g.fillText('NIGHT', cw / 2, ch / 2);
       });
-      lbl.position.set(0.105, y, 0.002); lbl.renderOrder = ORDER + 2; content.add(lbl);
-      for (let k = 0; k < n; k++) addButton(String(first + k), y, act('start', { night: first + k }), { w: bw, h: 0.095, x: x0 + k * (bw + gap) });
+      if (lbl) { lbl.position.set(0.105, y, 0.002); lbl.renderOrder = ORDER + 2; content.add(lbl); }
+      for (let k = 0; k < n; k++) addButton(dom ? `${T('N', 'N')}${first + k}` : String(first + k), dom ? y - 0.001 : y, act('start', { night: first + k }), { w: bw, h: 0.095, x: x0 + k * (bw + gap) });
       y -= 0.12;
       addButton('HOW TO PLAY', y, () => nav(() => render('howto')), { w: 0.5, h: 0.095, x: -0.28 });
       addButton('SETTINGS', y, () => nav(() => render('settings')), { w: 0.5, h: 0.095, x: 0.28 }); y -= 0.12;
@@ -256,25 +271,26 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     }
     if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
     if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.3, h: 0.075 });
-    addText([{ text: `${prog.unlocked > 1 ? `Nights survived: ${prog.unlocked - 1}   ·   ` : ''}Headphones recommended`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
+    const rec = bestOf(prog.night);
+    addText([{ text: `${prog.unlocked > 1 ? T(`Nights survived: ${prog.unlocked - 1}   ·   `, `Noches superadas: ${prog.unlocked - 1}   ·   `) : ''}${rec ? T(`Best on night ${prog.night}: ${rec}`, `Tu récord en la noche ${prog.night}: ${rec}`) : T('Headphones recommended', 'Usa audífonos')}`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
   }
 
   function buildHowTo() {
     const h = 1.0;
     addBackground(h);
     addTitle('HOW TO PLAY', 0.39, 0.085, '#d23a1a');
-    if (TOUCH) addText([
-      { text: 'Someone walks up to the doors. Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
-      { text: 'If it is NOT human, press CLOSE.', size: 0.036, color: '#ff8a1e', glow: '#802000', gap: 0.02 },
-      { text: 'Left thumb: walk.   Right thumb: look round.', size: 0.031, color: '#b8ada0' },
-      { text: 'Tap things to use them: phone, box, chain, fuses.', size: 0.031, color: '#b8ada0', gap: 0.02 },
-      { text: 'NIGHT 2: tap the RED BOX open. Take the revolver,', size: 0.031, color: '#b8ada0' },
-      { text: 'tap the rounds to load it, then SHUT GUN.', size: 0.031, color: '#b8ada0' },
-      { text: 'Someone inside is wrong? FIRE. Doors open: hold DRAG,', size: 0.031, color: '#d8c39a' },
-      { text: 'look at the doors and let go.', size: 0.031, color: '#d8c39a', gap: 0.02 },
-      { text: 'NIGHT 4: the flashlight is in the box. Put it back', size: 0.031, color: '#b8ada0' },
-      { text: 'there to charge it.', size: 0.031, color: '#b8ada0', gap: 0.02 },
-      { text: 'Look closely. Some of them are very good at it.', size: 0.031, color: '#a33', bold: false },
+    if (TOUCH) addText(spanish() ? [
+      { text: 'Si es humano, déjalo entrar.', size: 0.036, color: '#fff' },
+      { text: 'Si no es humano, toca CERRAR.', size: 0.036, color: '#ff9a3c', gap: 0.02 },
+      { text: 'Pulgar izquierdo: caminas.', size: 0.03 }, { text: 'Pulgar derecho: volteas a ver.', size: 0.03 }, { text: 'Toca las cosas para usarlas.', size: 0.03, gap: 0.02 },
+      { text: 'Aciertos seguidos: x2, x3... más puntos.', size: 0.03, color: '#ffb060' }, { text: 'Si fallas, regresas a x1.', size: 0.03, color: '#ffb060', gap: 0.02 },
+      { text: 'Lo demás te lo va explicando cada noche.', size: 0.025 },
+    ] : [
+      { text: 'If it is human, let them in.', size: 0.036, color: '#fff' },
+      { text: 'If it is not, tap CLOSE.', size: 0.036, color: '#ff9a3c', gap: 0.02 },
+      { text: 'Left thumb: walk.', size: 0.03 }, { text: 'Right thumb: look round.', size: 0.03 }, { text: 'Tap things to use them.', size: 0.03, gap: 0.02 },
+      { text: 'Right calls in a row: x2, x3... more points.', size: 0.03, color: '#ffb060' }, { text: 'One mistake and it is back to x1.', size: 0.03, color: '#ffb060', gap: 0.02 },
+      { text: 'Each night explains the rest.', size: 0.025 },
     ], 0.01, 0.66);
     else addText([
       { text: 'Someone walks up to the doors. Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
@@ -306,7 +322,9 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('NIGHT LENGTH', y, () => nav(() => {
       settings.floors = settings.floors === 10 ? 20 : settings.floors === 20 ? 30 : 10; saveSettings(); render('settings');
     }), { w: 0.7, h: 0.105, sub: `< ${LONG[settings.floors]} >` }); y -= 0.12;
-    addButton('TURNING', y, () => nav(() => { settings.snapTurn = !settings.snapTurn; saveSettings(); render('settings'); }),
+    if (dom) addButton('LOOK SPEED', y, () => nav(() => { settings.look = settings.look === 0.7 ? 1 : settings.look === 1 ? 1.5 : 0.7; saveSettings(); render('settings'); }), { sub: `< ${{ 0.7: 'SLOW', 1: 'NORMAL', 1.5: 'FAST' }[settings.look]} >` });
+    if (dom) y += 0.12; // (two to a row on a phone)
+    else addButton('TURNING', y, () => nav(() => { settings.snapTurn = !settings.snapTurn; saveSettings(); render('settings'); }),
       { w: 0.7, h: 0.105, sub: `< ${settings.snapTurn ? 'SNAP' : 'SMOOTH'} >` }); y -= 0.12;
     addButton('WALK SPEED', y, () => nav(() => {
       settings.moveSpeed = settings.moveSpeed === 0.8 ? 1.2 : settings.moveSpeed === 1.2 ? 1.7 : 0.8; saveSettings(); render('settings');
@@ -314,7 +332,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('VIBRATION', y, () => nav(() => {
       settings.vibration = settings.vibration === 'full' ? 'off' : settings.vibration === 'off' ? 'low' : 'full'; saveSettings(); render('settings');
     }), { w: 0.7, h: 0.105, sub: `< ${settings.vibration.toUpperCase()} >` });
-    addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.225, 0.05);
+    if (dom) addButton('LANGUAGE', y, () => nav(() => { setLang(spanish() ? 'en' : 'es'); render('settings'); }), { sub: spanish() ? 'ESPAÑOL' : 'ENGLISH' });
+    else addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.225, 0.05);
     addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
   }
 
@@ -340,7 +359,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('<', 0.3, () => nav(() => { move(-1)(); render('dev'); }), { w: 0.13, h: 0.1, x: -0.465 });
     addButton('>', 0.3, () => nav(() => { move(1)(); render('dev'); }), { w: 0.13, h: 0.1, x: 0.465 });
     addButton('VISITOR', 0.3, () => nav(() => { dev.visitor = null; render('dev'); }), { w: 0.76, h: 0.1, sub: visitorName(dev.visitor) });
-    row('NIGHT', dev.night, -0.28, 0.2, cycle('night', [1, 2, 3, 4]));
+    row('NIGHT', dev.night, -0.28, 0.2, cycle('night', [1, 2, 3, 4, 5, 6, 7]));
     row('LENGTH', LENGTHS[dev.length], 0.28, 0.2, cycle('length', [20, 5, 2]));
     row('POWER CUTS', { normal: 'NORMAL', all: 'EVERY FLOOR', none: 'NEVER' }[dev.dark], -0.28, 0.1, cycle('dark', ['normal', 'all', 'none']));
     row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.1, cycle('impostor', ['normal', 'first', 'none']));
@@ -354,25 +373,29 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07 });
   }
 
+  /** Points first, then what they come from. */
   function statsLines(s = {}) {
+    const T = (x, y) => (spanish() ? y : x), r = data.score, c = data.beat;
     return [
-      { text: `Humans saved: ${s.saved ?? 0}`, size: 0.032, color: '#9fd39f' },
-      { text: `Humans left behind: ${s.leftBehind ?? 0}`, size: 0.032, color: (s.leftBehind ?? 0) ? '#e07a5a' : '#9fd39f' },
-      { text: `Monsters stopped: ${s.blocked ?? 0}`, size: 0.032, color: '#ff8a1e' },
-      ...(s.home || s.lost ? [{ text: `Got to their floor: ${s.home ?? 0}   Taken in the hall: ${s.lost ?? 0}`, size: 0.028, color: s.lost ? '#e07a5a' : '#9fd39f' }] : []),
-      ...(s.impostors || s.kicked ? [{ text: `Impostors caught: ${s.impostors ?? 0}   Humans shot: ${s.kicked ?? 0}`, size: 0.028, color: '#c9b78a' }] : []),
+      ...(r ? [{ text: `${r.points} ${T('POINTS', 'PUNTOS')}${r.grade !== '-' ? `   ${T('GRADE', 'NOTA')} ${r.grade}` : ''}`, size: 0.045, color: '#ffb060' }] : []),
+      ...(r && c ? [{ text: r.points > c ? T(`YOU BEAT YOUR FRIEND (${c})`, `LE GANASTE A TU AMIGO (${c})`) : T(`Your friend still wins with ${c}`, `Tu amigo te sigue ganando con ${c}`), size: 0.03, color: r.points > c ? '#9fd39f' : '#e07a5a' }]
+        : r && (r.record || r.best) ? [{ text: r.record ? T('NEW RECORD', 'NUEVO RÉCORD') : T(`Best: ${r.best}   Longest streak: x${r.top}`, `Récord: ${r.best}   Racha más alta: x${r.top}`), size: 0.028, color: r.record ? '#9fd39f' : '#c9b78a' }] : []),
+      { text: T(`Saved: ${s.saved ?? 0}   Left behind: ${s.leftBehind ?? 0}   Stopped: ${s.blocked ?? 0}`, `Salvados: ${s.saved ?? 0}   Abandonados: ${s.leftBehind ?? 0}   Monstruos: ${s.blocked ?? 0}`), size: 0.028, color: (s.leftBehind ?? 0) ? '#e0a07a' : '#9fd39f' },
+      ...(s.lost || s.impostors || s.kicked ? [{ text: T(`Taken: ${s.lost ?? 0}   Impostors caught: ${s.impostors ?? 0}   Humans shot: ${s.kicked ?? 0}`, `Se los llevaron: ${s.lost ?? 0}   Impostores: ${s.impostors ?? 0}   Inocentes: ${s.kicked ?? 0}`), size: 0.026, color: '#c9b78a' }] : []),
     ];
   }
+  const share = (y) => { if (dom && data.link && data.score && data.score.points > 0) addButton('CHALLENGE A FRIEND', y, act('share', { link: data.link, points: data.score.points, night: data.night })); };
 
   function buildGameOver() {
     const h = 1.02;
     addBackground(h);
     addTitle('YOU LET IT IN', 0.37, 0.12, '#d01010');
     addText([
-      { text: `Floor ${data.floor ?? '?'}   —   ${data.name || 'It'}`, size: 0.036, color: '#e8e0c8' },
+      { text: `${spanish() ? 'Piso' : 'Floor'} ${data.floor ?? '?'}   —   ${data.name || 'It'}`, size: 0.036, color: '#e8e0c8' },
     ], 0.235, 0.07);
     // hint box
-    const hint = canvasPlane(W - 0.14, 0.13, (g, cw, ch) => {
+    if (dom) dom.box('WHAT GAVE IT AWAY', data.hint || 'It was not human.');
+    const hint = dom ? null : canvasPlane(W - 0.14, 0.13, (g, cw, ch) => {
       g.fillStyle = 'rgba(80,10,0,0.55)'; g.fillRect(0, 0, cw, ch);
       g.strokeStyle = '#ff8a1e'; g.lineWidth = 3; g.strokeRect(2, 2, cw - 4, ch - 4);
       g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -383,10 +406,12 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       g.fillStyle = '#ffb060'; g.shadowColor = '#ff4000'; g.shadowBlur = 10;
       g.fillText(t, cw / 2, ch * 0.66); g.shadowBlur = 0;
     });
-    hint.position.set(0, 0.11, 0.002); hint.renderOrder = ORDER + 2; content.add(hint);
+    if (hint) { hint.position.set(0, 0.11, 0.002); hint.renderOrder = ORDER + 2; content.add(hint); }
     addText(statsLines(data.stats), -0.07, 0.2);
     addButton('TRY AGAIN', -0.255, act('restart'), { w: 0.5, x: -0.28, sub: `NIGHT ${data.night || 1}` });
+    share(-0.25);
     addButton('MAIN MENU', -0.255, act('title'), { w: 0.5, x: 0.28 });
+    if (dom) return;
     // data.tip: what the flashlight showed (or would have shown)
     addText([data.tip ? { text: data.tip, size: 0.025, color: '#c9a080', bold: false } : { text: 'It is still in the elevator with you.', size: 0.02, color: '#5a1a1a', bold: false }], -0.42, 0.05);
   }
@@ -395,14 +420,16 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 1.0;
     addBackground(h);
     addTitle(`NIGHT ${data.night || 1} COMPLETE`, 0.38, 0.1, '#e8e0c8', true);
-    addText([{ text: '6:00 AM.  You made it out.', size: 0.032, color: '#b8ada0' }], 0.285, 0.06);
+    addText([{ text: spanish() ? '6:00 AM. Saliste vivo.' : '6:00 AM.  You made it out.', size: 0.032, color: '#b8ada0' }], 0.285, 0.06);
     const s = data.stats || {};
     let ending;
     if ((s.leftBehind ?? 0) === 0 && !s.lost) ending = { text: 'Nobody was left behind. The night air has never felt so good.', color: '#9fd39f' };
     else if (s.leftBehind >= 3) ending = { text: 'You can still hear them knocking. Was it worth it?', color: '#d01010' };
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
+    if (spanish()) ending.text = { '#9fd39f': 'No dejaste a nadie atrás.', '#d01010': 'Todavía los oyes tocar. ¿Valió la pena?', '#d8b890': 'Tú saliste. No todos pudieron.' }[ending.color];
     addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
     addButton('NEXT NIGHT', -0.165, act('nextnight'), { w: 0.62, h: 0.12, sub: `NIGHT ${(data.night || 1) + 1}` });
+    share(-0.25);
     addButton('WALK OUTSIDE', -0.32, act('explore'), { w: 0.5, x: -0.28 });
     addButton('MAIN MENU', -0.32, act('title'), { w: 0.5, x: 0.28 });
   }
@@ -426,11 +453,13 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   const menu = {
     settings,
     onAction: () => {},
-    get visible() { return root.visible; },
+    get visible() { return shown; },
+    /** Phone: a short answer under the text (link copied). */
+    note(t) { if (dom) dom.text([{ text: t, cls: 'dim', color: '#9fd39f' }]); },
     get screen() { return screen; },
     group: root,
-    show(s, d = {}) { data = d || {}; root.visible = true; render(s); },
-    hide() { root.visible = false; setHovered(null); },
+    show(s, d = {}) { data = d || {}; shown = true; root.visible = !dom; if (dom) dom.show(true); render(s); },
+    hide() { shown = root.visible = false; if (dom) dom.show(false); setHovered(null); },
     place(pos, dir) {
       let dist = 1.1;
       if (camera && !(renderer && renderer.xr && renderer.xr.isPresenting) && camera.isPerspectiveCamera) {

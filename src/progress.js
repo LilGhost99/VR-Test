@@ -3,7 +3,7 @@
 // mode, file://, quota) -> every access is wrapped and falls back to night 1.
 
 const KEY = 'dlii-progress';
-import { how } from './platform.js';
+import { how, tr } from './platform.js';
 export const MAX_NIGHT = 99;
 
 /**
@@ -11,25 +11,36 @@ export const MAX_NIGHT = 99;
  *   stops        how many of the 20 floors the cabin stops at (it skips 0-2 storeys at random between stops)
  *   impostors    how many "humans" in the schedule are not (0 = none)
  *   gun          the revolver and its rounds are in the supply box (gearbox.js: what lies in it follows these flags)
+ *   crew         what passengers do: 'off' (they ride down with you), 'calm' (they also get off at their floor), otherwise everything (crew.js)
+ *   ONE NEW THING PER NIGHT: whoever starts must understand night 1 without reading anything.
  *   flashlight   a flashlight in the box too, and the power fails on 3-5 floors of the run (flashlight.js)
  *   events       kinds of trouble in the cabin tonight (events.js), the last one is tonight's new one; eventCount: how many
  *   monsterBias  added to the wanted monster difficulty (1..3 ramp) in buildSchedule: tougher mix
  * Card text (5x7 pixel font, keep `line` <= 36 chars): title card shown inside the cabin when the night starts; `intro` lines explain a new mechanic.
  */
 export const NIGHTS = [
-  { n: 1, sub: '12:00 AM', line: 'Let humans in. Keep the rest out.',
-    features: { stops: 9, impostors: 0, gun: false, monsterBias: 0, events: ['door'], eventCount: 1 } },
-  { n: 2, sub: '12:00 AM', line: 'They learned to look like us.',
+  { n: 1, sub: '12:00 AM', line: 'Let humans in. Keep the rest out.', es: 'Si es humano, abre. Si no, cierra.',
+    features: { stops: 7, impostors: 0, gun: false, monsterBias: 0, events: [], eventCount: 0, crew: 'off' } },
+  { n: 2, sub: '12:00 AM', line: 'They learned to look like us.', es: 'Aprendieron a parecerse.',
     intro: ['Some of them are not human.', 'Gun and rounds in the wall box.', 'Load it. Drag the bodies out.'],
-    features: { stops: 11, impostors: 1, gun: true, monsterBias: 0, events: ['door', 'phone'], eventCount: 2 } },
-  { n: 3, sub: '12:00 AM', line: 'There are more of them tonight.',
-    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, events: ['door', 'phone', 'roof'], eventCount: 3 } },
-  { n: 4, sub: '12:00 AM', line: "It knows which floor you're on.",
+    introEs: ['Algunos no son humanos.', 'Pistola y balas en la caja.', 'Cargala. Saca los cuerpos.'],
+    features: { stops: 9, impostors: 1, gun: true, monsterBias: 0, events: [], eventCount: 0, crew: 'calm' } },
+  { n: 3, sub: '12:00 AM', line: 'Somebody has your number.', es: 'Alguien tiene tu numero.',
+    intro: ['The phone will ring tonight.', '1408 tells the truth.', '1480 lies.'], introEs: ['Hoy va a sonar el telefono.', 'El 1408 dice la verdad.', 'El 1480 miente.'],
+    features: { stops: 11, impostors: 2, gun: true, monsterBias: 0.5, events: ['phone'], eventCount: 2 } },
+  { n: 4, sub: '12:00 AM', line: "It knows which floor you're on.", es: 'Sabe en que piso vas.',
     intro: ['The power fails on some floors.', how('Flashlight in the box. X / PC F', 'The flashlight is in the box.'), 'Light their faces. Then decide.'],
-    features: {
-      stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true,
-      events: ['door', 'phone', 'roof', 'fuse'], eventCount: 4,
-    } },
+    introEs: ['La luz se va en unos pisos.', 'Hay una linterna en la caja.', 'Alumbra su cara. Luego decide.'],
+    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone'], eventCount: 1 } },
+  { n: 5, sub: '12:00 AM', line: 'They are getting stronger.', es: 'Cada vez son mas fuertes.',
+    intro: ['The doors jam now and then.', 'Push them shut. Do not let go.'], introEs: ['A veces la puerta se atora.', 'Empuja. No la sueltes.'],
+    features: { stops: 14, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'door'], eventCount: 3 } },
+  { n: 6, sub: '12:00 AM', line: 'Not everything uses the doors.', es: 'No todo entra por la puerta.',
+    intro: ['There is a hatch above you.', 'If it opens, pull the chain.'], introEs: ['Arriba hay una trampilla.', 'Si se abre, jala la cadena.'],
+    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'door', 'roof'], eventCount: 3 } },
+  { n: 7, sub: '12:00 AM', line: 'Everything at once.', es: 'Todo al mismo tiempo.',
+    intro: ['The fuses are old.', 'Spares on the back wall.'], introEs: ['Los fusibles ya estan viejos.', 'Hay repuestos en la pared.'],
+    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'door', 'roof', 'fuse'], eventCount: 4 } },
 ];
 
 export function clampNight(n) {
@@ -47,9 +58,9 @@ export function nightInfo(n) {
   n = clampNight(n);
   const e = entry(n);
   return {
-    night: n, title: `NIGHT ${n}`, sub: e.sub,
-    line: n > NIGHTS.length ? 'It is still down there.' : e.line,
-    intro: e.n === n && e.intro ? e.intro.slice() : [],
+    night: n, title: tr(`NIGHT ${n}`, `NOCHE ${n}`), sub: e.sub,
+    line: n > NIGHTS.length ? tr('It is still down there.', 'Sigue ahi abajo.') : tr(e.line, e.es),
+    intro: e.n === n && e.intro ? tr(e.intro, e.introEs).slice() : [],
   };
 }
 

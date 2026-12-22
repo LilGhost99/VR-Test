@@ -7,7 +7,7 @@ Live site: https://lilghost99.github.io/VR-Test/ (GitHub Pages from `main` / roo
 ## STATUS / where we are (update this with every push)
 Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-12-21):
 1. [DONE] Shorter nights: 9 / 11 / 13 / 15 stops (`stops` in progress.js), always from floor 20, skipping 0-2 storeys at random (`entry.to`, `game.shaft`). About 4-6.5 min per night. Test: `tools/pace.py`.
-2. [DONE, untested on a headset] Events inside the cabin: `src/events.js` (+ `src/sfx_events.js`, `tools/events.py`). Per night: `features.events` (last one = the new one, always happens) and `eventCount`. Night 1 door, 2 +phone, 3 +roof, 4 +fuse.
+2. [DONE, untested on a headset] Events inside the cabin: `src/events.js` (+ `src/sfx_events.js`, `tools/events.py`). Per night: `features.events` (last one = the new one, always happens) and `eventCount`. (Which night has which: see 9.)
    - door: the panels jam half shut on a rejected monster; push them together (PC: hold SPACE / mouse on the doors).
    - phone: rings on the ride, tells you about the next stop; "1408" tells the truth, "1480" lies (a third of the calls).
    - roof: the cabin stops, the hatch behind you opens; pull the chain (3 or so times) or shoot what looks in.
@@ -31,6 +31,12 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Bodies: point at one + grip from standing (`grabFar`, movement x2.6), let go near the open doors and it slides out; on-screen tip (`events.tip`), first times only.
    - Blood: `src/gore.js` (drops, splash on the wall / glass behind, runs, soaking wound, pool, drag trail; black ichor for impostors). One mesh for all stains, cleared per run.
 8. [DONE, untested on a real phone] Phone version, landscape (test: `tools/phone.py`): `src/platform.js` (`TOUCH`, `how(pc, phone)` for texts; `?touch` forces it), `src/mobile.js` (DOM buttons, stick, look, tap; only buttons that do something now are shown). A tap uses things but never fires. DRAG = `game.grabPhone` / `dropPhone`. Turned upright = pause. New prompts need a phone wording through `how()`.
+9. [DONE, untested on devices] Simple start + reasons to play well (Josh: afraid it was too much at once; wanted reward, competition). Tests: `tools/score.py`, `pace.py`.
+   - ONE new thing per night, 7 nights (`NIGHTS`): 1 doors only (3 lessons the very first time, `game.teach`), 2 gun, 3 phone + passenger talk, 4 flashlight, 5 jammed doors, 6 roof, 7 fuse. `features.crew` 'off' / 'calm'.
+   - `src/score.js`: points, streak x1..x5 (small on the floor display, `elev.setStreak`), grade, record per night. The streak must NEVER tell on an impostor (letting anybody in counts the same).
+   - Challenge link `?n&s&b&l` = same night, seed and people (`platform.js challenge`); share button on phones only.
+   - Phone menu = ordinary page (`src/phonemenu.js`), built by the same screens in menu.js. Phones follow the phone's language: `how(pc, phone, es)`, `tr(en, es)`, `ES` in crew.js / phonemenu.js. Headset and PC stay in English. New texts need both; pixel fonts have no accents.
+   AGREED NEXT, each on its own night: whoever you left behind comes back; the copy (two identical people); "don't look back"; then odd floors, night of the day, contracts, basement for double points.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"
