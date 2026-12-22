@@ -396,6 +396,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     },
     /** A shot: true when it hit something that belongs to an event. */
     shoot(raycaster) { return !!(cur && cur.shoot && cur.shoot(raycaster.ray)); },
+    /** A bullet that ended in something of the cabin (hit: the raycaster's). */
+    wall(hit) { for (const k in OWN) if (KINDS[k].wall) KINDS[k].wall(hit); },
     /** Tests: do what a player would do about the current event, a little every frame. */
     robot() { const c = cur; if (c && c.robot) { c.robot(); return; } if (!c || !c.targets) return; const q = c.targets()[0]; if (!q || q.id === 'hangup' || (events.botT = (events.botT || 0) + 1) % 30) return; c.act(q.id, undefined, false); },
     /** First thing in a frame: poses laid over people last frame come off again (the last overlay on is the first one off). */
