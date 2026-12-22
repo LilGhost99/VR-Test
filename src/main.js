@@ -683,6 +683,7 @@ const game = {
   updateDescent() {
     const T = this.rideT || DESCENT_TIME[1], total = COR.storey * (this.drops || 1);
     if (this.gearHold && this.stateT < -1.2 && this.t - this.startT > 4 && gear.done()) { this.gearHold = false; this.stateT = -1.2; }
+    if (this.stateT > 0) this.gearHold = false; // it left with things still in the box: no more waiting (events look at this)
     const u = Math.max(0, Math.min(1, this.stateT / T)); // stateT < 0: held (night title card)
     const s = total * (0.5 - 0.5 * Math.cos(Math.PI * u)); // ease in / ease out
     const speed = Math.sin(Math.PI * u);

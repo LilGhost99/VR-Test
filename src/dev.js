@@ -23,6 +23,7 @@ export const LENGTHS = { 20: 'WHOLE NIGHT', 5: '5 FLOORS', 2: 'COURTYARD NEXT' }
 export function devFeatures(f, d) {
   if (d.dark === 'all') f.flashlight = true;
   if (d.impostor === 'first') { f.gun = true; f.impostors = Math.max(1, f.impostors || 0); }
+  if (d.events === 'copy') { f.gun = true; f.crew = 'all'; } // (it needs people aboard and a way to get rid of one)
   return f;
 }
 
@@ -35,6 +36,7 @@ export function devSchedule(schedule, d, rng) {
       e.def = def; e.kind = def.kind;
       if (e.kind !== 'human') e.impostor = false;
     }
+    if (d.events === 'copy' && !d.visitor && e.kind !== 'human' && i !== 1) { e.def = pick(HUMANS); e.kind = 'human'; }
     if (i === 0 && d.impostor === 'first') {
       if (e.kind !== 'human') { e.def = pick(HUMANS); e.kind = 'human'; }
       e.impostor = true;
