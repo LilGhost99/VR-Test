@@ -260,7 +260,7 @@ export function createFlashlight({ scene, camera }) {
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, -1), q = new THREE.Quaternion(), v = new THREE.Vector3(), aim = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
   const mouse = new THREE.Vector2();
   let enabled = false, on = false, k = 0, t = 0, reach = 5;
-  let lids = null, shine = null;
+  let lids = null, shine = null, fault = null; const shake = new THREE.Vector3(), was = new THREE.Vector3(), vel = new THREE.Vector3(); let shook = 0;
   const lidM = mat({ vertexColors: true });
   const shineM = new THREE.MeshBasicMaterial({ color: 0xd8dcae, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
 
@@ -300,11 +300,15 @@ export function createFlashlight({ scene, camera }) {
     },
     set(o, silent = false) {
       if (o && (!enabled || fl.parked)) return;
-      if (o === on) return; on = o;
+      if (o === on) return; on = o; fault = null;
       if (!silent) sfx.toggle(on);
       if (!on) { light.intensity = 0; beam.visible = dust.visible = false; k = 0; if (lids) lids.visible = false; if (shine) shine.visible = false; }
     },
-    toggle() { fl.set(!on); return on; },
+    toggle() { if (on && fault) { fl.hit(); return on; } fl.set(!on); return on; },
+    // ---- a loose contact: hit it `need` times (or wait `max` s) ----
+    get fault() { return fault; },
+    falter(need = 3, max = 6) { if (on && charge > 0) { fault = { n: 0, need, max, t: 0, kick: 0.15 }; sfx.die(); } },
+    hit() { if (!fault) return false; fault.n++; fault.kick = 0.16; sfx.toggle(true); if (fault.n >= fault.need) fault = null; return true; },
     /** Flat screen: bottom left, turned toward the mouse (ndc) or the middle of the view. */
     setMouse(x, y) { mouse.set(x, y); },
     holdPC(dist = 5) { // dist: how far away the thing under the pointer is (the torch sits off to one side)
@@ -336,6 +340,10 @@ export function createFlashlight({ scene, camera }) {
       const weak = smooth(0, BATTERY.low, charge);
       level = charge <= 0 ? 0 : 0.34 + 0.66 * weak;
       if (charge > 0 && charge < BATTERY.dying) { const s = Math.sin(t * 9.1) + Math.sin(t * 23.7) * 0.7 + Math.sin(t * 3.3) * 0.9; if (s > 0.9 + 1.2 * (charge / BATTERY.dying)) level = 0; else if (s > 0.4) level *= 0.55; }
+      if (fault) {
+        fault.t += dt; fault.kick -= dt; if (fault.t > fault.max) fault = null; else level *= fault.kick > 0 ? 0.9 : Math.sin(t * 31) * Math.sin(t * 7.7) > 0.8 ? 0.3 : 0;
+        shake.copy(vel); if (dt > 0) vel.subVectors(pos, was).divideScalar(dt); was.copy(pos); shook -= dt; if (root.parent !== camera && shook <= 0 && vel.length() > 0.7 && shake.length() < 60 && vel.dot(shake) < 0) { shook = 0.14; fl.hit(); } // (in the hand: every time it is jerked the other way)
+      } else was.copy(pos);
       light.color.setHex(BEAM.color).lerp(TIRED, 1 - weak); beam.material.color.copy(light.color).multiplyScalar(level * 0.9 + (level ? 0.1 : 0));
       k = Math.min(1, k + dt * 14); // the filament takes a moment
       const sag = 1 - 0.05 * Math.max(0, Math.sin(t * 7.3) * Math.sin(t * 1.9)); // tired batteries, barely

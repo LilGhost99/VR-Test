@@ -8,6 +8,7 @@ import { hallPath, PATH } from './hall.js';
 import { buildPatio, PATIO } from './patio.js';
 import { records } from './records.js';
 import { createArrival } from './arrival.js';
+import { DESPAIR } from './ev/despair.js';
 import { createMenu } from './menu.js';
 import { makeTextPanel } from './ui.js';
 import { walkCycle, idlePose } from './humanoid.js';
@@ -162,7 +163,7 @@ function pcPunch() {
 
 // desktop / phone look controls
 const gazeW = new THREE.Vector3(); let poked = false;
-const DEADBTN = { chance: 0.6, min: 3, max: 6 }; // CLOSE dying in a power cut: how often, how many presses do nothing
+const DEADBTN = { chance: 0.5, torch: 0.75, min: 3, max: 6 }; // CLOSE dying in a power cut: how often, how many presses do nothing
 let yaw = 0, pitch = 0, dragging = false, moved = 0, lastX = 0, lastY = 0;
 const cv = renderer.domElement;
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -403,9 +404,10 @@ const game = {
 
   makeCorridorFor(floor) {
     const entry = this.schedule.find((e) => e.floor === floor);
+    if (entry && entry.of && (entry.of.kind !== 'monster' || entry.of.def !== entry.def)) { entry.of = null; entry.repeat = 0; if (entry.event === 'loop') entry.event = null; } // (somebody else turned up there: ev/despair.js loop)
     const rng = makeRng(entry ? entry.seed : floor * 77);
     const themes = Object.keys(THEMES);
-    const c = floor === 1 ? buildPatio(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor, dark: !!(entry && entry.dark), seed: entry ? entry.seed : undefined });
+    const c = floor === 1 ? buildPatio(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor: (entry && entry.repeat) || floor, dark: !!(entry && entry.dark), seed: entry ? entry.seed : undefined });
     c.floor = floor;
     scene.add(c.group);
     return c;
@@ -518,11 +520,11 @@ const game = {
   /** Back to mains at once (game over, restart, menu). */
   endOutage() {
     if (this.outage && this.outage.corridor) this.outage.corridor.setPower(1);
-    this.outage = null; this.fogP = null; this.fogFrom = null; this.dead = null;
+    this.outage = null; this.fogP = null; this.fogFrom = null; this.dead = null; this.faint = null;
     this.setPower(1);
   },
   /** The cabin has shut and is leaving: the lights stutter back on (the storey left behind stays dark). */
-  restorePower() { this.dead = null; if (this.outage && this.outage.stage !== 'back') { this.outage.stage = 'back'; this.outage.t = 0; } },
+  restorePower() { this.dead = null; this.faint = null; if (this.outage && this.outage.stage !== 'back') { this.outage.stage = 'back'; this.outage.t = 0; } },
   updateOutage(dt) {
     const o = this.outage;
     if (!o) {
@@ -549,9 +551,16 @@ const game = {
   // The same for whoever is coming (nothing is given away), never together with doors that jam, and it always answers in time: see `late`.
   buttonDies: !DEBUG, dead: null, // (tests turn it on: tools/button.py)
   armButton() {
-    const e = this.entry, all = this.devRun && this.devRun.dark === 'all'; this.dead = null;
-    if (!this.buttonDies || !e || (e.event && !all) || events.active || !(all || Math.random() < DEADBTN.chance)) return;
+    const e = this.entry, all = this.devRun && this.devRun.dark === 'all'; this.dead = null; this.faint = null;
+    if (!this.buttonDies || !e || (e.event && !all) || events.active || !(all || Math.random() < DEADBTN.chance)) { if (this.buttonDies && e && !e.event && Math.random() < DEADBTN.torch) this.faint = { due: true, v: null }; return; }
+    if (all && (this.trouble || (this.entry.floor % 2 ? 'torch' : 'button')) === 'torch') { this.faint = { due: true, v: null }; return; }
     this.dead = { need: DEADBTN.min + Math.floor(Math.random() * (DEADBTN.max - DEADBTN.min + 1)), got: 0, last: -9, t: 0, ok: false };
+  },
+  // ---- the flashlight fails with somebody right in front of you: hit it (shake it, F, LIGHT) and it comes back. Never on a floor where CLOSE dies.
+  updateTorch(dt) {
+    const f = this.faint, v = this.visitor; if (!f || !f.due || !this.dark() || !v || v.entered || flash.fault || !['approach', 'wait'].includes(v.phase) || v.z < -5 || flash.level < 0.2 || this.litOf(v.inst) < 0.3) return;
+    f.lit = (f.lit || 0) + dt; if (f.lit < 0.45) return; f.due = false; f.v = v; flash.falter(2 + Math.floor(Math.random() * 3), 6); audio.heartbeat(0.8);
+    events.tip(renderer.xr.isPresenting || events.fakeVR ? tr('SHAKE THE FLASHLIGHT!', 'SACUDE LA LINTERNA!') : how('HIT IT! PRESS F', 'HIT IT! TAP LIGHT', 'PEGALE! TOCA LUZ'), 3);
   },
   /** true: pressed, and nothing happened. */
   deadPress(hand) {
@@ -617,7 +626,7 @@ const game = {
     return false;
   },
   /** On a dark floor nobody steps in before you have had time to find them with the light. */
-  darkWait(v) { return this.dark() ? 1.2 + (v.react && v.react.seenT < 1 ? 2.8 : 0) : 0; },
+  darkWait(v) { return this.dark() ? (this.faint && this.faint.v === v ? 2.5 : 0) + 1.2 + (v.react && v.react.seenT < 1 ? 2.8 : 0) : 0; },
   /** A line for the death screen about what the flashlight showed, or would have. */
   lightTip(v) {
     const r = v && v.react; if (!r) return null;
@@ -759,6 +768,7 @@ const game = {
     this.corridor.group.position.y = 0;
     scene.fog.color.setHex(this.corridor.theme.fog);
     scene.background.setHex(this.corridor.theme.fog);
+    if (entry && entry.repeat) elev.setDisplay(entry.repeat); // (the same floor again)
     this.clearVisitor(); elev.glass.age(); // what is on the glass dries
     for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
@@ -777,6 +787,8 @@ const game = {
     const v = this.visitor; if (!v) return; const r = makeRng((entry.seed ^ 0x51de) >>> 0); r(); r(); const a = r(), n = Math.min(this.night, 6), i = this.schedule.indexOf(entry);
     const off = this.features.crew !== 'off' && this.passengers.some((p) => p.crew && p.state === 'standing' && p.crew.dest >= this.floor);
     let z = -(4.6 + (1 - n / 6) * 2.2 + a * 2.6), k = 1.2 + n * 0.04 + r() * 0.15;
+    if (entry.of) { for (const p of this.passengers) if (p.crew && p.state === 'standing' && p.crew.dest >= this.floor) p.crew.dest = this.floor - 1; // (nobody gets off at the floor you just left)
+      v.pace = 1; v.z = z = DESPAIR.close[entry.level || 0]; v.inst.object.position.z = z; v.shown.copy(v.inst.object.position); return; }
     if (off) { z = -12.5; k = 1.1; } else if (this.night === 1 && i < 2) { z = -9.5; k = 1.1; } else if (entry.dark) { z = -(7.5 + a * 2); k = 1.1; }
     // ...and more often than not they come out of a room: its door opens, the light falls across the hall, and then they are there
     const L = this.corridor.life, fits = !['butcher', 'twins', 'crawler', 'spider-arms', 'stare'].includes(v.def.id); // (too wide or too long for the bend)
@@ -854,6 +866,7 @@ const game = {
     elev.pressAnim(1); audio.later(() => elev.pressAnim(0), 150);
     if (this.paused || menuOpen()) return;
     haptics.play('button', hand); // the same click whether or not the door obeys
+    if (events.press(hand)) return;
     if (this.deadPress(hand)) return;
     const canClose = this.state === 'open' || (this.state === 'opening' && this.floor !== 1);
     if (canClose) crew.keep();
@@ -1953,7 +1966,7 @@ const game = {
         break;
       case 'jumpscare': this.updateJumpscare(dt); break;
     }
-    this.updateOutage(dt); darkness.update(dt, this.dark() && this.state !== 'jumpscare', this.doorT > 0.5, !!events.active || !!this.scare, this.visitor && this.visitor.z);
+    this.updateOutage(dt); this.updateTorch(dt); darkness.update(dt, this.dark() && this.state !== 'jumpscare', this.doorT > 0.5, !!events.active || !!this.scare, this.visitor && this.visitor.z);
     if (this.state !== 'jumpscare') { this.updateVisitor(dt); this.leaveRoom(); }
     if (this.lobby) this.updateLobby(dt);
     crew.update(dt);
@@ -1971,6 +1984,7 @@ const game = {
     haptics.update(dt);
   },
 };
+game.shoved = (p) => touch.holds(p);
 window.GAME = game;
 gear = createGear({ scene, game, camera, elev, hands, gun, flash, haptics, renderer });
 const gore = createGore({ parent: elev.group, scene, elev });

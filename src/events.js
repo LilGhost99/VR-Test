@@ -28,8 +28,9 @@ import { create as evBehind } from './ev/behind.js';
 import { create as evMirror } from './ev/mirror.js';
 import { create as evCable } from './ev/cable.js';
 import { create as evGhosts } from './ev/ghosts.js';
+import { create as evDespair } from './ev/despair.js';
 
-export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'peek', 'line', 'self'];
+export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -345,11 +346,12 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   //   frame(dt)  every frame, whether it is going on or not (keep it nearly free)
   //   robot()    tests: do what a sensible player would do now
   const ctx = {
-    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, phoneAt, handset, cradle, links,
+    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, phoneAt, handset, cradle, links, fingers,
     get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
   };
   const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable };
   for (const k in OWN) KINDS[k] = OWN[k](ctx);
+  { const G = evDespair(ctx); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
   { const G = evGhosts(ctx, KINDS); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
 
   let tipT = 0;
@@ -359,28 +361,28 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     get active() { return curK; }, KINDS, ahead,
     /** Spread tonight's kinds over the run. Own random stream: the visitors of a seed stay the same. */
     plan(schedule, features, seed, forced = null) {
-      for (const e of schedule) e.event = null;
+      for (const e of schedule) e.event = null; const mark = (e, k) => { e.event = k; if (KINDS[k].plant) KINDS[k].plant(e, schedule); };
       const kinds = forced === 'none' ? [] : forced && forced !== 'normal' ? [forced] : (features.events || []).filter((k) => KINDS[k]);
       if (!kinds.length) { if (forced !== 'none') { events.ghosts(schedule, features, seed); events.jams(schedule, features, seed); } return; }
       const rng = makeRng((seed ^ 0x3e7a11) >>> 0); for (let i = 0; i < 5; i++) rng();
-      if (forced && forced !== 'normal') { schedule.forEach((e, i) => { if (i < schedule.length - 1 || KINDS[forced].when === 'stop') if (KINDS[forced].ok(e, 99)) e.event = forced; }); return; }
+      if (forced && forced !== 'normal') { schedule.forEach((e, i) => { if (i < schedule.length - 1 || KINDS[forced].when === 'stop') if (!e.event && KINDS[forced].ok(e, 99)) mark(e, forced); }); return; }
       const n = Math.max(1, features.eventCount || 1), taken = [];
       const fresh = features.fresh && features.fresh.length ? features.fresh.filter((k) => KINDS[k]) : [kinds[kinds.length - 1]];
       const order = [...fresh, ...kinds.filter((k) => !fresh.includes(k)).map((k) => [rng(), k]).sort((a, b) => a[0] - b[0]).map((q) => q[1])]; // tonight's new ones always happen
       for (let q = 0; q < n; q++) {
         const k = order[q % order.length], K = KINDS[k];
-        const c = schedule.map((e, i) => i).filter((i) => K.ok(schedule[i], i) && !schedule[i].event && (K.when === 'stop' || i < schedule.length - 1));
+        const c = schedule.map((e, i) => i).filter((i) => K.ok(schedule[i], i) && !schedule[i].event && !(schedule[i].kept && K.when === 'stop') && (K.when === 'stop' || i < schedule.length - 1));
         const far = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 3)), near = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 2)), pool = far.length ? far : near.length ? near : c;
         if (!pool.length) continue;
-        const i = pool[Math.floor(rng() * pool.length)]; schedule[i].event = k; taken.push(i);
+        const i = pool[Math.floor(rng() * pool.length)]; mark(schedule[i], k); taken.push(i);
       }
       events.ghosts(schedule, features, seed); events.jams(schedule, features, seed);
     },
     /** Tonight's apparitions (features.ghosts, ev/ghosts.js), each once, besides the events. */
     ghosts(schedule, features, seed) {
       const r = makeRng((seed ^ 0x6a05) >>> 0); for (let i = 0; i < 5; i++) r();
-      for (const k of features.ghosts || []) { const c = schedule.filter((e, i) => KINDS[k].ok(e, i) && !e.event);
-        if (!c.length && k !== 'peek' && schedule.filter((e) => e.kind === 'monster').length > 3) { const m = schedule.filter((e, i) => i >= 2 && i < schedule.length - 1 && e.kind === 'monster' && !e.event && !e.dark), e = m[Math.floor(r() * m.length)]; if (e) { e.kind = 'empty'; e.def = null; e.impostor = false; c.push(e); } } // (they need nobody there)
+      for (const k of features.ghosts || []) { const c = schedule.filter((e, i) => KINDS[k].ok(e, i) && !e.event && !e.kept);
+        if (!c.length && k !== 'peek' && schedule.filter((e) => e.kind === 'monster').length > 3) { const m = schedule.filter((e, i) => i >= 2 && i < schedule.length - 1 && e.kind === 'monster' && !e.event && !e.dark && !e.kept), e = m[Math.floor(r() * m.length)]; if (e) { e.kind = 'empty'; e.def = null; e.impostor = false; c.push(e); } } // (they need nobody there)
         if (c.length) { const e = c[Math.floor(r() * c.length)]; e.event = k; e.extra = true; } }
     },
     /** Besides tonight's events the doors may jam on any monster (features.jam: how often). It is just an old elevator. */
@@ -411,6 +413,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       else if (!down && was) { if (was === 'mine' && cur && cur.release) cur.release(side); events.grips[side] = null; }
       return events.grips[side] === 'mine';
     },
+    /** CLOSE was pressed: true when it belongs to an event. */
+    press(hand) { return !!(cur && cur.press && cur.press(hand)); },
     /** A shot: true when it hit something that belongs to an event. */
     shoot(raycaster) { return !!(cur && cur.shoot && cur.shoot(raycaster.ray)); },
     /** A bullet that ended in something of the cabin (hit: the raycaster's). */
