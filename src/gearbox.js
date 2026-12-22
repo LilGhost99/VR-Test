@@ -6,12 +6,15 @@
 //   VR   grip at the lid lifts it, touching it or point + trigger pops it open. Grip (or point + trigger) on an item
 //        takes it, and it stays in the hand without holding anything. Grip at its empty place puts it back.
 //        A (right) swings the cylinder out / in; a round brought to it goes in; a flick of the wrist or the trigger shuts it.
-//   PC   click the lid / an item / its empty place; click the rounds to load them; R swings the cylinder.
+//        Worn: grip at your right hip holsters / draws the revolver, grip at your chest clips / takes the torch, which keeps
+//        shining where you look (or click the right / left stick). Hands are free meanwhile.
+//   PC   G = holster, T = torch on the chest; click the lid / an item / its empty place; click the rounds to load them; R swings the cylinder.
 //
 // The box is fixed to the cabin (elev.group) in axes parallel to the world's: x = out from the wall, y = up, z = along it.
 import * as THREE from 'three';
 import { mat, canvasTex, PAL, css, makeRng } from './psx.js';
 import { regions, lathe, block, merge, toGeometry, Posed } from './lowpoly.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { pixelText } from './cabin/panel.js';
 import { createAmmo, TRAY } from './ammo.js';
 import { sfx } from './sfx_gear.js';
@@ -54,7 +57,7 @@ function paint(g, f) {
   if (f.gun) {
     line('REVOLVER', 11, true, E.redDk); line('OPEN: A / PC: R', 21); line('ROUNDS GO IN BEHIND', 28); line('SHUT IT. THEN PULL', 35);
     if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line('FLASHLIGHT', 47, true, E.redDk); line('X / PC: F', 57); }
-    line('PUT BACK: GRIP HERE', 67, false, E.rustDk);
+    line('GRIP HERE: PUT BACK', 63, false, E.rustDk); line(f.flashlight ? 'AT HIP, CHEST: WEAR' : 'AT YOUR HIP: HOLSTER', 69, false, E.rustDk);
   } else { line('NIGHT STAFF', 13, true, E.redDk); line('REVOLVER    ISSUED: 0', 27); line('FLASHLIGHT  ISSUED: 0', 35); line('IF YOU NEED THIS BOX', 50); line('YOU WILL KNOW.', 57); }
   g.restore();
   // back board: olive felt with the outline of everything that belongs there, whether it was issued tonight or not
@@ -126,7 +129,7 @@ const AMBER = new THREE.Color(0xffa040);
 const PC_GUN = [new THREE.Vector3(0.15, -0.165, -0.33), new THREE.Euler(0.05, 0.045, 0)];
 const PC_LOAD = [new THREE.Vector3(0.075, -0.085, -0.25), new THREE.Euler(-0.32, 0.12, 0.12)]; // cylinder out: held up so the chambers show
 
-export function createGear({ game, camera, elev, hands, gun, flash, haptics, renderer }) {
+export function createGear({ scene, game, camera, elev, hands, gun, flash, haptics, renderer }) {
   const root = new THREE.Group(); root.name = 'gearbox'; root.position.set(BOX.x, BOX.y, BOX.z); root.userData.keep = true; elev.group.add(root);
   const tex = canvasTex(256, 180, () => {}), glow = canvasTex(256, 180, () => {});
   const boxM = mat({ map: tex, emissive: 0xffffff, emissiveMap: glow });
@@ -150,6 +153,7 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
   let avail = {}, has = {}, round = false;               // in tonight's box / taken out / a loose round between the fingers
   const lid = { open: false, a: 0, v: 0, pull: null, seen: false };
   let t = 0, nagT = 0, rearm = true, nearT = 0, dipT = 0, openFor = 0, lamp = 0.1, pcK = 0;
+  const worn = { gun: false, torch: false };              // taken out, but on the belt / the chest instead of in the hand
   const grips = { left: { down: false, mode: null }, right: { down: false, mode: null } };
   const v = new THREE.Vector3(), v2 = new THREE.Vector3(), m4 = new THREE.Matrix4(), ray = new THREE.Ray(), b3 = new THREE.Box3(), hit = new THREE.Vector3();
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), lastQ = new THREE.Quaternion(); let flicks = 0, haveQ = false;
@@ -158,8 +162,42 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
   const boxPos = () => root.localToWorld(new THREE.Vector3(D, H / 2, 0));
   const can = () => !game.paused && !['intro', 'gameover', 'jumpscare'].includes(game.state);
 
+  // ---- what you wear: a holster at the right hip and a clip on the chest, carried along under the head ----
+  const wear = new THREE.Group(); wear.name = 'wear'; scene.add(wear);
+  const hip = new THREE.Group(), chest = new THREE.Group(); wear.add(hip, chest);
+  hip.position.set(0.2, -0.5, -0.05); hip.rotation.set(-Math.PI / 2 + 0.12, 0, 0); // barrel down, grip to the back
+  chest.position.set(-0.08, -0.2, -0.13);
+  const leather = canvasTex(8, 8, (g) => { g.fillStyle = '#4a3524'; g.fillRect(0, 0, 8, 8); g.fillStyle = '#5e4530'; g.fillRect(0, 0, 8, 2); g.fillStyle = '#33241a'; g.fillRect(0, 7, 8, 1); g.fillStyle = '#8a6d4a'; for (let i = 0; i < 8; i += 2) g.fillRect(i, 5, 1, 1); });
+  const boxes = (l) => { const geo = mergeGeometries(l.map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z))); geo.userData.shared = true; const m = new THREE.Mesh(geo, mat({ map: leather })); m.name = 'leather'; return m; };
+  // (in the revolver's own axes: barrel -Z, so the pouch closes round barrel and cylinder and leaves the grip free)
+  const holster = boxes([[0.012, 0.075, 0.2, 0.03, 0.028, -0.13], [0.012, 0.075, 0.2, -0.03, 0.028, -0.13], [0.072, 0.012, 0.2, 0, 0.07, -0.13], [0.072, 0.012, 0.2, 0, -0.014, -0.13], [0.072, 0.09, 0.012, 0, 0.028, -0.236], [0.012, 0.05, 0.12, -0.036, 0.03, 0.0]]);
+  const clip = boxes([[0.05, 0.13, 0.014, 0, -0.03, 0.05], [0.07, 0.022, 0.02, 0, 0.01, 0.045], [0.03, 0.34, 0.006, 0.0, 0.04, 0.062]]);
+  hip.add(holster); chest.add(clip);
+  let wearYaw = null; const eul = new THREE.Euler(0, 0, 0, 'YXZ'), nearWas = { left: false, right: false };
+  /** Under the head whatever it looks at: the body turns after it, slowly, or at once past ~45 degrees. */
+  function carryWear(dt) {
+    camera.getWorldPosition(v); camera.getWorldQuaternion(qa); eul.setFromQuaternion(qa);
+    wear.position.copy(v2.set(0, -0.1, 0.09).applyQuaternion(qa)).add(v); // the neck: looking down doesn't push the belt away
+    if (wearYaw == null) wearYaw = eul.y; let d = Math.atan2(Math.sin(eul.y - wearYaw), Math.cos(eul.y - wearYaw));
+    if (Math.abs(d) > 0.8) wearYaw += d - Math.sign(d) * 0.8; else if (Math.abs(eul.x) < 0.5) wearYaw += d * Math.min(1, dt * 1.6);
+    wear.rotation.set(0, wearYaw, 0); wear.updateMatrixWorld(true);
+    holster.visible = vr() && !!has.gun; clip.visible = vr() && !!has.torch;
+    if (torchWorn()) {
+      if (flash.root.parent !== chest) { chest.add(flash.root); flash.root.position.set(0, 0, 0); }
+      // it shines where you look, a little lower
+      qb.setFromEuler(eul.set(Math.max(-0.9, Math.min(0.6, eul.x)) - 0.04, eul.y, 0)); chest.getWorldQuaternion(qa).invert(); flash.root.quaternion.copy(qa.multiply(qb));
+    }
+  }
+  /** The torch hangs on the chest: worn, or because the left hand is busy / missing. */
+  const torchWorn = () => !!has.torch && (worn.torch || (vr() && (round || has.note || !slotOf('left'))));
+  /** Crouched over a body: that squeeze is for the body, not for the belt. */
+  const bodyNear = (p) => game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && b.rd.nearest(p).d < 0.35);
+  const atWear = (side, p) => { const o = side === 'right' ? hip : chest; if (!(side === 'right' ? has.gun : has.torch)) return false; return o.getWorldPosition(v).distanceTo(p) < (side === 'right' ? 0.19 : 0.17); };
+
   function syncRight() {
-    if (has.gun) {
+    if (has.gun && worn.gun) {
+      hands.setHeld('right', null); hip.add(gun.root); gun.root.position.set(0, 0, 0); gun.root.rotation.set(0, 0, 0); gun.root.visible = true;
+    } else if (has.gun) {
       hands.setHeld('right', gun.root);
       if (!vr()) { camera.add(gun.root); gun.root.position.copy(PC_GUN[0]); gun.root.rotation.copy(PC_GUN[1]); pcK = 0; }
     } else {
@@ -170,7 +208,7 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
   /** The left hand carries one thing: a loose round, the note, or the torch (which hangs on the chest, still lit, meanwhile). */
   function syncLeft() {
     ammo.inHand.removeFromParent();
-    const obj = round ? ammo.inHand : has.note ? note : has.torch ? flash.root : null;
+    const obj = round ? ammo.inHand : has.note ? note : has.torch && !worn.torch ? flash.root : null;
     hands.setHeld('left', obj, round ? { pose: 'bullet', tracked: true, pos: new THREE.Vector3(0.004, -0.012, -0.045) }
       : has.note ? { pose: 'bullet', tracked: true, pos: new THREE.Vector3(0.01, -0.01, -0.04) } : { pose: 'torch', tracked: true, pos: flash.VR_POS });
     if (has.note) { if (!vr()) { camera.add(note); note.position.set(0, -0.1, -0.3); note.rotation.set(0.3, 0, 0); } }
@@ -178,7 +216,7 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
     flash.parked = !has.torch;
     if (avail.torch) {
       if (!has.torch) { flash.set(false, true); places.torch.add(flash.root); flash.root.position.set(0, 0, 0); flash.root.rotation.set(0, 0, 0); flash.root.visible = true; }
-      else if (obj !== flash.root && vr()) flash.holdHead(); else if (!vr()) flash.holdPC();
+      else if (torchWorn()) carryWear(0); else if (!vr()) flash.holdPC();
     }
   }
 
@@ -186,12 +224,12 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
     root, ammo, places,
     get lidOpen() { return lid.open; }, get lidAngle() { return lid.a; },
     get rounds() { return ammo.count; }, get live() { return avail.gun ? gun.live : 0; },
-    has: (id) => !!has[id], available: (id) => !!avail[id], get holdingRound() { return round; },
+    has: (id) => !!has[id], worn: (id) => !!(has[id] && worn[id]), inHand: (id) => !!(has[id] && !worn[id]), wear, hip, chest, available: (id) => !!avail[id], get holdingRound() { return round; },
     /** Every round of the run that hasn't been fired: in the box, in the hand and in the cylinder (tests: nothing gets lost). */
     get total() { return ammo.count + (round ? 1 : 0) + gun.live; },
     /** New run: everything back in its place, lid shut, gun empty. */
     reset(features = game.features, rounds = 0, endless = false) {
-      avail = {}; has = {}; round = false; for (const k in ITEMS) avail[k] = ITEMS[k].need(features);
+      avail = {}; has = {}; round = false; worn.gun = worn.torch = false; wearYaw = null; for (const k in ITEMS) avail[k] = ITEMS[k].need(features);
       gun.reset(); ammo.clear(); ammo.fill(avail.rounds ? rounds : 0, avail.rounds && endless);
       lid.open = lid.seen = false; lid.a = lid.v = 0; lid.pull = null; nagT = 0; rearm = true; nearT = dipT = 0; haveQ = false;
       for (const s in grips) grips[s].mode = null;
@@ -215,20 +253,32 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
     take(id, { silent = false } = {}) {
       if (!avail[id] || has[id]) return false;
       if (id === 'gun' && vr()) { const s = slotOf('right'); if (!s || s.tracked) { gear.nag(); return false; } } // needs a controller
-      has[id] = true; if (id === 'gun') syncRight(); else syncLeft();
+      has[id] = true; if (id in worn) worn[id] = false; if (id === 'gun') syncRight(); else syncLeft();
       if (!silent) { if (id === 'note') sfx.paper(boxPos()); else sfx.take(boxPos()); haptics.play('pick', id === 'gun' ? 'right' : 'left'); }
       return true;
     },
     stow(id, { silent = false } = {}) {
       if (!has[id]) return false;
       if (id === 'gun' && gun.open) gear.cylinder(false);
-      has[id] = false; if (id === 'gun') syncRight(); else syncLeft();
+      has[id] = false; if (id in worn) worn[id] = false; if (id === 'gun') syncRight(); else syncLeft();
       if (!silent) { if (id === 'note') sfx.paper(boxPos()); else sfx.stow(boxPos()); haptics.play('pick', id === 'gun' ? 'right' : 'left'); }
+      return true;
+    },
+    /** Holster the revolver / clip the torch to the chest, or take them back in the hand (no `on`: toggle). */
+    setWorn(id, on = !worn[id], { silent = false } = {}) {
+      if (!has[id] || on === worn[id]) return false;
+      if (id === 'gun' && on && gun.open) gear.cylinder(false, { silent });
+      if (id === 'gun' && !on && vr()) { const s = slotOf('right'); if (!s || s.tracked) return false; }
+      if (id === 'torch' && !on && round) gear.dropRound({ silent: true });
+      if (id === 'torch' && !on && has.note) gear.stow('note', { silent: true });
+      worn[id] = on; if (id === 'gun') syncRight(); else syncLeft();
+      if (!silent) { if (on) sfx.stow(); else sfx.take(); haptics.play('pick', id === 'gun' ? 'right' : 'left'); }
       return true;
     },
     /** Swing the cylinder out / in (no argument: toggle). Spent cases drop out when it opens. */
     cylinder(o = !gun.open, { silent = false } = {}) {
       if (!has.gun || o === gun.open) return false;
+      if (worn.gun && !gear.setWorn('gun', false, { silent })) return false; // drawn first
       ammo.drop(gun.setOpen(o)); openFor = 0; if (!o) rearm = false;
       if (!silent) { if (o) sfx.cylOpen(); else sfx.cylShut(); haptics.play(o ? 'cylOpen' : 'cylShut', 'right'); }
       return true;
@@ -237,6 +287,7 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
     takeRound({ direct = !vr() || !slotOf('left'), silent = false } = {}) {
       if (direct) {
         if (!has.gun) return gear.take('gun', { silent });
+        if (worn.gun) gear.setWorn('gun', false, { silent });
         if (ammo.count <= 0) { if (!silent) sfx.no(); return false; }
         if (!gun.open) gear.cylinder(true, { silent });
         if (!gun.canLoad() || !ammo.take()) { if (!silent) sfx.no(); return false; }
@@ -255,7 +306,7 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
     },
     /** The trigger. null: not in the hand; 'closed': it only shut the cylinder; 'empty'; 'live'. */
     trigger() {
-      if (!has.gun) return null;
+      if (!has.gun || worn.gun) return null;
       if (gun.open) { gear.cylinder(false); return 'closed'; }
       if (gun.swing > 0.5) return 'closed'; // still swinging in
       return gun.fire();
@@ -290,7 +341,7 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
     select(raycaster, side) {
       if (!can()) return false;
       if (!side && has.note) { gear.stow('note'); return true; } // done reading
-      if (side === 'right' && has.gun) return false;             // that trigger fires
+      if (side === 'right' && has.gun && !worn.gun) return false;             // that trigger fires
       const p = gear.pick(raycaster); if (!p) return false;
       gear.act(p.id, side); return true;
     },
@@ -316,13 +367,14 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
       if (down && !g.down) {
         g.down = true; g.mode = null; if (!can()) return false;
         let id = gear.near(palm);
-        const full = side === 'right' ? has.gun : false;
+        const full = side === 'right' ? has.gun && !worn.gun : false;
         if (full && id && id !== 'lid' && id !== 'gun' && !(id === 'rounds' && !slotOf('left'))) id = null; // a hand with the gun in it only puts the gun back
         if (full && id === 'gun' && gun.open) id = null;                                                      // ...and not while loading
         if (side === 'left' && id === 'gun' && has.gun) id = null;
         if (id === 'lid') { g.mode = 'lid'; g.t = t; root.worldToLocal(v.copy(palm)); lid.pull = { side, a0: lid.a, h0: handAngle(v) }; if (!lid.open) sfx.latch(boxPos()); haptics.play('latch', side); }
         else if (id) { g.mode = 'used'; gear.act(id, side); }
-        else if (side === 'left' && (round || has.note) && !game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && b.rd.nearest(palm).d < 0.35)) { g.mode = 'used'; if (round) gear.dropRound(); else gear.stow('note'); } // let go of it: it goes back
+        else if (atWear(side, palm) && !bodyNear(palm) && !(side === 'left' && (round || has.note)) && gear.setWorn(side === 'right' ? 'gun' : 'torch')) g.mode = 'used';
+        else if (side === 'left' && (round || has.note) && !bodyNear(palm)) { g.mode = 'used'; if (round) gear.dropRound(); else gear.stow('note'); } // let go of it: it goes back
       } else if (!down && g.down) {
         g.down = false;
         if (g.mode === 'lid') { const was = lid.pull ? lid.pull.a0 : lid.a, moved = Math.abs(lid.a - was) > 0.25; const o = moved ? lid.a > (was > 1.5 ? 2.2 : 0.7) : was < 1.5; lid.pull = null; lid.open = o; if (o) lid.seen = true; sfx.lid(boxPos(), o); }
@@ -340,8 +392,11 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
     vrUpdate(dt) {
       if (!can()) return;
       const rs = slotOf('right'), trig = rs && rs.source.gamepad && rs.source.gamepad.buttons[0];
-      gun.setPull(has.gun && !gun.open && trig ? Math.min(1, (trig.value || 0) * 1.15) : 0);
-      if (!has.gun) { haveQ = false; return; }
+      gun.setPull(has.gun && !worn.gun && !gun.open && trig ? Math.min(1, (trig.value || 0) * 1.15) : 0);
+      for (const s of ['left', 'right']) { // a tick when a hand finds the place without looking
+        const q = hands.palm(s, v2), on = !!q && atWear(s, q) && !(s === 'left' && (round || has.note)); if (on && !nearWas[s]) haptics.play('touch', s); nearWas[s] = on;
+      }
+      if (!has.gun || worn.gun) { haveQ = false; return; }
       gun.loadPoint(v2);
       if (round) {
         ammo.inHand.getWorldPosition(v); const d = v.distanceTo(v2);
@@ -375,18 +430,20 @@ export function createGear({ game, camera, elev, hands, gun, flash, haptics, ren
       lamp += (want - lamp) * Math.min(1, dt * (nagT > 0 ? 40 : 10)); boxM.emissive.copy(AMBER).multiplyScalar(lamp);
       gun.material.emissive.setHex(0x3a2c18).multiplyScalar(lid.a > 0.5 && !has.gun ? Math.min(lamp, 0.25 + 0.75 * dark) : 0.25 * dark);
     },
+    /** Every rendered frame: the belt and the chest clip follow the body. */
+    carry(dt) { carryWear(dt); },
     /** Flat screen, every rendered frame: the gun at the bottom right, brought up to the middle while the cylinder is out. */
     holdPC(dt) {
-      if (!has.gun) return;
+      if (!has.gun || worn.gun) return;
       if (gun.root.parent !== camera) syncRight();
       pcK += ((gun.open ? 1 : 0) - pcK) * Math.min(1, dt * 9); if (!gun.open && pcK < 0.002) pcK = 0;
       gun.root.position.lerpVectors(PC_GUN[0], PC_LOAD[0], pcK);
       const a = PC_GUN[1], b = PC_LOAD[1]; gun.root.rotation.set(a.x + (b.x - a.x) * pcK, a.y + (b.y - a.y) * pcK, a.z + (b.z - a.z) * pcK);
     },
     /** Hands are empty in menus. */
-    show(on) { if (has.gun) gun.root.visible = on; if (has.note) note.visible = on; else note.visible = true; ammo.inHand.visible = on; },
+    show(on) { wear.visible = on; if (has.gun) gun.root.visible = on; if (has.note) note.visible = on; else note.visible = true; ammo.inHand.visible = on; },
     /** Entering VR: whatever hangs on the camera goes to the hands. */
-    toVR() { syncRight(); syncLeft(); if (has.gun) { gun.root.removeFromParent(); gun.root.rotation.set(0, 0, 0); } },
+    toVR() { syncRight(); syncLeft(); if (has.gun && !worn.gun) { gun.root.removeFromParent(); gun.root.rotation.set(0, 0, 0); } },
   };
   function handAngle(p) { return Math.atan2(Math.max(0.001, p.x - D), H - p.y); } // of a hand (box-local) round the hinge; 0 = hanging down
   const _lm = new THREE.Matrix4(), _lr = new THREE.Matrix4(); let lidShown = -1;

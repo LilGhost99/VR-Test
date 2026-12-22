@@ -287,8 +287,6 @@ export function createFlashlight({ scene, camera }) {
       m4.lookAt(v.set(0, 0, 0), aim, up); q.setFromRotationMatrix(m4);
       root.quaternion.slerp(q, 0.35);
     },
-    /** VR without a left controller: it hangs at the chest and follows the head. */
-    holdHead() { if (root.parent !== camera) { camera.add(root); root.position.set(-0.12, -0.28, -0.12); root.rotation.set(0.05, -0.03, 0); } },
     /** Every rendered frame, after the hand / camera moved. show: the hand is empty in menus. */
     update(dt, show) {
       if (!enabled) return;

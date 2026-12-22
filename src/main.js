@@ -183,6 +183,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
   if (e.code === 'KeyQ' && !e.repeat) pcPunch();
   if (e.code === 'KeyF' && !e.repeat) { audio.init(); game.toggleFlash(); }
+  if (e.code === 'KeyG' && !e.repeat) { audio.init(); game.toggleWorn('gun'); }
+  if (e.code === 'KeyT' && !e.repeat) { audio.init(); game.toggleWorn('torch'); }
   if (e.code === 'KeyR' && !e.repeat) { audio.init(); game.toggleCylinder(); }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE') game.grabEnd('pc'); });
@@ -409,6 +411,12 @@ const game = {
     if (!flash.enabled || this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
     if (!gear.has('torch')) { gear.nag(); return false; } // still in the box: its lamp blinks
     flash.toggle(); haptics.play('dry', 'left'); return flash.on;
+  },
+  /** Holster / draw the revolver, clip the torch to the chest / take it. */
+  toggleWorn(id) {
+    if (this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
+    if (!gear.has(id)) { if (gear.available(id)) gear.nag(); return false; }
+    return gear.setWorn(id);
   },
   toggleCylinder() {
     if (this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
@@ -1682,7 +1690,7 @@ const game = {
   },
 };
 window.GAME = game;
-gear = createGear({ game, camera, elev, hands, gun, flash, haptics, renderer });
+gear = createGear({ scene, game, camera, elev, hands, gun, flash, haptics, renderer });
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
 game.eventsOn = !DEBUG; // tests play without them unless they ask
@@ -1747,6 +1755,7 @@ const CAB_LIMIT = { x: 0.78, zMin: -0.82, zMax: 0.82 };
 const _mvF = new THREE.Vector3(), _mvR = new THREE.Vector3();
 const headW = new THREE.Vector3();
 let snapReady = true, pauseHeld = false, torchHeld = false, cylHeld = false;
+let stickHeld = '';
 function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
@@ -1783,6 +1792,7 @@ function updateInput(dt) {
   const torchShown = flash.enabled && !menu.visible && !game.paused && !['intro', 'gameover', 'jumpscare'].includes(game.state);
   if (renderer.xr.isPresenting) {
     elev.closeHit.getWorldPosition(btnPos);
+    let stick = '';
     let pauseBtn = false, torchBtn = false, cylBtn = false;
     const leftHand = hands.slots.some((s) => s.source && s.source.handedness === 'left');
     for (const c of controllers) {
@@ -1798,6 +1808,7 @@ function updateInput(dt) {
       if (gp && gp.buttons[5] && gp.buttons[5].pressed) pauseBtn = true; // B or Y button
       if (gp && gp.buttons[4] && gp.buttons[4].pressed && (src.handedness === 'left' || !leftHand)) torchBtn = true; // X: flashlight (A if there is no left controller)
       if (gp && gp.buttons[4] && gp.buttons[4].pressed && src.handedness === 'right') cylBtn = true; // A: the revolver's cylinder
+      if (gp && gp.buttons[3] && gp.buttons[3].pressed) stick += src.handedness; // stick click: holster / chest clip
       if (gp && gp.buttons[1]) c.userData.squeeze = gp.buttons[1].value > 0.5 || (c.userData.squeeze && gp.buttons[1].value > 0.3);
       rayFrom(c);
       if (menu.visible) {
@@ -1825,13 +1836,14 @@ function updateInput(dt) {
     pauseHeld = pauseBtn;
     // one controller only: A is the cylinder while it is out or the box is in reach, otherwise the flashlight
     if (cylBtn && !leftHand && gear.has('torch')) { if (gun.open || gear.root.getWorldPosition(btnPos).distanceTo(_palm) < 0.7) torchBtn = false; else cylBtn = false; elev.closeHit.getWorldPosition(btnPos); }
+    for (const [h, id] of [['right', 'gun'], ['left', 'torch']]) if (stick.includes(h) && !stickHeld.includes(h)) game.toggleWorn(id);
+    stickHeld = stick;
     if (torchBtn && !torchHeld) game.toggleFlash();
     torchHeld = torchBtn;
     if (cylBtn && !cylHeld) game.toggleCylinder();
     cylHeld = cylBtn;
-    if (gear.has('torch') && (!leftHand || gear.holdingRound)) flash.holdHead();
     hands.pointAt = game.paused || menu.visible ? null : btnPos; // the index finger straightens near CLOSE
-    hands.update(dt); gear.vrUpdate(dt);
+    hands.update(dt); gear.carry(dt); gear.vrUpdate(dt);
     for (const tip of hands.tips) {
       if (tip && !menu.visible) gear.poke(tip);
       if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; const sl = hands.slots[hands.tips.indexOf(tip)]; game.pressClose(sl.source ? sl.source.handedness : undefined); }
@@ -1840,7 +1852,8 @@ function updateInput(dt) {
   elev.setHover(hover || game.dark()); // CLOSE glows on its battery when the power is out
   if (!renderer.xr.isPresenting) {
     gear.holdPC(dt);
-    if (gear.has('torch')) flash.holdPC(game.torchReach());
+    gear.carry(dt);
+    if (gear.inHand('torch')) flash.holdPC(game.torchReach());
     const g = game.grabs.get('pc');
     if (g && g.dirLocal) {
       camera.getWorldPosition(_palm); camera.getWorldQuaternion(_gq);

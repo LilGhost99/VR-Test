@@ -263,8 +263,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addBackground(h);
     addTitle('HOW TO PLAY', 0.39, 0.085, '#d23a1a');
     addText([
-      { text: 'The doors open on every floor.', size: 0.03 },
-      { text: 'Someone walks toward you.', size: 0.03, gap: 0.02 },
+      { text: 'The doors open. Someone walks toward you.', size: 0.03, gap: 0.02 },
       { text: 'Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
       { text: 'If it is NOT human, press CLOSE.', size: 0.034, color: '#ff8a1e', glow: '#802000', gap: 0.015 },
       { text: 'CLOSE: touch it, or point + pull the trigger', size: 0.029, color: '#b8ada0' },
@@ -274,6 +273,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'From NIGHT 2: open the RED BOX on the wall. Grip takes', size: 0.027, color: '#b8ada0' },
       { text: 'a thing, grip in its place puts it back. Revolver: A', size: 0.027, color: '#b8ada0' },
       { text: 'opens it, bring it the rounds, A shuts it. (PC: click, R)', size: 0.027, color: '#b8ada0' },
+      { text: 'Grip at hip / chest: wear gun / light (stick click; PC G, T)', size: 0.027, color: '#b8ada0' },
       { text: 'Someone inside is wrong? Shoot (R trigger), drag it out.', size: 0.027, color: '#b8ada0', gap: 0.01 },
       { text: 'From NIGHT 4: the power fails. The flashlight is in the', size: 0.027, color: '#b8ada0' },
       { text: 'box too: X on the left controller (PC: F).', size: 0.027, color: '#b8ada0', gap: 0.01 },

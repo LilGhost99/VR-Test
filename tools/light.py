@@ -133,7 +133,7 @@ async def checks(pg, errs):
       // the left index finger presses CLOSE with the torch in that hand
       LT.until(() => g.state === 'open', 300); const btn = new T.Vector3(); DBG.elev.closeHit.getWorldPosition(btn); const tip = DBG.hands.tips[0].clone(); c0.position.add(btn.sub(tip)); LT.step(3); res.close = g.state;
       // no left controller: it hangs at the chest and A switches it
-      c0.dispatchEvent({ type: 'disconnected' }); LT.step(2); res.head = DBG.flash.root.parent === DBG.camera; const o0 = DBG.flash.on; press(Rr, 4, true); LT.step(2); res.aToggles = DBG.flash.on !== o0; press(Rr, 4, false);
+      c0.dispatchEvent({ type: 'disconnected' }); LT.step(2); res.head = DBG.flash.root.parent === DBG.gear.chest; const o0 = DBG.flash.on; press(Rr, 4, true); LT.step(2); res.aToggles = DBG.flash.on !== o0; press(Rr, 4, false);
       c1.dispatchEvent({ type: 'disconnected' }); delete R.xr.isPresenting; if (R.xr.isPresenting) R.xr.isPresenting = false; c0.position.set(0, 0, 0); c1.position.set(0, 0, 0); DBG.flash.root.removeFromParent(); DBG.gun.root.removeFromParent(); [c0, c1].forEach((c, i) => { c.matrixAutoUpdate = wasAuto[i]; c.visible = false; }); LT.step(1); return res; })()''')
     check('VR: X toggles, follows the left hand, left grip drags, left finger presses CLOSE, chest fallback', r['inLeft'] and r['gunRight'] and r['x'] and not r['x2'] and r['aIgnored'] and r['follows'] > 0.45
           and r['grab'] and r['lifted'] > 0.15 and r['stillOn'] and r['released'] and r['close'] == 'closing' and r['head'] and r['aToggles'], r)

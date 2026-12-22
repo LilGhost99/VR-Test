@@ -15,6 +15,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    Rides are held through `events.rate`. DEV page row EVENTS forces one kind everywhere. Tests run without events unless `game.eventsOn = true`; `events.robot()` solves the current one.
 3. [IDEAS] Emergency brake, wiping the glass, passengers that fight or panic, odd floors (nobody, a crowd standing still, your own cabin across the hall), an ending for night 5.
    To tune after Josh tests: `JAM` in events.js (door force / time), roof 13 s, fuse 37 s, chain height 1.7 m.
+4. [DONE, untested on a headset] Free hands: the revolver goes in a holster at the right hip and the torch clips to the chest (`gear.setWorn(id, on)`, `worn` / `inHand` in gearbox.js; `carryWear` places both under the head: tune `hip` / `chest` positions and the reach in `atWear`). VR: grip at the hip / chest, or click the right / left stick; PC: G / T. The worn torch stays lit and shines where you look. A squeeze near a body is always for the body.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"
