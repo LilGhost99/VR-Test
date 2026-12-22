@@ -2,6 +2,7 @@
 import { TOUCH, spanish, setLang, challenge } from './platform.js';
 import { createPhoneMenu } from './phonemenu.js';
 import { bestOf } from './score.js';
+import { records } from './records.js';
 import * as THREE from 'three';
 import { loadProgress, NIGHTS } from './progress.js';
 import { KIND_NAMES } from './events.js';
@@ -187,7 +188,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
 
   // lines: [{text, size(m), color, bold}]
   function addText(lines, y, h, align = 'center') {
-    if (dom) { dom.text(lines.map((l) => ({ text: l.text, color: l.color && l.size >= 0.028 ? l.color : null, cls: (l.size >= 0.036 ? 'big' : l.size < 0.026 ? 'dim' : '') + (l.gap ? ' gap' : '') }))); return null; }
+    if (dom) { dom.text(lines.map((l) => ({ text: l.text, color: l.color && l.size >= 0.028 ? l.color : null, cls: l.cls || (l.size >= 0.036 ? 'big' : l.size < 0.026 ? 'dim' : '') + (l.gap ? ' gap' : '') }))); return null; }
     const m = canvasPlane(W - 0.1, h, (g, cw, ch) => {
       let total = 0; for (const l of lines) total += (l.size || 0.04) * PX * 1.3 + (l.gap || 0) * PX;
       let yy = (ch - total) / 2;
@@ -242,7 +243,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       const p = loadProgress(), last = NIGHTS.length, es = spanish() ? 1 : 0;
       // past the last night the seventh button is the one you have reached
       const nights = NIGHTS.map((q, i) => { const n = i === last - 1 && p.unlocked > last ? p.unlocked : q.n; return { n, name: q.name[es], open: n <= p.unlocked, best: bestOf(n) }; });
-      dom.home({ nights, at: Math.min(p.night, p.unlocked), go: (n) => menu.onAction('start', { night: n }), how: () => nav(() => render('howto')), settings: () => nav(() => render('settings')), dev: DEV ? () => nav(() => render('dev')) : null });
+      dom.home({ nights, at: Math.min(p.night, p.unlocked), go: (n) => menu.onAction('start', { night: n }), how: () => nav(() => render('howto')), settings: () => nav(() => render('settings')), records: toRecords('title'), dev: DEV ? () => nav(() => render('dev')) : null });
       return;
     }
     addBackground(h);
@@ -277,7 +278,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       addButton('SETTINGS', y, () => nav(() => render('settings'))); y -= 0.125;
     }
     if (renderer && renderer.xr && renderer.xr.isPresenting) { addButton('EXIT VR', y, act('exitvr')); y -= 0.125; }
-    if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.3, h: 0.075 });
+    addButton('RECORDS', -0.37, toRecords('title'), { w: 0.4, h: 0.075, x: DEV ? -0.28 : 0 }); if (DEV) addButton('DEV', -0.37, () => nav(() => render('dev')), { w: 0.3, h: 0.075, x: 0.28 });
     const rec = bestOf(prog.night);
     addText([{ text: `${prog.unlocked > 1 ? T(`Nights survived: ${prog.unlocked - 1}   ·   `, `Noches superadas: ${prog.unlocked - 1}   ·   `) : ''}${rec ? T(`Best on night ${prog.night}: ${rec}`, `Tu récord en la noche ${prog.night}: ${rec}`) : T('Headphones recommended', 'Usa audífonos')}`, size: 0.022, color: '#6f665e', bold: false }], -0.44, 0.05);
   }
@@ -320,6 +321,19 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     ], 0.0085, 0.66);
     addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4 });
   }
+
+  let from = 'title';
+  /** The best nights, wherever you are (the same list hangs in the courtyard, board.js). */
+  function buildRecords() {
+    const T = (a, b) => (spanish() ? b : a), L = records.list(), mine = records.last, at = mine ? L.findIndex((e) => e.id === mine.id) : -1, top = L.slice(0, 8).map((e, i) => [e, i]); if (at >= 8) top[7] = [L[at], at];
+    addBackground(1.0); addTitle('RECORDS', 0.39, 0.085, '#f0b84a');
+    const line = ([e, i]) => `${String(i + 1).padStart(2)}.  ${e.w}   ${e.r ? T('FRIEND ', 'AMIGO  ') : T('NIGHT', 'NOCHE') + ' ' + String(e.n).padEnd(1)}   ${e.g === '-' ? '  ' : e.g.padEnd(2)}   ${String(e.p).padStart(6)}`;
+    addText(L.length ? top.map((q) => ({ text: line(q), size: 0.036, cls: 'mono', color: mine && q[0].id === mine.id ? '#ffe08a' : q[0].r ? '#7fc6d6' : q[1] === 0 ? '#f3c95a' : '#d8d2c4' })) : [{ text: T('Nobody yet. Survive a night.', 'Aún no hay nadie. Sobrevive una noche.'), size: 0.036 }], 0.03, 0.56);
+    const xr = renderer && renderer.xr && renderer.xr.isPresenting;
+    if (!xr) addButton('YOUR NAME', -0.3, () => nav(() => { const s = window.prompt(T('Three letters or numbers:', 'Tres letras o números:'), records.name); if (s != null) records.sign(s); render('records'); }), { w: 0.5, h: 0.09, sub: `< ${records.name} >` });
+    addButton('BACK', -0.41, () => nav(() => render(from)), { w: 0.4, h: 0.09 });
+  }
+  const toRecords = (s) => () => nav(() => { from = s; render('records'); });
 
   function buildSettings() {
     const h = 1.0;
@@ -438,15 +452,16 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
     addButton('NEXT NIGHT', -0.165, act('nextnight'), { w: 0.62, h: 0.12, sub: `NIGHT ${(data.night || 1) + 1}` });
     share(-0.25);
-    addButton('WALK OUTSIDE', -0.32, act('explore'), { w: 0.5, x: -0.28 });
-    addButton('MAIN MENU', -0.32, act('title'), { w: 0.5, x: 0.28 });
+    addButton('WALK OUTSIDE', -0.32, act('explore'), { w: 0.38, x: -0.39 });
+    addButton('RECORDS', -0.32, toRecords('win'), { w: 0.36, x: 0 });
+    addButton('MAIN MENU', -0.32, act('title'), { w: 0.36, x: 0.385 });
   }
 
   function render(s) {
     clear();
     if (s === 'dev' && screen !== 'dev') devFrom = screen;
     screen = s;
-    ({ title: buildTitle, howto: buildHowTo, settings: buildSettings, dev: buildDev, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
+    ({ title: buildTitle, howto: buildHowTo, records: buildRecords, settings: buildSettings, dev: buildDev, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
   }
 
   const _v = new THREE.Vector3();

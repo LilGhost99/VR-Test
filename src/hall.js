@@ -24,7 +24,7 @@ export class Paint {
   free(x = 0, z = 0) { this.frame.makeTranslation(x, 0, z); return this; }
   add(geo, col, w, h, d, u, y, v, rx = 0, ry = 0, rz = 0) {
     M.compose(V.set(u, y, v), Q.setFromEuler(E.set(rx, ry, rz)), new THREE.Vector3(w, h, d)).premultiply(this.frame); const nm = new THREE.Matrix3().getNormalMatrix(M), P = geo.attributes.position, N = geo.attributes.normal, a = new THREE.Vector3(), b = new THREE.Vector3(); C.setHex(col);
-    for (let i = 0; i < P.count; i++) { a.fromBufferAttribute(P, i).applyMatrix4(M); b.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); const k = this.light ? this.light(a, b) : 1; this.p.push(a.x, a.y, a.z); this.n.push(b.x, b.y, b.z); this.c.push(C.r * k, C.g * k, C.b * k); }
+    for (let i = 0; i < P.count; i++) { a.fromBufferAttribute(P, i).applyMatrix4(M); b.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); const k = this.light ? this.light(a, b) : 1, m = k.length ? k : null; this.p.push(a.x, a.y, a.z); this.n.push(b.x, b.y, b.z); this.c.push(C.r * (m ? m[0] : k), C.g * (m ? m[1] : k), C.b * (m ? m[2] : k)); }
     return this;
   }
   b(col, w, h, d, u, y, v, rx, ry, rz) { return this.add(BOX, col, w, h, d, u, y, v, rx, ry, rz); }

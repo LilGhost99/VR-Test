@@ -16,7 +16,7 @@ export const tr = (en, es) => (spanish() ? es : en);
 
 /** A link from a friend: the same night, the same people, a score to beat. ?n=night&s=seed&b=points&l=length */
 export const challenge = (() => {
-  const n = Number(q.get('n')), s = Number(q.get('s')), b = Number(q.get('b')), l = Number(q.get('l'));
-  return n >= 1 && n <= 99 && Number.isInteger(n) && Number.isInteger(s) && s >= 0 && s < 2 ** 31 && b >= 0 && b < 1e7 ? { night: n, seed: s, beat: Math.round(b), floors: [10, 20, 30].includes(l) ? l : 20 } : null;
+  const w = (q.get('w') || '').toUpperCase(), n = Number(q.get('n')), s = Number(q.get('s')), b = Number(q.get('b')), l = Number(q.get('l'));
+  return n >= 1 && n <= 99 && Number.isInteger(n) && Number.isInteger(s) && s >= 0 && s < 2 ** 31 && b >= 0 && b < 1e7 ? { night: n, seed: s, beat: Math.round(b), floors: [10, 20, 30].includes(l) ? l : 20, who: /^[A-Z0-9]{3}$/.test(w) ? w : null } : null;
 })();
-export const challengeLink = (c) => `${location.origin}${location.pathname}?n=${c.night}&s=${c.seed}&b=${c.beat}&l=${c.floors}`;
+export const challengeLink = (c) => `${location.origin}${location.pathname}?n=${c.night}&s=${c.seed}&b=${c.beat}&l=${c.floors}${c.who ? `&w=${c.who}` : ''}`;

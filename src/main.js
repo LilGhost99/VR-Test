@@ -5,7 +5,8 @@ import { audio } from './audio.js';
 import { buildElevator } from './elevator.js';
 import { buildCorridor, THEMES, COR } from './corridor.js';
 import { hallPath, PATH } from './hall.js';
-import { buildPatio } from './patio.js';
+import { buildPatio, PATIO } from './patio.js';
+import { records } from './records.js';
 import { createMenu } from './menu.js';
 import { makeTextPanel } from './ui.js';
 import { walkCycle, idlePose } from './humanoid.js';
@@ -133,6 +134,7 @@ function onSelect(src) {
   audio.init();
   if (src) rayFrom(src);
   if (menu.visible) { menu.select(raycaster); return; }
+  if (game.board && game.board.select(raycaster)) { haptics.play('button', handOf(src)); return; } // the records in the courtyard
   if (hitsClose()) { game.pressClose(handOf(src)); return; }
   const hand = src && src.userData.input && src.userData.input.handedness;
   if (gear.select(raycaster, hand)) return; // the supply box
@@ -183,6 +185,7 @@ function useAt(x, y) {
   audio.init(); camera.updateMatrixWorld();
   raycaster.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
   if (menu.visible) menu.select(raycaster);
+  else if (game.board && game.board.select(raycaster)) { /* the records in the courtyard */ }
   else if (hitsClose()) game.pressClose();
   else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
   else if (events.select(raycaster)) { /* phone, chain, fuses */ }
@@ -239,7 +242,9 @@ window.addEventListener('pointermove', (e) => {
   raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   menu.hover(raycaster);
 });
+const mouseAt = new THREE.Vector2();
 window.addEventListener('pointermove', (e) => { // the flashlight points at the mouse (a finger only looks around)
+  mouseAt.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   if (e.pointerType === 'mouse') flash.setMouse((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
 });
 window.addEventListener('orientationchange', () => setTimeout(() => window.dispatchEvent(new Event('resize')), 350)); // (iOS settles its size late)
@@ -1218,10 +1223,11 @@ const game = {
       else if (p.state === 'leaving') {
         // out of the doors, then step aside to the wall and walk off along it (never through whoever is coming)
         const side = p.leaveSide || (p.leaveSide = (p.x < 0 ? -1 : 1));
-        const endZ = this.state === 'win' ? -6.5 - (p.spot || 0) * 0.9 : -18; // on the ground floor they stop in the courtyard
+        const court = this.state === 'win' && this.corridor && this.corridor.spots, L = court && court[side], stand = L && (p.place || (p.place = L[this.passengers.filter((q) => q.place && q.leaveSide === side).length % L.length])), endZ = -18; // on the ground floor they stop round the fountain
         if (p.z > -1.25) { tx = 0; tz = -1.35; }
         else if (Math.abs(p.x) < 0.75 && p.z > -4) { tx = side * 0.85; tz = p.z - 0.6; }
-        else { tx = this.state === 'win' && p.z < -4.5 ? side * (1.2 + (p.spot || 0) * 0.5) : side * 0.85; tz = endZ; }
+        else if (stand && p.z < -4.4) [tx, tz] = stand;
+        else { tx = side * 0.85; tz = endZ; }
       }
       else { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
       const at = p.state === 'standing' ? crew.place(p) : null; if (at) { tx = at[0]; tz = at[1]; }
@@ -1245,6 +1251,10 @@ const game = {
           o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 3);
         }
         if (p.caught && !p.inst.ownsTransform) o.rotation.y += angDiff(o.rotation.y, crew.face(p) ?? o.rotation.y) * Math.min(1, dt * 11); // spins round to it
+        if (p.place && !p.inst.ownsTransform) { // out: they look at the fountain, and at you when you come by
+          camera.getWorldPosition(camWorld); const by = Math.hypot(camWorld.x - p.x, camWorld.z - p.z) < 3.2, want = by ? Math.atan2(camWorld.x - p.x, camWorld.z - p.z) : Math.atan2(-p.x, -11.2 - p.z);
+          o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 2.5);
+        }
         if (h && p.inst.gait !== 'custom') idlePose(h, p.t);
       }
       // backing away toward the rear wall when scared
@@ -1796,12 +1806,16 @@ const game = {
     // everyone who rode down with you walks out into the night first
     for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; if (!p.impostor) this.score.home(p.floors); steal.home(p); this.passengerLeave(p); }
     this.final = this.result(true);
+    if (this.corridor && this.corridor.board) { this.corridor.live = true; this.corridor.board.refresh(); }
     this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final });
   },
+  /** The board in the courtyard, while you are out there. */
+  get board() { return this.state === 'win' && this.exploring && this.corridor ? this.corridor.board || null : null; },
 
   /** Points, grade, record, and the link that gives a friend this very night. */
   result(won) {
-    const r = this.score.finish(won, this.night, !this.devRun), c = this.challenge;
+    records.list(); // (first: it takes over the old bests once)
+    const r = this.score.finish(won, this.night, !this.devRun), c = this.challenge; records.forget(); if (!this.devRun) records.add({ points: r.points, grade: r.grade, night: this.night }); if (c && c.beat) records.rival(c);
     return { score: r, beat: c && c.beat, link: this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }) };
   },
 
@@ -1817,6 +1831,7 @@ const game = {
     const c = this.activeCorridor();
     if (!c) return;
     const p = c.power ?? 1; // 0 while this storey has no power
+    if (c.theme.haze != null) { scene.fog.density = c.theme.haze; this.hazed = true; } else if (this.hazed) { this.hazed = false; scene.fog.density = 0.085; } // (clear air in the courtyard)
     for (let i = 0; i < corridorLights.length; i++) {
       const L = corridorLights[i], sp = c.lightSpecs[i];
       if (!sp) { L.intensity = 0; continue; }
@@ -1922,7 +1937,7 @@ const game = {
     this.updateBodies(dt);
     gear.update(dt);
     events.update(dt); this.teach();
-    if (this.corridor) this.corridor.update(dt);
+    if (this.corridor) this.corridor.update(dt, this.exploring ? camera.getWorldPosition(camWorld) : null);
     if (this.nextCorridor) this.nextCorridor.update(dt);
     for (const p of this.shaft) p.c.update(dt);
     this.applyCorridorLights();
@@ -1955,6 +1970,7 @@ const menu = createMenu({ scene, camera, audio, renderer });
 /** Hand the link to a friend: the phone's own share sheet, otherwise the clipboard. */
 async function share({ link, points, night }) {
   const text = tr(`I got ${points} points on night ${night} of DON'T LET IT IN. Same night, same people: beat me.`, `Hice ${points} puntos en la noche ${night} de DON'T LET IT IN. Te toca la misma noche y la misma gente: a ver si me ganas.`);
+  if (records.named) link += `&w=${records.name}`; // signed
   try { if (navigator.share) { await navigator.share({ text, url: link }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${text} ${link}`); menu.note(tr('LINK COPIED', 'LINK COPIADO')); } catch (e) { window.prompt(tr('Copy this link:', 'Copia este link:'), link); }
 }
@@ -1967,7 +1983,7 @@ menu.onAction = (action, value) => {
   else if (action === 'nextnight') game.start({ night: game.night + 1, dev: game.devRun });
   else if (action === 'resume') { menu.hide(); crew.show(true); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
-  else if (action === 'explore') { menu.hide(); game.exploring = true; } // walk out into the courtyard; B/Y brings the menu back
+  else if (action === 'explore') { menu.hide(); game.exploring = true; if (gear.has('gun')) gear.setWorn('gun', true, { silent: true }); if (game.board) game.board.refresh(); } // walk out into the courtyard; B/Y brings the menu back
   else if (action === 'exitvr') { const sess = renderer.xr.getSession(); if (sess) sess.end(); }
 };
 
@@ -2026,10 +2042,11 @@ function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
     const inPassage = headW.z > -4.4;
-    const lim = headW.z > -1.0 ? 0.78 : inPassage ? 1.1 : 4.0;
-    const dx = Math.max(-lim, Math.min(lim, headW.x)) - headW.x;
-    const dz = Math.max(-17.5, Math.min(0.82, headW.z)) - headW.z;
-    player.position.x += dx; player.position.z += dz;
+    const lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : 4.15;
+    let x = Math.max(-lim, Math.min(lim, headW.x)), z = Math.max(-17.6, Math.min(0.82, headW.z));
+    for (const [sx, sz, r] of (game.corridor && game.corridor.solids) || []) { const ex = x - sx, ez = z - sz, d = Math.hypot(ex, ez); if (d < r && d > 1e-4) { x = sx + ex / d * r; z = sz + ez / d * r; } }
+    player.position.x += x - headW.x; player.position.z += z - headW.z;
+    if (z < PATIO.gate && game.state === 'win' && !menu.visible) { player.position.z += PATIO.gate + 0.9 - z; game.pause(); } // through the gate: what now? (the same page as before)
     return;
   }
   const dx = Math.max(-CAB_LIMIT.x, Math.min(CAB_LIMIT.x, headW.x)) - headW.x;
@@ -2114,10 +2131,12 @@ function updateInput(dt) {
     if (game.exploring || camWorld.z < -1 || Math.abs(camWorld.x) > 1 || camWorld.z > 1) hands.room = null; else { hands.room = _room; _room.gap = Math.max(0, elev.doorR.position.x - 0.285); }
     hands.update(dt); gear.carry(dt); gear.vrUpdate(dt);
     for (const tip of hands.tips) {
+      if (tip && !menu.visible && game.board && game.board.poke(tip)) haptics.play('button', (hands.slots[hands.tips.indexOf(tip)].source || {}).handedness);
       if (tip && !menu.visible) gear.poke(tip);
       if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; const sl = hands.slots[hands.tips.indexOf(tip)]; game.pressClose(sl.source ? sl.source.handedness : undefined); }
     }
   }
+  if (game.board && !menu.visible) { if (renderer.xr.isPresenting) { for (const c of controllers) { if (!c.visible) continue; rayFrom(c); if (game.board.hover(raycaster)) break; } } else if (!TOUCH) { raycaster.setFromCamera(mouseAt, camera); game.board.hover(raycaster); } }
   elev.setHover(hover || game.dark()); // CLOSE glows on its battery when the power is out
   if (!renderer.xr.isPresenting) {
     gear.holdPC(dt);

@@ -58,6 +58,11 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - `src/player.js`: the night operator (olive shirt, wine vest and cap). `pose()` puts his head, body and arms where yours are; two-bone IK `reachArm()`. NOTE armL of a humanoid is on ITS RIGHT when it faces +Z. The mirror draws him (`poseYou()` in ev/mirror.js); on PC he holds a simple revolver prop.
    - `src/ev/ghosts.js`: `peek` (half a face at a room door), `line` (five backs), `self` (another elevator with you in it). They never attack. `features.ghosts` in progress.js, `events.ghosts()`; also in DEV > EVENTS. `line` and `self` need an empty floor and make one if the night has none. Drawn through `KINDS.mirror.double()`.
    - Test: tools/ghosts.py. Agreed as ideas, NOT started: the bride, the one on the ceiling, the child of the party, the gurney, the mimic.
+15. [DONE, untested on devices] Josh: "a beautiful courtyard when you get out, with leaderboards".
+   - `src/patio.js` rewritten: the courtyard of an old Mexican house before dawn. Built ONCE, light painted into vertex colours (`shine()`, `LAMPS`), kept in `K`; `buildPatio()` only makes a new parent. `solids` (what you walk into), `spots` (where the people you saved stand), `live` (sounds, board) from `game.win()`. Walking through the gate opens the win page. Fog there: `theme.haze`.
+   - `src/records.js` (localStorage `dlii-board`, `dlii-name`; three letters; a friend's score from a challenge link, `&w=ABC`) and `src/board.js` (the board: point, touch, click, tap). RECORDS page in menu.js for panel and phone.
+   - The list is PER DEVICE. A shared online one needs a server and Josh's own account somewhere: offered, not decided.
+   - Test: tools/patio.py.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"
