@@ -457,6 +457,7 @@ export function makeHumanoid(opts = {}) {
      * opts.grip = 'palm' rests a flat object on an open, upturned palm (a phone being looked at).
      */
     holdInHand(side, obj, opts = {}) {
+      obj.userData.hold = { side, opts };
       const arm = side === 'L' ? armL : armR, sn = side === 'L' ? -1 : 1;
       if (opts.grip === 'palm') {
         // flat object resting on an open palm turned up (phone, note): no fist, the hand faces the forearm's
@@ -482,6 +483,14 @@ export function makeHumanoid(opts = {}) {
       arm[key].add(obj);
       return obj;
     },
+    /** The hand is empty again: open, hanging the usual way (whatever was in it has to be out of it already). */
+    emptyHand(side) {
+      const arm = side === 'L' ? armL : armR, sn = side === 'L' ? -1 : 1;
+      for (const k of ['grip', 'gripArm', 'gripPalm']) if (arm[k]) { arm[k].removeFromParent(); arm[k] = null; }
+      arm.hand.geometry = handGeo(sn); arm.gripping = false; arm.hand.rotation.y = -sn * 1.35;
+    },
+    /** Things somebody took from this person: { hat: true, ... } (steal.js). */
+    lost: {},
   };
 }
 

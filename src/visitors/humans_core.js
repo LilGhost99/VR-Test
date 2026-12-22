@@ -38,13 +38,13 @@ human({
     const h = ctx.makeHumanoid(ctx.outfit(rng, { ...OFFICE_OUTFIT, jacket: false, female: false, hairStyle: 'side',
       hair: rng.pick([0x4a3424, 0x3a2a20, 0x6e4426]), glasses: 0x2a2622, glassesShape: 'square', watch: true, wear: ['pens'], sleeves: 'rolled',
       faceOpts: { age: 0.42, beard: null, brow: 'flat', lid: 1, tired: true, lips: 0, curl: 0, nose: 'straight', jaw: 'long', freckles: false } }));
-    h.holdInHand('R', briefcase());
+    const bag = briefcase(); bag.userData.thing = 'briefcase'; h.holdInHand('R', bag);
     const blink = makeBlinker(h, rng);
     return {
       object: h.root, h, speed: 1.2,
       update(dt, s) {
         blink(dt);
-        h.armR.shoulder.rotation.x *= 0.3; // heavy briefcase barely swings
+        if (!h.lost.briefcase) h.armR.shoulder.rotation.x *= 0.3; // heavy briefcase barely swings
         if (s.phase === 'wait') h.head.rotation.x = 0.25; // checks his watch / looks down
       },
     };

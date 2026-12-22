@@ -24,6 +24,7 @@ import { createGear } from './gearbox.js';
 import { TOUCH, how, tr, challenge, challengeLink } from './platform.js';
 import { createScore } from './score.js';
 import { createMobile } from './mobile.js';
+import { createSteal } from './steal.js';
 import { createGore } from './gore.js';
 import { sfx as gearSfx } from './sfx_gear.js';
 import { createEvents } from './events.js';
@@ -183,6 +184,7 @@ function useAt(x, y) {
   else if (hitsClose()) game.pressClose();
   else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
   else if (events.select(raycaster)) { /* phone, chain, fuses */ }
+  else if ((TOUCH || !gear.inHand('gun')) && steal.select(raycaster)) { /* somebody's hat... (PC with the revolver in hand: a click fires, use X) */ }
   else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // tap the torch
   else return false;
   return true;
@@ -195,7 +197,7 @@ const mobile = TOUCH ? createMobile({
   tap(x, y) { if (!renderer.xr.isPresenting) useAt(x, y); },
   act: {
     close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
-    light() { audio.init(); game.toggleFlash(); }, push() { pcPunch(); }, pause() { game.pause(); },
+    light() { audio.init(); game.toggleFlash(); }, push() { pcPunch(); }, take() { steal.use(centre().ray); }, pause() { game.pause(); },
     grab(down) { if (down) game.grabPhone(centre().ray); else game.dropPhone(); },
   },
   turned(p) { if (p) game.pause(); }, // held upright: wait
@@ -206,13 +208,14 @@ function shiftView() {
   const on = game.state === 'intro' && menu.visible, k = on ? innerWidth + 'x' + innerHeight : ''; if (k === shifted) return; shifted = k;
   if (on) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.235, innerHeight * 0.03, innerWidth, innerHeight); else camera.clearViewOffset();
 }
+const _ray = new THREE.Ray(), centreRay = () => { camera.getWorldPosition(_ray.origin); camera.getWorldDirection(_ray.direction); return _ray; };
 /** What the buttons need to know, every frame. */
 function mobileState() {
   shiftView();
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
   mobile.update({ menu: busy, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
-    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), jam: events.active === 'door', mult: game.score.mult, es: tr(0, 1) });
+    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
 const keys = new Set();
@@ -222,6 +225,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
   if (e.code === 'KeyQ' && !e.repeat) pcPunch();
+  if (e.code === 'KeyX' && !e.repeat && !renderer.xr.isPresenting && !menu.visible) steal.use(centre().ray); // take / give back / throw (steal.js)
   if (e.code === 'KeyF' && !e.repeat) { audio.init(); game.toggleFlash(); }
   if (e.code === 'KeyG' && !e.repeat) { audio.init(); game.toggleWorn('gun'); }
   if (e.code === 'KeyT' && !e.repeat) { audio.init(); game.toggleWorn('torch'); }
@@ -396,7 +400,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    events.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
+    steal.reset(); events.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = []; this.dropRiding();
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -1100,7 +1104,7 @@ const game = {
     if (this.passengers.filter((q) => q.state !== 'leaving').length >= PASSENGER_SPOTS.length) crew.makeRoom(); // the impostor never volunteers to get off
     const used = new Set(this.passengers.filter((p) => p.state !== 'leaving').map((p) => p.spot));
     const spot = Math.max(0, PASSENGER_SPOTS.findIndex((_, i) => !used.has(i)));
-    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0, react: v.react, rig: v.rig, run: v.run, ...(v.rig && { wp: v.walkPhase }) });
+    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0, react: v.react, seed: v.seed, def: v.def, rig: v.rig, run: v.run, ...(v.rig && { wp: v.walkPhase }) });
     crew.board(this.passengers[this.passengers.length - 1], v);
     this.callPhase(v, 'inside');
     this.visitor = null;
@@ -1205,7 +1209,7 @@ const game = {
       } else {
         if (p.state === 'walking') p.state = 'standing';
         if (p.state === 'standing' && !p.inst.ownsTransform) {
-          const want = touch.faceYaw(p) ?? crew.face(p) ?? Math.PI; // face the doors like everyone else (or whoever just poked them)
+          const want = touch.faceYaw(p) ?? steal.faceYaw(p) ?? crew.face(p) ?? Math.PI; // face the doors like everyone else (or whoever just poked them)
           o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 3);
         }
         if (p.caught && !p.inst.ownsTransform) o.rotation.y += angDiff(o.rotation.y, crew.face(p) ?? o.rotation.y) * Math.min(1, dt * 11); // spins round to it
@@ -1758,7 +1762,7 @@ const game = {
     if (!this.devRun && (!this.challenge || loadProgress().unlocked >= this.night)) completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
     audio.setDread(0);
     // everyone who rode down with you walks out into the night first
-    for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; if (!p.impostor) this.score.home(p.floors); this.passengerLeave(p); }
+    for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; if (!p.impostor) this.score.home(p.floors); steal.home(p); this.passengerLeave(p); }
     this.final = this.result(true);
     this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final });
   },
@@ -1802,7 +1806,7 @@ const game = {
 
   update(dt) {
     this.dtLast = dt;
-    events.before(); touch.before();
+    steal.before(); events.before(); touch.before(); // (the last overlay on is the first one off)
     audio.tickLater(dt); // game-time sound timers (not called while paused)
     this.t += dt; this.stateT += this.state === 'descending' ? dt * events.rate : dt; // (an event can hold the cabin between floors)
     // doors
@@ -1882,7 +1886,7 @@ const game = {
     crew.update(dt);
     this.updatePassengers(dt);
     this.updateReactions(dt);
-    touch.after(dt);
+    touch.after(dt); steal.after(dt);
     this.updateBodies(dt);
     gear.update(dt);
     events.update(dt); this.teach();
@@ -1911,6 +1915,8 @@ game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.
 game.helpPush = () => crew.push(); game.busyHelping = (p) => crew.helping(p);
 game.eventsOn = !DEBUG; // tests play without them unless they ask
 const touch = createTouch({ game, hands, gear, player, camera, haptics, closeHit: elev.closeHit, spots: PASSENGER_SPOTS, stopZ: STOP_Z, inVR: () => renderer.xr.isPresenting });
+const steal = createSteal({ game, camera, scene, hands, gear, flash, haptics, events, crew, touch, dispose: disposeObject, inVR: () => renderer.xr.isPresenting, menuOpen: () => menu.visible });
+game.stealApi = steal; // (crew.js and touch.js ask it)
 
 const menu = createMenu({ scene, camera, audio, renderer });
 /** Hand the link to a friend: the phone's own share sheet, otherwise the clipboard. */
@@ -2015,7 +2021,7 @@ const _palm = new THREE.Vector3(), _gq = new THREE.Quaternion();
 function updateInput(dt) {
   let hover = false;
   pokeCooldown -= dt;
-  gear.show(!menu.visible && !game.paused && !['intro', 'gameover'].includes(game.state));
+  gear.show(!menu.visible && !game.paused && !['intro', 'gameover'].includes(game.state)); steal.show(!menu.visible && !game.paused);
   const torchShown = flash.enabled && !menu.visible && !game.paused && !['intro', 'gameover', 'jumpscare'].includes(game.state);
   if (renderer.xr.isPresenting) {
     elev.closeHit.getWorldPosition(btnPos);
@@ -2055,8 +2061,8 @@ function updateInput(dt) {
       const id = 'c' + controllers.indexOf(c), pm = hands.palm && hands.palm(hand, _palm);
       if (!pm) c.localToWorld(_palm.set(0, -0.04, 0.05));
       const fresh = !!c.userData.squeeze && !c.userData.wasSq; c.userData.wasSq = !!c.userData.squeeze;
-      const sq = !!c.userData.squeeze && !game.paused, mine = events.grip(hand, _palm, sq);
-      if (gear.grip(hand, _palm, sq && !mine) || mine) { if (game.grabs.has(id)) game.grabEnd(id); } else if (c.userData.squeeze && !game.paused) {
+      const sq = !!c.userData.squeeze && !game.paused, own = steal.busy(hand), mine = events.grip(hand, _palm, sq && !own), box = gear.grip(hand, _palm, sq && !mine && !own);
+      if (box || mine || steal.grip(hand, _palm, sq && !mine && !box, raycaster.ray)) { if (game.grabs.has(id)) game.grabEnd(id); } else if (c.userData.squeeze && !game.paused) {
         if (game.grabs.has(id)) game.grabMove(id, _palm); else if (!game.grabStart(id, _palm) && fresh) game.grabFar(id, raycaster.ray, _palm);
       } else if (game.grabs.has(id)) game.grabEnd(id);
     }
@@ -2192,6 +2198,6 @@ if (DEBUG) {
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     lookNow: () => [yaw, pitch],
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, contact, gore, mobile, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, mobile, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

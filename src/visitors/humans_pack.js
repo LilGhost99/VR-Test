@@ -18,6 +18,16 @@ function faceCtl(ctx, h, extras = null, o = {}) {
   return faceLife(h, ctx.rng, o);
 }
 
+/** A name for what is in the hand (it can be taken: steal.js), and an arm that comes down by itself once it is gone. */
+const thing = (kind, o) => { o.userData.thing = kind; return o; };
+function hang(arm, side, dt) { const k = Math.min(1, dt * 4); arm.shoulder.rotation.y -= arm.shoulder.rotation.y * k; arm.shoulder.rotation.z += (0.07 * side - arm.shoulder.rotation.z) * k; arm.elbow.rotation.x += (-0.1 - arm.elbow.rotation.x) * k; }
+
+/** An arm that carries / holds something: rot = [shoulder x, elbow x, shoulder z]. Down when it is gone, back up smoothly when it is returned. */
+function carry(h, kind, arm, side, dt, rot) {
+  const K = h.back || (h.back = {}); if (h.lost[kind]) { K[kind] = 0; hang(arm, side, dt); return false; }
+  const k = K[kind] = Math.min(1, (K[kind] ?? 1) + dt * 1.4), e = k * k; arm.shoulder.rotation.x += (rot[0] - arm.shoulder.rotation.x) * e; arm.elbow.rotation.x += (rot[1] - arm.elbow.rotation.x) * e; if (rot[2] != null) arm.shoulder.rotation.z += (rot[2] - arm.shoulder.rotation.z) * e; return true;
+}
+
 /** Small natural head movement while waiting at the door. */
 function doorLook(h, s, k = 1) {
   h.head.rotation.y = (Math.sin(s.phaseT * 0.9) * 0.18 + Math.sin(s.phaseT * 2.3) * 0.04) * k;
@@ -48,7 +58,7 @@ human({
       object: h.root, h, speed: 1.0, waitTime: 2.8,
       update(dt, s) {
         fc.update(dt);
-        h.armR.shoulder.rotation.x = -0.25; h.armR.elbow.rotation.x = -0.9; // holding strap
+        carry(h, 'messenger', h.armR, 1, dt, [-0.25, -0.9]); // holding strap
         if (s.phase === 'wait') { // shy: looks down, glances up
           h.head.rotation.x = 0.28 - (Math.sin(s.phaseT * 1.1) > 0.6 ? 0.3 : 0);
           h.head.rotation.y = Math.sin(s.phaseT * 0.7) * 0.1;
@@ -124,7 +134,7 @@ human({
       faceOpts: { age: 1, eyeY: 17, browCss: '#a5a294', beard: null, brow: 'thick', lid: 1, cheek: 1, nose: 'hook', ears: 'big', jaw: 'long', curl: 0, irisCss: '#3e4e58' } };
     const h = ctx.makeHumanoid(o);
     const wood = 0x5a3c26, T = ctx.THREE;
-    h.holdInHand('R', propMesh([[new T.CylinderGeometry(0.013, 0.01, 0.82, 6), wood, 0, -0.33, 0.03], [[0.026, 0.026, 0.12], 0x6e4a2e, 0, 0.08, 0.035], [new T.CylinderGeometry(0.014, 0.014, 0.03, 6), 0x2a2622, 0, -0.735, 0.03]]));
+    h.holdInHand('R', thing('cane', propMesh([[new T.CylinderGeometry(0.013, 0.01, 0.82, 6), wood, 0, -0.33, 0.03], [[0.026, 0.026, 0.12], 0x6e4a2e, 0, 0.08, 0.035], [new T.CylinderGeometry(0.014, 0.014, 0.03, 6), 0x2a2622, 0, -0.735, 0.03]])));
     const fc = faceCtl(ctx, h, null, { glances: 0.6 });
     let breathT = 0;
     return {
@@ -133,8 +143,7 @@ human({
         fc.update(dt);
         if (s.moving) ctx.walkCycle(h, s.walkPhase, 0.7, { limp: true, stiff: true, armSwing: 0.1 });
         h.torso.rotation.x = 0.28; h.head.rotation.x = -0.22; // hunched, but looks ahead
-        h.armR.shoulder.rotation.x = -0.35 + (s.moving ? Math.sin(s.walkPhase) * 0.15 : 0);
-        h.armR.elbow.rotation.x = 0;
+        if (!carry(h, 'cane', h.armR, 1, dt, [-0.35 + (s.moving ? Math.sin(s.walkPhase) * 0.15 : 0), 0])) { h.torso.rotation.x += 0.08 + Math.sin(s.t * 2.3) * 0.02; h.hips.rotation.z += Math.sin(s.t * 1.6) * 0.02; } // not steady without it
         h.hips.position.y -= 0.04;
         if (s.phase === 'wait') {
           doorLook(h, s, 0.5);
@@ -230,10 +239,11 @@ human({
     phone.add(propMesh([[[0.075, 0.135, 0.012], 0x22231e, 0, -0.02, 0.006], [[0.02, 0.02, 0.004], 0x3a3a34, 0.02, 0.028, -0.001]]));
     const screen = new ctx.THREE.Mesh(new ctx.THREE.BoxGeometry(0.065, 0.115, 0.002), ctx.flat({ color: SCREEN })); screen.position.set(0, -0.02, 0.0125);
     phone.add(screen);
-    h.holdInHand('R', phone, { grip: 'palm' }); // lying on the open palm, screen toward his face
+    h.holdInHand('R', thing('phone', phone), { grip: 'palm' }); phone.userData.screen = screen; // lying on the open palm, screen toward his face
     // screen glow on the lower face: stepped bands of greenish pixels, strongest at the chin (no gradient)
     const glow = ['rgba(190,204,166,0.34)', 'rgba(190,204,166,0.22)', 'rgba(190,204,166,0.12)'];
     const fc = faceCtl(ctx, h, (g, w, hh) => {
+      if (h.lost.phone) return;
       g.fillStyle = glow[0]; g.fillRect(4, hh - 8, w - 8, 8);
       g.fillStyle = glow[1]; g.fillRect(4, hh - 14, w - 8, 6);
       g.fillStyle = glow[2]; g.fillRect(5, hh - 20, w - 10, 6);
@@ -245,7 +255,7 @@ human({
       object: h.root, h, speed: 0.9, waitTime: 3.0,
       update(dt, s) {
         fc.update(dt);
-        h.armR.shoulder.rotation.x = -0.35; h.armR.elbow.rotation.x = -1.75; h.armR.shoulder.rotation.z = -0.12; // phone up at chest height, screen toward the face
+        if (!carry(h, 'phone', h.armR, 1, dt, [-0.35, -1.75, -0.12])) return; // phone up at chest height, screen toward the face
         let down = 0.42;
         if (s.phase === 'wait') { lookUp = (s.phaseT % 2.6) < 0.7 ? 1 : 0; down = lookUp ? -0.02 : 0.42; } // glances up, then back down
         h.head.rotation.x += (down - h.head.rotation.x) * Math.min(1, dt * 7);
@@ -268,7 +278,7 @@ human({
       faceOpts: { age: 0.5, beard: 'stubble', brow: 'flat', cheek: 0, nose: 'wide', jaw: 'round', ears: 'mid', curl: 1, tired: true } };
     const h = ctx.makeHumanoid(o);
     const T = ctx.THREE, glass = 0x4a5a34;
-    h.holdInHand('L', propMesh([[new T.CylinderGeometry(0.031, 0.031, 0.13, 8), glass, 0, -0.055, 0], [new T.CylinderGeometry(0.012, 0.031, 0.04, 8), glass, 0, 0.03, 0], [new T.CylinderGeometry(0.012, 0.012, 0.055, 6), glass, 0, 0.077, 0], [new T.CylinderGeometry(0.0325, 0.0325, 0.06, 8), 0xa89a76, 0, -0.06, 0], [new T.CylinderGeometry(0.0335, 0.0335, 0.014, 8), 0x7a3a34, 0, -0.045, 0]]));
+    h.holdInHand('L', thing('bottle', propMesh([[new T.CylinderGeometry(0.031, 0.031, 0.13, 8), glass, 0, -0.055, 0], [new T.CylinderGeometry(0.012, 0.031, 0.04, 8), glass, 0, 0.03, 0], [new T.CylinderGeometry(0.012, 0.012, 0.055, 6), glass, 0, 0.077, 0], [new T.CylinderGeometry(0.0325, 0.0325, 0.06, 8), 0xa89a76, 0, -0.06, 0], [new T.CylinderGeometry(0.0335, 0.0335, 0.014, 8), 0x7a3a34, 0, -0.045, 0]])));
     const flush = 'rgba(150,54,40,0.3)';
     const fc = faceCtl(ctx, h, (g, w) => { // flushed cheeks and nose
       g.fillStyle = flush; g.fillRect(5, 21, 5, 3); g.fillRect(w - 10, 21, 5, 3); g.fillRect(w / 2 - 3, 21, 6, 4);
@@ -281,7 +291,7 @@ human({
         const sw = Math.sin(s.t * 1.3) * 0.09 + Math.sin(s.t * 0.7) * 0.05;
         h.hips.rotation.z = sw; h.hips.position.x = sw * 0.25;
         h.head.rotation.z = -sw * 1.2; h.head.rotation.x = 0.12;
-        h.armL.shoulder.rotation.z = -0.15; h.armL.elbow.rotation.x = -0.3;
+        carry(h, 'bottle', h.armL, -1, dt, [h.armL.shoulder.rotation.x, -0.3, -0.15]);
         if (s.phase === 'wait') h.head.rotation.y = Math.sin(s.phaseT * 0.5) * 0.25;
         humT -= dt;
         if (humT < 0 && s.phase !== 'jumpscare') { humT = rng.range(4, 7); ctx.audio.hum(h.root.position, 2.2, rng.range(150, 190)); }

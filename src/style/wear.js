@@ -6,19 +6,21 @@ import { mat } from '../psx.js';
 /** Merge parts into one mesh. part = [shape, colour, x, y, z, rx, ry, rz]; shape = [w, h, d] box or a geometry (disposed). */
 export function propMesh(parts, opts = {}) {
   const P = [], C = [], col = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
-  for (const [shape, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0] of parts) {
+  const items = [];
+  for (const part of parts) {
+    const [shape, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0] = part, a = P.length / 3;
     let g = Array.isArray(shape) ? new THREE.BoxGeometry(...shape) : shape;
     if (g.index) { const n = g.toNonIndexed(); g.dispose(); g = n; }
     g.applyMatrix4(m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one));
     const p = g.attributes.position; col.set(color);
     for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); C.push(col.r, col.g, col.b); }
-    g.dispose();
+    g.dispose(); if (part.item) { const l = items[items.length - 1]; if (l && l.kind === part.item && l.b === a) l.b = P.length / 3; else items.push({ kind: part.item, a, b: P.length / 3 }); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.computeVertexNormals();
-  return new THREE.Mesh(g, mat({ vertexColors: true, ...opts }));
+  const me = new THREE.Mesh(g, mat({ vertexColors: true, ...opts })); if (items.length) me.userData.items = items; return me; // (which triangles are which thing: steal.js)
 }
 const dim = (hex, k) => { const c = new THREE.Color(hex).multiplyScalar(k); return c.getHex(); };
 
@@ -49,7 +51,7 @@ export function wearParts(list, on) {
   const nrm = (y, u) => { const a = on(y, u, 0), b = on(y, u, 0.05); return [b[0] - a[0], b[1] - a[1] + 1e-5, b[2] - a[2]]; };
   const path = (pts, off) => pts.map(([y, u, o = off]) => [on(y, u, o), nrm(y, u)]);
   for (const it of list) {
-    const k = typeof it === 'string' ? it : it.kind, c = it.color;
+    const k = typeof it === 'string' ? it : it.kind, c = it.color, n0 = out.length;
     if (k === 'messenger') { // strap from the right shoulder to the left hip, both sides, bag on the hip
       const leather = c ?? 0x4a3426, strap = dim(leather, 0.7);
       out.push([band(path([[0.604, 0.70, 0.004], [0.59, 0.665, 0.005], [0.565, 0.63, 0.006], [0.48, 0.58], [0.38, 0.53], [0.27, 0.46], [0.16, 0.385], [0.06, 0.32]], 0.007), 0.032), strap]);
@@ -87,6 +89,7 @@ export function wearParts(list, on) {
       out.push([[0.018, 0.16, 0.022], 0x8a6a3e, -0.19, 0.05, 0.065], [[0.022, 0.03, 0.09], 0x6a6a62, -0.19, 0.135, 0.075], [[0.014, 0.1, 0.014], 0x8a3a30, 0.19, 0.09, 0.05], [[0.014, 0.08, 0.02], 0x6a6a62, 0.19, 0.08, 0.0]);
     } else if (k === 'hipflask') { const p = on(0.05, 0.22, 0.02); out.push([[0.03, 0.1, 0.07], 0x8a8a7c, p[0], p[1] - 0.02, p[2]]); }
     else if (k === 'patch') out.push([band(path(it.pts, it.off ?? 0.004), it.w, 0.003), it.color]);
+    if (k !== 'patch') for (let i = n0; i < out.length; i++) out[i].item = k;
   }
   return out;
 }
