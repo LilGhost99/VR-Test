@@ -29,7 +29,8 @@ async def main():
         for i, want in WANT.items():
             r = await pg.evaluate(JS, [i, 77]); more = [await pg.evaluate(JS, [i, s]) for s in range(1, int(os.environ.get('SEEDS', '3')))]
             for q in more:
-                r['max'], r['who'] = max((r['max'], r['who']), (q['max'], q['who'])); r['leave'] = max(r['leave'] or 99, q['leave'] or 99); ok = r['max'] < -1.06 and all(r['marks'].get(k, 0) > 25 for k in want) and r['leave'] and r['leave'] < 5.4
+                r['max'], r['who'] = max((r['max'], r['who']), (q['max'], q['who'])); r['leave'] = max(r['leave'] or 99, q['leave'] or 99)
+            ok = r['max'] < -1.06 and all(r['marks'].get(k, 0) > 25 for k in want) and r['leave'] and r['leave'] < 5.4
             if i == 'smiler': ok = ok and r['drew'] and all(q['drew'] for q in more) # the smile in the breath gets finished in time
             if 'shots' in sys.argv: await pg.evaluate("(() => { DBG.renderer.setPixelRatio(1); const c = DBG.camera; c.position.z = 0.05; c.fov = 62; c.updateProjectionMatrix(); DBG.look(0, -0.12); c.position.z = 0; c.fov = 70; c.updateProjectionMatrix(); })()"); await pg.screenshot(path=os.path.join(OUT, f'glass_{i}.png'))
             check(i, ok, r)

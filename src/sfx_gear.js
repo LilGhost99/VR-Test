@@ -18,5 +18,7 @@ export const sfx = {
   cylShut() { const s = go(0.7); if (!s) return; const [o, t] = s; tick(o, t + 0.09, 1700, 1, 0.035); tick(o, t + 0.1, 3400, 0.9); audio._tone(o, t + 0.09, 0.08, { type: 'triangle', f: 340, f2: 240, a: 0.001, vol: 0.12 }); },
   round() { const s = go(0.55); if (!s) return; const [o, t] = s; audio._noise(o, t, 0.08, { type: 'bandpass', f: 1500, f2: 2500, q: 2, a: 0.02, vol: 0.4 }); tick(o, t + 0.09, 2700, 0.9); audio._tone(o, t + 0.09, 0.05, { type: 'triangle', f: 1900, vol: 0.05, a: 0.001 }); },
   brass(p, k = 1) { const s = go(0.35 * k, p); if (!s) return; const [o, t] = s; const f = 3600 + Math.random() * 1500; audio._tone(o, t, 0.13, { type: 'sine', f, a: 0.001, vol: 0.22 }); audio._tone(o, t, 0.07, { type: 'sine', f: f * 1.51, a: 0.001, vol: 0.1 }); },
+  pat(p, glass) { // knuckles against the wall / the pane
+    const s = go(glass ? 0.5 : 0.4, p); if (!s) return; const [o, t] = s; audio._noise(o, t, 0.05, { f: glass ? 900 : 380, a: 0.002, vol: 0.9 }); audio._tone(o, t, 0.09, { type: 'triangle', f: glass ? 610 : 170, f2: glass ? 540 : 120, a: 0.002, vol: glass ? 0.12 : 0.2 }); },
   no() { const s = go(0.4); if (!s) return; const [o, t] = s; tick(o, t, 700, 0.8, 0.04); },
 };

@@ -395,6 +395,30 @@ function trackBones(h, s, J) {
 }
 const _off = new THREE.Vector3();
 
+// ---------------------------------------------------------------- hands stay on this side of the walls
+// The cabin's inner faces. The real hand can go anywhere; the one you see stops at the surface and slides along it.
+const ROOM = { x: 0.985, back: 0.985, wall: -0.968, door: -1.036, outer: -1.115, post: 0.49, top: 2.08, ceil: 2.385 };
+/** Push point p (radius r) out of the walls. gap: half the width the doors leave open; out: that hand is already through the doorway. */
+function keepIn(p, r, gap, out, add) {
+  let x = 0, y = 0, z = 0;
+  if (p.y < r) y = r - p.y; else if (p.y > ROOM.ceil - r) y = ROOM.ceil - r - p.y;
+  if (out && p.z < ROOM.wall) {
+    if (p.z > ROOM.outer) { const lim = Math.max(0, gap - r); if (Math.abs(p.x) > lim) x = Math.sign(p.x) * lim - p.x; if (p.y > ROOM.top - r) y = ROOM.top - r - p.y; }
+  } else {
+    if (Math.abs(p.x) > ROOM.x - r) x = Math.sign(p.x) * (ROOM.x - r) - p.x;
+    if (p.z > ROOM.back - r) z = ROOM.back - r - p.z;
+    const face = (Math.abs(p.x) < ROOM.post && p.y < ROOM.top ? ROOM.door : ROOM.wall) + r;
+    if (p.z < face) {
+      const over = Math.abs(p.x) - (gap - r);
+      if (gap > r * 2 && over <= 0 && p.y < ROOM.top - r) { /* through the open doors */ }
+      else if (gap > r * 2 && over < 0.06 && p.y < ROOM.top - r) x = -Math.sign(p.x) * over; // round the edge of a door
+      else z = face - p.z;
+    }
+  }
+  add.x += x; add.y += y; add.z += z; p.x += x; p.y += y; p.z += z;
+}
+const _q = new THREE.Quaternion(), _l = new THREE.Vector3(), _w1 = new THREE.Vector3();
+
 export function createHands(renderer, parent) {
   const slots = [];
   for (let i = 0; i < 2; i++) {
@@ -421,6 +445,30 @@ export function createHands(renderer, parent) {
   const tipPos = [new THREE.Vector3(), new THREE.Vector3()], _p = new THREE.Vector3();
   // what each hand's controller carries: { side, obj, pos, tracked, pose } — the pistol (right), the flashlight (left)
   const held = { left: null, right: null }, reach = { left: 0, right: 0 };
+  const push = { left: new THREE.Vector3(), right: new THREE.Vector3() }, through = { left: false, right: false }, touching = { left: 0, right: 0 };
+  /** After the pose: move the visible hand (and what it holds) back to this side of the walls. */
+  function contain(api, side, slot, mine) {
+    const add = push[side], root = slot.model.root, rig = slot.model.rig, room = api.walls ? api.room : null, was = add.lengthSq() > 1e-6;
+    root.position.set(0, 0, 0); if (mine && mine.obj.parent === slot.grip) mine.obj.position.copy(mine.pos);
+    add.set(0, 0, 0); if (!room) { through[side] = false; return; }
+    root.updateWorldMatrix(true, true);
+    const gap = room.gap || 0, P = _w1.setFromMatrixPosition(rig.palm.matrixWorld);
+    if (gap < 0.05) through[side] = false; else if (P.z > -1.0) through[side] = false; else if (P.z < -1.06 && Math.abs(P.x) < gap) through[side] = true;
+    const out = through[side];
+    for (let it = 0; it < 2; it++) {
+      for (let i = 0; i < 4; i++) { const f = rig.f[i]; keepIn(_l.setFromMatrixPosition(f[2].matrixWorld).add(add), 0.022, gap, out, add); keepIn(_l.setFromMatrixPosition(f[1].matrixWorld).add(add), 0.024, gap, out, add); keepIn(_l.setFromMatrixPosition(f[0].matrixWorld).add(add), 0.026, gap, out, add); }
+      keepIn(_l.setFromMatrixPosition(slot.model.indexTip.matrixWorld).add(add), 0.006, gap, out, add);
+      keepIn(_l.setFromMatrixPosition(rig.t[2].matrixWorld).add(add), 0.02, gap, out, add);
+      keepIn(_l.setFromMatrixPosition(rig.t[1].matrixWorld).add(add), 0.024, gap, out, add); keepIn(_l.setFromMatrixPosition(rig.fore.matrixWorld).add(add), 0.034, gap, out, add); keepIn(_l.setFromMatrixPosition(rig.palm.matrixWorld).add(add), 0.046, gap, out, add);
+      if (mine && mine.obj.parent === slot.grip && mine.obj.userData.solid) { mine.obj.updateWorldMatrix(false, false); for (const [x, y, z, r] of mine.obj.userData.solid) keepIn(_l.set(x, y, z).applyMatrix4(mine.obj.matrixWorld).add(add), r, gap, out, add); }
+    }
+    if (add.lengthSq() > 1e-8) {
+      root.parent.getWorldQuaternion(_q).invert(); _l.copy(add).applyQuaternion(_q); root.position.copy(_l);
+      if (mine && mine.obj.parent === slot.grip) { slot.grip.getWorldQuaternion(_q).invert(); mine.obj.position.copy(mine.pos).add(_l.copy(add).applyQuaternion(_q)); }
+      root.updateWorldMatrix(false, true);
+    }
+    const on = add.lengthSq() > 1e-6; if (on && !was && touching[side] <= 0 && api.onWall) api.onWall(side, rig.f[1][1].getWorldPosition(_w1), add); if (on) touching[side] = 0.25;
+  }
   const slotOf = (side) => slots.find((q) => q.source && q.source.handedness === side && q.model && q.model.root.visible) || null;
   return {
     slots,
@@ -440,6 +488,14 @@ export function createHands(renderer, parent) {
     tips: [null, null],
     /** World position of the middle of the palm (a new Vector3, or `out`), null when that hand is absent. */
     palm(side, out = new THREE.Vector3()) { const q = slotOf(side); return q ? q.model.rig.palm.getWorldPosition(out) : null; },
+    /** What the hands can't go through: { gap } (half the open width between the doors), or null outside the cabin. */
+    room: { gap: 0 }, walls: true, // (walls = false: tests)
+    /** (side, world point, push): the visible hand just met a wall. */
+    onWall: null,
+    /** How far the visible hand is held back from the real one (world). */
+    push,
+    /** Where the real hand is, walls or not (pushing a door: the arm keeps going). */
+    rawPalm(side, out = new THREE.Vector3()) { const p = this.palm(side, out); return p ? p.sub(push[side]) : null; },
     /** World position of the front of the hand: the knuckles of a fist, the middle of an open hand's fingers. */
     knuckles(side, out = new THREE.Vector3()) { const q = slotOf(side); return q ? q.model.rig.f[1][1].getWorldPosition(out) : null; },
     /** Which held object (or null) a hand carries: what sticks out in front of the fist when you hit with it. */
@@ -452,7 +508,8 @@ export function createHands(renderer, parent) {
       slots.forEach((slot, i) => {
         this.tips[i] = null;
         if (!slot.source || !slot.model) return;
-        const side = slot.source.handedness, mine = held[side], model = slot.model;
+        const side = slot.source.handedness, mine = held[side], model = slot.model; if (!push[side]) return;
+        touching[side] -= dt;
         const carry = () => {
           if (mine.obj.parent !== slot.grip) { slot.grip.add(mine.obj); mine.obj.position.copy(mine.pos); mine.obj.rotation.set(0, 0, 0); }
           mine.slot = slot;
@@ -464,7 +521,7 @@ export function createHands(renderer, parent) {
           const J = slot.xrHand.joints || {};
           model.root.visible = model.track(J);
           const tip = J['index-finger-tip'];
-          if (model.root.visible) { tip.getWorldPosition(tipPos[i]); this.tips[i] = tipPos[i]; }
+          if (model.root.visible) { contain(this, side, slot, mine); tip.getWorldPosition(tipPos[i]).add(push[side]); this.tips[i] = tipPos[i]; } else push[side].set(0, 0, 0);
         } else {
           if (model.root.parent !== slot.grip) { slot.grip.add(model.root); model.reset(); }
           model.root.visible = true;
@@ -474,6 +531,7 @@ export function createHands(renderer, parent) {
           if (mine) carry();
           const near = !!this.pointAt && model.rig.palm.getWorldPosition(_p).distanceTo(this.pointAt) < 0.28;
           model.drive(model.want({ trigger: trig, squeeze: sq, thumb, touch: !!(b[0] && b[0].touched), hold: mine && mine.obj.visible ? mine.pose : null, at: mine && mine.pos, point: near, reach: reach[side] || 0 }), dt);
+          contain(this, side, slot, mine);
           model.indexTip.getWorldPosition(tipPos[i]); this.tips[i] = tipPos[i];
         }
       });

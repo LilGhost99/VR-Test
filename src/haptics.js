@@ -28,6 +28,7 @@ const PATTERNS = {
   shutHard: () => [[1, 70], [0.4, 90]],
   grab: () => [[0.4, 45], [0.15, 60]],
   touch: () => [[0.16, 25]],                                       // a hand laid on somebody, the same whoever it is
+  wall: () => [[0.12, 18]],                                        // the hand meets a wall or a door
   hit: (k) => [[0.35 + 0.65 * k, 45 + 35 * k], [0.15 + 0.2 * k, 60]], // k = how fast the fist was; never who it met
   heartbeat: (k) => [[0.55 * k, 90], [0, 150], [0.36 * k, 80]], // second thud 0.24 s after the first, like audio.heartbeat
   liftStart: () => [[0.5, 130], [0.35, 200], [0.22, 250], [0.12, 300]],

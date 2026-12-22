@@ -263,23 +263,23 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addBackground(h);
     addTitle('HOW TO PLAY', 0.39, 0.085, '#d23a1a');
     addText([
-      { text: 'The doors open. Someone walks toward you.', size: 0.03, gap: 0.02 },
-      { text: 'Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
+      { text: 'Someone walks up to the doors. Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
       { text: 'If it is NOT human, press CLOSE.', size: 0.034, color: '#ff8a1e', glow: '#802000', gap: 0.015 },
       { text: 'CLOSE: touch it, or point + pull the trigger', size: 0.029, color: '#b8ada0' },
       { text: 'Left stick: walk     Right stick: turn', size: 0.029, color: '#b8ada0' },
       { text: 'B / Y: pause         (PC: WASD, click, Esc)', size: 0.029, color: '#b8ada0' },
-      { text: 'Your hands push and hit people (PC: right click, Q)', size: 0.027, color: '#b8ada0', gap: 0.01 },
-      { text: 'From NIGHT 2: open the RED BOX. KEEP THE GRIP SQUEEZED', size: 0.027, color: '#b8ada0' },
-      { text: 'to hold the revolver; let go and it drops in the holster. A', size: 0.027, color: '#b8ada0' },
-      { text: 'opens it, bring it the rounds, A shuts it. (PC: click, R, G)', size: 0.027, color: '#b8ada0' },
-      { text: 'Grip at your hip draws it. At your chest: the light (PC: T)', size: 0.027, color: '#b8ada0' },
-      { text: 'Someone inside is wrong? Shoot (trigger), drag it out.', size: 0.027, color: '#b8ada0', gap: 0.01 },
-      { text: 'From NIGHT 4: the power fails. The flashlight is in the', size: 0.027, color: '#b8ada0' },
-      { text: 'box too: X on the left controller (PC: F).', size: 0.027, color: '#b8ada0', gap: 0.01 },
-      { text: 'Passengers get off where they live. They can be wrong. Or lie.', size: 0.027, color: '#b8ada0' },
-      { text: 'Look closely. Some of them are very good at it.', size: 0.027, color: '#a33', bold: false },
-    ], 0.012, 0.66);
+      { text: 'Your hands push and hit people (PC: right click, Q)', size: 0.0255, color: '#b8ada0', gap: 0.01 },
+      { text: 'From NIGHT 2: open the RED BOX. KEEP THE GRIP SQUEEZED', size: 0.0255, color: '#b8ada0' },
+      { text: 'to hold the revolver; let go and it drops in the holster. A', size: 0.0255, color: '#b8ada0' },
+      { text: 'opens it, bring it the rounds, A shuts it. (PC: click, R, G)', size: 0.0255, color: '#b8ada0' },
+      { text: 'Grip at your hip draws it. At your chest: the light (PC: T)', size: 0.0255, color: '#b8ada0' },
+      { text: 'Someone inside is wrong? Shoot it. When the doors open, point', size: 0.0255, color: '#d8c39a' },
+      { text: 'at the body, squeeze a grip, throw it out, let go. (PC: hold E)', size: 0.0255, color: '#d8c39a', gap: 0.01 },
+      { text: 'From NIGHT 4: the power fails. The flashlight is in the', size: 0.0255, color: '#b8ada0' },
+      { text: 'red box: X (PC: F). Weak battery? Its place in the box charges it.', size: 0.0255, color: '#b8ada0', gap: 0.01 },
+      { text: 'Passengers get off where they live. They can be wrong. Or lie.', size: 0.0255, color: '#b8ada0' },
+      { text: 'Look closely. Some of them are very good at it.', size: 0.0255, color: '#a33', bold: false },
+    ], 0.0085, 0.66);
     addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4 });
   }
 
@@ -334,7 +334,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, 0.0, cycle('ammo', [true, false]));
     row('EVENTS', { normal: 'NORMAL', none: 'NEVER' }[dev.events] || dev.events.toUpperCase() + ', ALWAYS', 0.28, -0.1, cycle('events', ['normal', ...KIND_NAMES, 'none']));
     row('READY GEAR', dev.ready ? 'IN HAND, LOADED' : 'IN THE BOX', -0.28, -0.1, cycle('ready', [true, false]));
-    row('PASSENGERS', { normal: 'NORMAL', busy: 'BUSY, ALWAYS', none: 'QUIET' }[dev.crew], 0, -0.2, cycle('crew', ['normal', 'busy', 'none']), 0.62);
+    row('PASSENGERS', { normal: 'NORMAL', busy: 'BUSY, ALWAYS', none: 'QUIET' }[dev.crew], -0.28, -0.2, cycle('crew', ['normal', 'busy', 'none']));
+    row('FLASHLIGHT', dev.battery ? 'BATTERY RUNS DOWN' : 'NEVER RUNS DOWN', 0.28, -0.2, cycle('battery', [true, false]));
     addButton('START TEST', -0.305, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.11 });
     addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07 });
   }

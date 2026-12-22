@@ -55,3 +55,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 `crew.py` (passengers, `src/crew.js`): stages every scene, then plays whole random runs checking each frame that nobody is in moving doors, walls or stuck. `RUNS=12` for more runs, `RUNS=0` for the scenes only, `python3 crew.py runs` for the runs only. Run it after touching passengers, doors or the schedule.
 
 `glass.py` (marks on the windows, `src/glass.js` + `src/contact.js`): rejects every monster at the door at real speed and checks, vertex by vertex, that no part of it comes through the shut doors, that it leaves its own kind of mark before the cabin goes, and the cost per frame. `python3 glass.py shots` also saves the windows. Run it after touching a monster's door attack.
+
+`feel.py` (hands against walls vertex by vertex, hanging chain, battery, dragging bodies out with a VR hand, blood): `ALL PASS`. `python3 feel.py shots` renders `out/feel_*.png`.

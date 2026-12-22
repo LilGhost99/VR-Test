@@ -21,6 +21,8 @@ import { createContact } from './contact.js';
 import { createCrew } from './crew.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
+import { createGore } from './gore.js';
+import { sfx as gearSfx } from './sfx_gear.js';
 import { createEvents } from './events.js';
 import { DEV, devFeatures, devSchedule } from './dev.js';
 
@@ -206,6 +208,7 @@ window.addEventListener('resize', () => {
 const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]];
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
 const DESCENT_TIME = [0, 4.5, 5.7, 6.8]; // seconds for a ride of 1 / 2 / 3 storeys
+const _bc = new THREE.Vector3(), _room = { gap: 0 };
 const DOOR_FACE_Z = -1.105;   // outer face of the closed doors: nothing outside may cross it
 const visBox = new THREE.Box3(), _cv = new THREE.Vector3();
 /** Shortest signed angle from a to b, always in [-PI, PI] (JS % keeps the sign, which made people spin the long way). */
@@ -241,6 +244,7 @@ const FOG_DARK = new THREE.Color(0x040403), _hp = new THREE.Vector3();
 const DARK = { hemi: 0.1, cabin: 0.17, spill: 0.1 };
 
 const game = {
+  tipped: {},
   state: 'intro', floor: START_FLOOR, t: 0, stateT: 0,
   corridor: null, visitor: null, schedule: [], passengers: [],
   stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0, home: 0, lost: 0 },
@@ -350,7 +354,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    events.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gear.reset(this.features); touch.reset();
+    events.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = []; this.dropRiding();
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -413,6 +417,9 @@ const game = {
   toggleFlash() {
     if (!flash.enabled || this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
     if (!gear.has('torch')) { gear.nag(); return false; } // still in the box: its lamp blinks
+    if (flash.charge < 0.01) { // dead: a smack gets a few more seconds out of it (VR: shaking it does too)
+      if (!flash.on) flash.set(true); flash.jolt(); haptics.play('dry', 'left'); return flash.on;
+    }
     flash.toggle(); haptics.play('dry', 'left'); return flash.on;
   },
   /** Holster / draw the revolver, clip the torch to the chest / take it. */
@@ -494,7 +501,7 @@ const game = {
 
   /** How lit a person / thing is by the flashlight. Eyes level; the chest counts for a bit less. */
   litOf(inst) {
-    if (!flash.on || !flash.enabled) return 0;
+    if (flash.level < 0.15 || !flash.enabled) return 0;
     if (inst.h && inst.h.head) inst.h.head.localToWorld(_hp.set(0, 0.12, 0));
     else { inst.object.getWorldPosition(_hp); _hp.y += 1.4; }
     const face = flash.lit(_hp); _hp.y -= 0.4;
@@ -508,7 +515,7 @@ const game = {
       if (!r) return;
       if (active || r.k > 0.01) applyReact(r, inst.h, dt, active);
       const h = inst.h;
-      if (!active || r.k < 0.3 || !flash.on || !h || !h.face || !h.face.mesh.visible) return;
+      if (!active || r.k < 0.3 || flash.level <= 0 || !h || !h.face || !h.face.mesh.visible) return;
       if (r.kind === 'shine') { if (!shiner || r.lit > shiner.lit) { shiner = r; r.h = h; } r.shown = true; }
       else if (r.kind !== 'blank' && r.kind !== 'hate' && (!squinter || r.lit > squinter.lit)) { squinter = r; r.h = h; }
     };
@@ -1230,7 +1237,7 @@ const game = {
     // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
     if (this.state !== 'descending') { this.cabin(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') this.cabin(1); }, 60); }
     this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
-    if (events.shoot(ray)) return 'roof';
+    if (events.shoot(ray)) { gore.spurt(events.KINDS.roof.head(new THREE.Vector3()), new THREE.Vector3(0, -1, 0)); return 'roof'; }
     return this.tryKick(ray);
   },
 
@@ -1245,10 +1252,10 @@ const game = {
     const eh = ray.intersectObjects(envObjs, true).find((x) => x.object !== elev.closeHit && vis(x.object) && !(x.object.material && x.object.material.visible === false));
     if (ph && (!eh || ph.distance <= eh.distance + 0.02) && ph.distance < 6) {
       const who = people.find((q) => { for (let o = ph.object; o; o = o.parent) if (o === q.o) return true; return false; });
-      if (who && who.p) { this.shotPassenger(who.p, ph.point, ray.ray.direction.clone()); return who.p.impostor ? 'impostor' : 'human'; }
+      if (who && who.p) { this.shotPassenger(who.p, ph.point, ray.ray.direction.clone(), ph.object); return who.p.impostor ? 'impostor' : 'human'; }
       if (who && who.b) {
         if (who.b.rd && who.b.rd.mode === 'sim') who.b.rd.impulse(ph.point, ray.ray.direction, 2.2);
-        audio.thud(ph.point, 0.3);
+        audio.thud(ph.point, 0.3); if ((who.b.holes = (who.b.holes || 0) + 1) < 4) gore.shot(ph.object, who.b.inst.object, ph.point, ray.ray.direction.clone(), who.b.impostor ? 'ichor' : 'blood', 0.45);
         return 'body';
       }
     }
@@ -1263,7 +1270,8 @@ const game = {
   },
 
   /** A passenger takes a bullet. Impostors unmask and shriek before they drop; people just drop. */
-  shotPassenger(p, point, dir) {
+  shotPassenger(p, point, dir, object = null) {
+    scene.updateMatrixWorld(); if (object) gore.shot(object, p.inst.object, point, dir, p.impostor ? 'ichor' : 'blood');
     const i = this.passengers.indexOf(p); if (i >= 0) this.passengers.splice(i, 1);
     this.autoCloseAt = null;
     const h = p.inst.h, hp = o3pos(p.inst.object);
@@ -1326,13 +1334,19 @@ const game = {
     for (const b of this.bodies) {
       if (!b.rd || b.rd.mode !== 'sim' || b.out) continue;
       const n = b.rd.nearest(pos);
-      if (n.d < 0.35 && (!best || n.d < best.d)) best = { b, i: n.i, d: n.d };
+      if (n.d < 0.45 && (!best || n.d < best.d)) best = { b, i: n.i, d: n.d };
     }
     if (!best) return false;
     for (const [k, g] of this.grabs) if (g.b === best.b) this.grabs.delete(k); // one hand per body
     best.b.rd.grab(best.i, pos);
     this.grabs.set(id, { b: best.b, i: best.i }); haptics.grab(grabHand(id));
     return true;
+  },
+  /** VR, standing up: point at the body and squeeze. It follows the hand's movement, amplified, so nobody has to crouch. */
+  grabFar(id, ray, palm) {
+    if (this.grabs.has(id) || !this.grabRay(id, ray)) return false;
+    const g = this.grabs.get(id); g.dirLocal = null; g.p0 = g.b.rd.particles[g.i].p.clone(); g.palm0 = palm.clone(); haptics.grab(grabHand(id));
+    this.grabMove(id, palm); return true;
   },
   /** Grab the body particle closest to a ray (within 2 m, ~0.3 m off the ray); it then stays at that distance. */
   grabRay(id, ray) {
@@ -1355,15 +1369,19 @@ const game = {
     this.grabs.set(id, { b: best.b, i: best.i, dist: Math.max(0.7, Math.min(1.4, best.t)), dirLocal: ray.direction.clone().applyQuaternion(q) });
     return true;
   },
-  grabMove(id, pos) { const g = this.grabs.get(id); if (g) g.b.rd.target.copy(pos); },
+  grabMove(id, pos) {
+    const g = this.grabs.get(id); if (!g) return; const T = g.b.rd.target;
+    if (!g.p0) { T.copy(pos); return; }
+    T.subVectors(pos, g.palm0).multiplyScalar(2.6).add(g.p0); T.y = Math.max(0.25, Math.min(1.1, T.y + 0.22)); // a little off the floor: less of it drags
+  },
   grabEnd(id) {
     const g = this.grabs.get(id); if (!g) return;
     this.grabs.delete(id);
     const rd = g.b.rd; if (!rd || rd.mode !== 'sim') return;
     const held = rd.particles[g.i].p;
     rd.release();
-    // let go of a body with part of it pushed through the open doors: its weight carries it out
-    if (this.doorsOpen() && held.z < DOOR_FACE_Z && !g.b.out) rd.slide(1.8);
+    // let go of a body at the open doors: a shove, and its weight carries it out
+    if (this.doorsOpen() && held.z < -0.6 && !g.b.out) { rd.slide(2.2); g.b.slides = 2; }
   },
   doorsOpen() { return this.doorT > 0.97 && ['open', 'opening', 'win'].includes(this.state); },
   /** Test helper: grab a body by the neck and haul it to the doorway, then let go (it slides out if the doors are open). */
@@ -1378,6 +1396,7 @@ const game = {
 
   updateBodies(dt) {
     if (this.sparkT > 0) { this.sparkT -= dt; if (this.sparkT <= 0) spark.visible = false; }
+    gore.update(dt);
     if (!this.bodies.length) return;
     // scripted drag (tests)
     const dd = this.dbgDrag;
@@ -1415,7 +1434,12 @@ const game = {
           for (const [k, q] of this.grabs) if (q.b === b) { q.b.rd.release(); this.grabs.delete(k); }
         }
       }
+      if (b.slides > 0 && !b.out && !(rd.slideT > 0) && this.doorsOpen() && rd.minZ() < -0.9) { b.slides--; rd.slide(1.4); } // it got stuck half way: once more
       rd.update(dt, { gap, obstacles, out: b.out });
+      gore.body(b.wet || (b.wet = {}), rd.center(_bc), b.impostor ? 'ichor' : 'blood', dt, rd.lastV < 0.0025 || rd.sleeping);
+      if (!b.out && b.t > 1.3 && this.doorsOpen() && !this.grabs.size && !(rd.slideT > 0) && !events.active && !(this.tipped.drag > 2) && this.tipped.dragAt !== this.floor) {
+        this.tipped.dragAt = this.floor; this.tipped.drag = (this.tipped.drag || 0) + 1; events.tip(renderer.xr.isPresenting || events.fakeVR ? 'DRAG IT OUT: AIM + GRIP' : 'DRAG IT OUT: HOLD E', 4);
+      }
       if (b.out && !b.far && this.doorT <= 0.001 && this.doorTarget === 0) { this.removeBody(b); continue; } // doors shut on it: gone
       // the impostor you shot but kept: two floors later it gets back up
       if (b.impostor && !b.out && b.floors >= 2 && this.state === 'descending' && this.stateT > 0.6) this.riseBody(b, 3.6);
@@ -1669,7 +1693,7 @@ const game = {
           this.autoCloseAt = null; this.setState('closing'); this.doorTarget = 0; audio.door(); break;
         }
         // empty floors and visitors who never reach the door: doors close by themselves
-        if (!this.visitor && this.autoCloseAt == null && this.stateT > 9 && !this.leaverInDoorway() && !this.bodyBusy()) { this.setState('closing'); this.doorTarget = 0; audio.door(); }
+        if (!this.visitor && this.autoCloseAt == null && this.stateT > (this.bodies.some((b) => !b.out) ? 18 : 9) && !this.leaverInDoorway() && !this.bodyBusy()) { this.setState('closing'); this.doorTarget = 0; audio.door(); }
         break;
       case 'closing':
         if (this.doorT <= 0) {
@@ -1707,6 +1731,12 @@ const game = {
 };
 window.GAME = game;
 gear = createGear({ scene, game, camera, elev, hands, gun, flash, haptics, renderer });
+const gore = createGore({ parent: elev.group, scene, elev });
+hands.onWall = (side, p) => { haptics.play('wall', side); gearSfx.pat(p, p.z < -0.98 && elev.glass.WIN.y0 < p.y && p.y < elev.glass.WIN.y1); };
+flash.onLow = (dead) => { // told once a night
+  const vrOn = renderer.xr.isPresenting || events.fakeVR, k = dead ? 'dead' : 'low'; haptics.play('dry', 'left'); if (game.tipped[k]) return; game.tipped[k] = true;
+  events.tip(dead ? (vrOn ? 'NO BATTERY: SHAKE IT' : 'NO BATTERY: TAP F') : 'LOW BATTERY: RED BOX', 3.5);
+};
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
 const contact = createContact({ game, glass: elev.glass, camera, haptics });
@@ -1847,9 +1877,10 @@ function updateInput(dt) {
       // squeeze at the supply box: its lid / an item. Near a body: grab it; it follows the hand until you let go
       const id = 'c' + controllers.indexOf(c), pm = hands.palm && hands.palm(hand, _palm);
       if (!pm) c.localToWorld(_palm.set(0, -0.04, 0.05));
+      const fresh = !!c.userData.squeeze && !c.userData.wasSq; c.userData.wasSq = !!c.userData.squeeze;
       const sq = !!c.userData.squeeze && !game.paused, mine = events.grip(hand, _palm, sq);
       if (gear.grip(hand, _palm, sq && !mine) || mine) { if (game.grabs.has(id)) game.grabEnd(id); } else if (c.userData.squeeze && !game.paused) {
-        if (game.grabs.has(id)) game.grabMove(id, _palm); else game.grabStart(id, _palm);
+        if (game.grabs.has(id)) game.grabMove(id, _palm); else if (!game.grabStart(id, _palm) && fresh) game.grabFar(id, raycaster.ray, _palm);
       } else if (game.grabs.has(id)) game.grabEnd(id);
     }
     if (pauseBtn && !pauseHeld) { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
@@ -1863,6 +1894,8 @@ function updateInput(dt) {
     if (cylBtn && !cylHeld) game.toggleCylinder();
     cylHeld = cylBtn;
     hands.pointAt = game.paused || menu.visible ? null : btnPos; // the index finger straightens near CLOSE
+    camera.getWorldPosition(camWorld);
+    if (game.exploring || camWorld.z < -1 || Math.abs(camWorld.x) > 1 || camWorld.z > 1) hands.room = null; else { hands.room = _room; _room.gap = Math.max(0, elev.doorR.position.x - 0.285); }
     hands.update(dt); gear.carry(dt); gear.vrUpdate(dt);
     for (const tip of hands.tips) {
       if (tip && !menu.visible) gear.poke(tip);
@@ -1974,6 +2007,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, contact, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, contact, gore, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

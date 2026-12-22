@@ -266,7 +266,7 @@ export function makeRagdoll(inst, opts = {}) {
       const vy = pt.p.y - pt.o.y;
       if (pt.p.y <= pt.r + 0.003) {
         // floor friction (the cabin floor is rubber-ish steel plate)
-        const fr = rd.slideT > 0 ? 0.9 : 0.65;
+        const fr = rd.slideT > 0 ? 0.9 : rd.pinned >= 0 ? 0.84 : 0.65; // (held by a hand it comes along easily)
         let vx = (pt.p.x - pt.o.x) * fr, vz = (pt.p.z - pt.o.z) * fr;
         if (!(rd.slideT > 0) && vx * vx + vz * vz < 0.0012 * 0.0012) vx = vz = 0; // static friction
         pt.o.x = pt.p.x - vx; pt.o.z = pt.p.z - vz;

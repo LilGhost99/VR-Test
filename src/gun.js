@@ -167,6 +167,7 @@ export function buildPistol() {
   flash.position.set(0, BORE, -0.188); flash.scale.setScalar(0.08); flash.visible = false; flash.renderOrder = 5;
   kick.add(flash);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, BORE, -0.183); kick.add(muzzle);
+  root.userData.solid = [[0, BORE, -0.18, 0.014], [0, BORE - 0.02, -0.06, 0.026]]; // what walls stop (hands.js)
 
   // ---- state ----
   // chamber k is under the hammer when top === k. Rounds always fill a run of neighbouring chambers, and shutting the

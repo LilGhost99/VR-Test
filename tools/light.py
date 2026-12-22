@@ -10,7 +10,7 @@ PORT = os.environ.get('PORT', '8123')
 
 HELP = r'''
 window.LT = {
-  step(n = 1) { for (let i = 0; i < n; i++) { DBG.camera.updateMatrixWorld(); DBG.updateInput(1/60); DBG.game.update(1/60); } },
+  step(n = 1) { for (let i = 0; i < n; i++) { DBG.flash.charge = 1; DBG.camera.updateMatrixWorld(); DBG.updateInput(1/60); DBG.game.update(1/60); } },
   lights() { let n = 0, s = 0; DBG.scene.traverseVisible(o => { if (o.isLight) { n++; if (o.isSpotLight) s++; } }); return { n, spot: s }; },
   normal() { const g = DBG.game; return g.power === 1 && !g.outage && Math.abs(DBG.hemi.intensity - 0.95) < 1e-6 && DBG.elev.light.color.getHex() === 0xd9dfc2; },
   until(fn, max = 60 * 60) { for (let i = 0; i < max; i++) { if (fn()) return true; this.step(); } return false; },

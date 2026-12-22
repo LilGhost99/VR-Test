@@ -13,6 +13,7 @@
 // Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
 // The debug page (tools) plays without events unless it asks: game.eventsOn = true (see tools/events.py).
+import { createChain, LEN } from './chain.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
 import { pixelText, pixelTextWidth } from './cabin/panel.js';
@@ -70,7 +71,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     force(dt) {
       let f = 0; door.hand = null;
       if (vr()) for (const side of ['left', 'right']) {
-        const p = hands.palm(side, v); if (!p) { door.last[side] = null; continue; }
+        const p = (hands.rawPalm ? hands.rawPalm(side, v) : hands.palm(side, v)); if (!p) { door.last[side] = null; continue; } // (the real hand: the visible one stops at the steel)
         const L = elev.doorL, R = elev.doorR, half = 0.285;
         // the palm on a panel (or hooked round its edge): the panel follows it, never the other way
         const s = Math.abs(p.x - L.position.x) < half + 0.06 ? -1 : Math.abs(p.x - R.position.x) < half + 0.06 ? 1 : 0;
@@ -136,8 +137,22 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const hatchFrame = build([['#3a3e36', 0.62, 0.03, 0.05, 0, -0.012, -0.235], ['#3a3e36', 0.62, 0.03, 0.05, 0, -0.012, 0.235], ['#3a3e36', 0.05, 0.03, 0.42, -0.285, -0.012, 0], ['#3a3e36', 0.05, 0.03, 0.42, 0.285, -0.012, 0], ['#010101', 0.53, 0.004, 0.43, 0, -0.004, 0]]);
   const hatchLid = build([['#565b4f', 0.535, 0.014, 0.425, 0, -0.016, 0], ['#6d7364', 0.42, 0.006, 0.03, 0, -0.025, -0.1], ['#6d7364', 0.42, 0.006, 0.03, 0, -0.025, 0.1], ['#8a5a1e', 0.2, 0.005, 0.05, 0, -0.026, 0]]);
   const chain = build([...Array.from({ length: 18 }, (_, i) => [i % 2 ? '#8b9184' : '#6d7364', i % 2 ? 0.014 : 0.006, 0.034, i % 2 ? 0.006 : 0.014, 0, -0.03 - i * 0.036, 0]), ['#7a2a20', 0.12, 0.03, 0.03, 0, -0.695, 0], ['#93392c', 0.12, 0.008, 0.034, 0, -0.68, 0]]);
-  chain.position.set(0.3, 0, 0); hatchAt.add(hatchFrame, hatchLid, chain);
-  const PULL = new THREE.Vector3(0.3, -0.695, 0);
+  chain.name = 'hatch-chain'; hatchAt.add(hatchFrame, hatchLid, chain);
+  const links = createChain(chain, new THREE.Vector3(0.3, 0, 0), (k) => sfx.chain(world(hatchAt), k)); // hangs by itself; drawn up over your head until it is needed
+  const PULL = new THREE.Vector3(), hold = new THREE.Vector3(), ballP = [0, 1, 2].map(() => ({ p: new THREE.Vector3(), r: 0.06, hand: true })), ballList = [];
+  let lastShake = 0, wasMoving = false;
+  /** Every frame, event or not. */
+  function hangChain(dt) {
+    if (!hatchAt.visible) return;
+    const open = roof.stage === 'open', moving = game.state === 'descending' && events.rate > 0.5, shake = game.doorShake || 0; let held = null;
+    if (shake > lastShake + 0.05) links.knock(0.25 + shake); lastShake = shake;
+    if (moving !== wasMoving) { wasMoving = moving; links.knock(0.22); }
+    ballList.length = 0;
+    camera.getWorldPosition(v); const b0 = ballP[2]; b0.p.copy(v); hatchAt.worldToLocal(b0.p); b0.p.y -= 0.02; b0.r = 0.24; b0.hand = false; ballList.push(b0);
+    if (vr()) ['left', 'right'].forEach((s, i) => { const p = hands.palm(s, v); if (!p) return; const l = hatchAt.worldToLocal(ballP[i].p.copy(p)); if (open && roof.held === s) held = hold.copy(l); else ballList.push(ballP[i]); });
+    if (held) { const d = held.length() ? v.copy(held).sub(v2.set(0.3, 0, 0)).length() : 0, max = LEN + (roof.pull || 0); if (d > max) held.sub(v2).setLength(max).add(v2); }
+    links.update(dt, { down: open, pull: open ? roof.pull || 0 : 0, held, moving }, ballList);
+  }
   // what looks in: a head hanging upside down and an arm that is too long
   const lurker = (() => {
     const g = new THREE.Group(), face = canvasTex(32, 32, (x) => {
@@ -217,7 +232,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const roof = {
     when: 'ride', ok: (e, i) => i >= 2, ready: () => riding(1.1),
     begin() { roof.t = 0; roof.stage = 'steps'; roof.open = 0; roof.n = 0; roof.openT = 0; roof.held = null; roof.pull = 0; sfx.stop(); audio.setMoving(false); game.flicker(0.6, 0.9); haptics.play('jam'); },
-    targets: () => (roof.stage === 'open' ? [{ id: 'chain', p: world(hatchAt, PULL.x, PULL.y, PULL.z), r: 0.2, tall: 0.35 }] : []),
+    targets: () => (roof.stage === 'open' ? [{ id: 'chain', p: hatchAt.localToWorld(links.handle(PULL).clone()), r: 0.22, tall: 0.35 }] : []),
     /** PC click / trigger: one pull. In VR the grip holds the handle and the arm does the pulling. */
     act(id, side, held) { if (held) { roof.held = side; roof.from = null; sfx.chain(world(hatchAt)); haptics.play('latch', side); } else { roof.yank(0.36); roof.pull = 0.16; } },
     release(side) { if (roof.held === side) roof.held = null; },
@@ -254,7 +269,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       return false;
     },
     pose() {
-      const o = roof.open; hatchLid.position.x = -o * 0.5; hatchLid.visible = o < 0.98; chain.position.y = -(roof.pull || 0); chain.rotation.z = Math.sin((roof.t || 0) * 2.1) * 0.03 * (o > 0 ? 1 : 0);
+      const o = roof.open; hatchLid.position.x = -o * 0.5; hatchLid.visible = o < 0.98;
       lurker.visible = roof.stage === 'open' && o > 0.25; if (!lurker.visible) return;
       const k = Math.min(1, roof.openT / 8) * Math.min(1, (o - 0.25) / 0.4), { hang, arm } = lurker.userData;
       hang.position.set(0.05 + Math.sin(roof.t * 0.9) * 0.02, 0.16 - 0.66 * k, 0); hang.rotation.z = Math.PI + Math.sin(roof.t * 1.3) * 0.12 + (Math.sin(roof.t * 5.3) > 0.93 ? 0.35 : 0);
@@ -309,6 +324,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
 
   const KINDS = { door, phone, roof, fuse };
 
+  let tipT = 0;
   const events = {
     rate: 1, fakeVR: false,
     hold: false,                     // PC: SPACE or the mouse held on the doors
@@ -332,7 +348,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     },
     reset(features = game.features) {
       events.stop(); const f = (features && features.events) || [], d = game.devRun && game.devRun.events, has = (k) => f.includes(k) || d === k;
-      phoneAt.visible = has('phone'); hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); // from the night they matter
+      phoneAt.visible = has('phone'); hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); links.reset(); tipT = 0; // from the night they matter
     },
     stop() { events.rate = 1; if (cur) { const c = cur; cur = null; curK = null; c.end(); } hush(); },
 
@@ -357,12 +373,17 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     robot() { const c = cur; if (!c || !c.targets) return; const q = c.targets()[0]; if (!q || q.id === 'hangup' || (events.botT = (events.botT || 0) + 1) % 30) return; c.act(q.id, undefined, false); },
     /** The doors can't get past this while they are jammed. */
     clampDoor(t) { return door.jam != null ? door.jam : t; },
+    /** A line of help in front of the eyes for a few seconds, when nothing else is going on. */
+    tip(text, s = 3.5) { if (cur) return false; ahead(text); tipT = s; return true; },
+    get tipping() { return tipT > 0; },
     update(dt) {
+      hangChain(dt);
+      if (tipT > 0 && !cur) { tipT -= dt; if (tipT <= 0) hush(); } 
       if (['intro', 'gameover', 'jumpscare', 'win'].includes(game.state)) { if (cur) events.stop(); return; }
       if (cur) { if (cur.update(dt)) events.stop(); return; }
       const e = game.entry; if (!e || !e.event || e.eventDone || !game.eventsOn) return;
       const K = KINDS[e.event];
-      if (K && K.ready(e)) { e.eventDone = true; cur = K; curK = e.event; curE = e; K.begin(e); }
+      if (K && K.ready(e)) { if (tipT > 0) { tipT = 0; hush(); } e.eventDone = true; cur = K; curK = e.event; curE = e; K.begin(e); }
     },
   };
   return events;

@@ -19,6 +19,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { pixelText } from './cabin/panel.js';
 import { createAmmo, TRAY } from './ammo.js';
 import { sfx } from './sfx_gear.js';
+import { BATTERY } from './flashlight.js';
 
 export const BOX = { x: -1.0, y: 1.02, z: -0.61, D: 0.125, H: 0.36, W: 0.38, lip: 0.035 }; // (z: centre; nothing else hangs there)
 const { D, H, W, lip } = BOX, LH = H - lip, LID_OPEN = 2.93;
@@ -57,7 +58,7 @@ function paint(g, f) {
   const line = (t, y, big = false, c = E.ink) => pixelText(g, t, 47, y, c, { font: big ? '5x7' : '3x5', align: 'center' });
   if (f.gun) {
     line('REVOLVER', 11, true, E.redDk); line('OPEN: A / PC: R', 21); line('ROUNDS GO IN BEHIND', 28); line('SHUT IT. THEN PULL', 35);
-    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line('FLASHLIGHT', 47, true, E.redDk); line('X / PC: F', 57); }
+    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line('FLASHLIGHT: X', 47, true, E.redDk); line('WEAK? ITS CLIPS CHARGE IT', 57); }
     line('GRIP HERE: PUT BACK', 63, false, E.rustDk); line('GUN: KEEP GRIP HELD', 69, false, E.rustDk);
   } else { line('NIGHT STAFF', 13, true, E.redDk); line('REVOLVER    ISSUED: 0', 27); line('FLASHLIGHT  ISSUED: 0', 35); line('IF YOU NEED THIS BOX', 50); line('YOU WILL KNOW.', 57); }
   g.restore();
@@ -200,7 +201,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
   /** The torch hangs on the chest: worn, or because the left hand is busy / missing. */
   const torchWorn = () => !!has.torch && (worn.torch || (vr() && (round || has.note || !slotOf('left'))));
   /** Crouched over a body: that squeeze is for the body, not for the belt. */
-  const bodyNear = (p) => game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && b.rd.nearest(p).d < 0.35);
+  const bodyNear = (p) => game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && b.rd.nearest(p).d < 0.45);
   const atWear = (side, p) => { const o = side === 'right' ? hip : chest; if (!(side === 'right' ? has.gun : has.torch)) return false; return o.getWorldPosition(v).distanceTo(p) < (side === 'right' ? 0.19 : 0.17); };
 
   function syncRight() {
@@ -229,6 +230,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     }
   }
 
+  let shakeP = null; const shakeV = new THREE.Vector3(), shakeW = new THREE.Vector3();
   const gear = {
     root, ammo, places,
     get lidOpen() { return lid.open; }, get lidAngle() { return lid.a; },
@@ -245,7 +247,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
       repaint(features); syncRight(); syncLeft(); poseLid();
     },
     /** Something for tonight is still lying in there. */
-    waiting() { return (avail.gun && !has.gun) || (avail.torch && !has.torch) || (avail.note && !lid.seen); },
+    waiting() { return (avail.gun && !has.gun) || (avail.torch && !has.torch && flash.charge >= 1) || (avail.note && !lid.seen); },
     /** Ready to go: everything taken, the revolver loaded and shut. */
     done() { return !(avail.gun && !has.gun) && !(avail.torch && !has.torch) && !(avail.gun && (gun.open || round || (gun.live === 0 && ammo.count > 0))); },
     /** In the middle of loading (main.js: the impostor holds back for a moment, once). */
@@ -413,6 +415,11 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
       for (const s of ['left', 'right']) { // a tick when a hand finds the place without looking
         const q = hands.palm(s, v2), on = !!q && atWear(s, q) && !(s === 'left' && (round || has.note)); if (on && !nearWas[s]) haptics.play('touch', s); nearWas[s] = on;
       }
+      // an empty flashlight, shaken: the hand changes direction fast
+      if (gear.inHand('torch') && flash.charge < BATTERY.joltMax) {
+        const q = (hands.rawPalm ? hands.rawPalm('left', v2) : hands.palm('left', v2));
+        if (q) { camera.getWorldPosition(v); q.sub(v); if (shakeP && dt > 0) { const s = shakeV.copy(q).sub(shakeP).divideScalar(dt); if (s.length() > 0.9 && s.dot(shakeW) < 0) { if (flash.jolt()) { if (!flash.on) flash.set(true); haptics.play('dry', 'left'); } } if (s.length() > 0.9) shakeW.copy(s); } (shakeP || (shakeP = new THREE.Vector3())).copy(q); }
+      } else shakeP = null;
       if (!has.gun || worn.gun) { haveQ = false; return; }
       gun.loadPoint(v2);
       if (round) {
@@ -435,6 +442,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     /** Game time, once per frame. */
     update(dt) {
       t += dt; gun.update(dt); ammo.update(dt);
+      if (avail.torch && !has.torch && game.power >= 1 && !game.dark()) flash.feed(dt); // its clips charge it while there is mains
       if (!lid.pull) {
         const goal = lid.open ? LID_OPEN : 0; // spring with a small bounce at the stops
         lid.v += ((goal - lid.a) * 70 - lid.v * 9) * dt; lid.a += lid.v * dt;
