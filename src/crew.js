@@ -100,10 +100,10 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     pl.tex.needsUpdate = true;
   }
   /** inst: a visitor / passenger instance. */
-  function say(inst, text, { mood = 'calm', hold = 1.5 } = {}) {
+  function say(inst, text, { mood = 'calm', hold = 1.5, up = 0 } = {}) {
     const pl = plates.find((q) => q.who === inst) || plates.find((q) => !q.who) || plates.reduce((a, b) => (a.t > b.t ? a : b));
     const hgt = inst.h ? inst.h.height / 1.72 : 1;
-    Object.assign(pl, { who: inst, text, n: 0, t: 0, side: 0, mood, end: text.length * 0.045 + hold, pitch: Math.max(0.85, Math.min(1.7, 1 + (1.02 - hgt) * 5)), at: null });
+    Object.assign(pl, { who: inst, text, up, n: 0, t: 0, side: 0, mood, end: text.length * 0.045 + hold, pitch: Math.max(0.85, Math.min(1.7, 1 + (1.02 - hgt) * 5)), at: null });
     pl.m.visible = true; pl.m.material.opacity = 1; draw(pl); quiet = 0; crew.log.push([game.floor, text]); if (crew.log.length > 200) crew.log.shift();
     if (inst.h) inst.h._talk = 0;
   }
@@ -122,7 +122,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
       if (side !== pl.side) { pl.side = side; pl.dirty = true; }
       if (pl.dirty) { pl.dirty = false; draw(pl); }
       const d = side ? 1 : Math.max(0.75, Math.min(far, 2.2)), y = side ? v2.y - 0.22 : v2.y + (v.y + 0.24 - v2.y) * (d / far);
-      v.set(v2.x + Math.sin(yaw0 + c) * d, Math.max(v2.y - d * 0.35, Math.min(v2.y + d * 0.22, y)) + (plates.indexOf(pl) && plates[0].who ? d * 0.095 : 0), v2.z + Math.cos(yaw0 + c) * d);
+      v.set(v2.x + Math.sin(yaw0 + c) * d, Math.max(v2.y - d * 0.35, Math.min(v2.y + d * 0.22, y)) + (side ? 0 : pl.up) + (plates.indexOf(pl) && plates[0].who ? d * 0.095 : 0), v2.z + Math.cos(yaw0 + c) * d);
       if (!pl.at) pl.at = v.clone(); else pl.at.lerp(v, Math.min(1, dt * 7)); // trails after the head a little: nothing glued to the eyes
       pl.m.position.copy(pl.at); pl.m.lookAt(v2); pl.m.scale.setScalar(Math.max(0.75, pl.at.distanceTo(v2)) * 1.55 * (0.6 + 0.4 * ease(pl.t / 0.12)));
       pl.m.material.opacity = 1 - ease((pl.t - pl.end) / 0.25);

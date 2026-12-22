@@ -163,7 +163,7 @@ export function buildCorridor(theme, rng, opts = {}) {
   const doorM = mat({ map: TEX.door(T.doorTint) });
   const frameM = mat({ color: 0x3a3b33 });
   const darkM = flat({ color: PAL.ink });
-  const sideDoors = [];
+  const sideDoors = [], inWay = []; // inWay: what sticks out into the hall, [side, z]
   for (let z = start - 2.5; z > zEnd + 1.5; z -= rng.range(2.6, 4.2)) {
     for (const s of [-1, 1]) {
       if (T.windows && s === -1) continue;
@@ -175,7 +175,7 @@ export function buildCorridor(theme, rng, opts = {}) {
       g.add(box(frameM, 0.05, 0.07, 1.0, x - s * 0.015, 2.085, z));
       if (rng.chance(0.15)) { // ajar: a black void
         g.add(box(darkM, 0.02, 2.04, 0.86, x + s * 0.02, 1.02, z));
-        const d = box(doorM, 0.86, 2.02, 0.04, x - s * 0.43, 1.01, z + 0.43); d.rotation.y = s * 0.6; g.add(d);
+        const d = box(doorM, 0.86, 2.02, 0.04, x - s * 0.43, 1.01, z + 0.43); d.rotation.y = s * 0.6; g.add(d); inWay.push([s, z + 0.43]);
       } else {
         const d = box(doorM, 0.02, 2.04, 0.86, x + s * 0.005, 1.02, z); g.add(d); sideDoors.push(d);
       }
@@ -203,7 +203,7 @@ export function buildCorridor(theme, rng, opts = {}) {
     for (const s of [-1, 1]) { const wh = new THREE.Mesh(wheel, m2); wh.rotation.y = Math.PI / 2; wh.position.set(s * 0.26, 0.3, 0); wc.add(wh); }
     wc.add(box(mat({ color: 0x1c2a33 }), 0.46, 0.05, 0.42, 0, 0.5, 0));
     wc.add(box(mat({ color: 0x1c2a33 }), 0.46, 0.45, 0.04, 0, 0.75, -0.2));
-    wc.position.set(-0.85, 0, start - rng.range(3, 9)); wc.rotation.y = rng.range(-0.5, 0.5); g.add(wc);
+    wc.position.set(-0.85, 0, start - rng.range(3, 9)); wc.rotation.y = rng.range(-0.5, 0.5); g.add(wc); inWay.push([-1, wc.position.z]);
   }
 
   // ceiling light fixtures + a few real lights (Quest budget: 3)
@@ -246,7 +246,7 @@ export function buildCorridor(theme, rng, opts = {}) {
     if (exitM) exitM.color.setScalar(power < 0.5 ? 1 : 0.45);
   };
   return {
-    group: g, theme: T, lightSpecs, height: h, emergency,
+    group: g, theme: T, lightSpecs, height: h, emergency, inWay,
     /** 1 = mains, 0 = power cut (main.js scales the real lights and the fog by it). */
     get power() { return power; },
     setPower(k) { if (k !== power) { power = k; glow(); } },
