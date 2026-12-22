@@ -361,7 +361,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 0.78;
     addBackground(h);
     addTitle('PAUSED', 0.27, 0.1, '#c21b1b');
-    if (!dom) addText([{ text: `NIGHT ${data.night || 1}`, size: 0.03, color: '#9a8f86' }], 0.168, 0.045);
+    if (dom) dom.away(); else addText([{ text: `NIGHT ${data.night || 1}`, size: 0.03, color: '#9a8f86' }], 0.168, 0.045);
     let y = 0.08;
     addButton('RESUME', y, act('resume'), dom ? { sub: `NIGHT ${data.night || 1}` } : {}); y -= 0.13;
     addButton('RESTART', y, act('restart')); if (!dom) y -= 0.13;
