@@ -3,7 +3,8 @@ import { TOUCH, spanish, setLang, challenge } from './platform.js';
 import { createPhoneMenu } from './phonemenu.js';
 import { bestOf } from './score.js';
 import { records } from './records.js';
-import { look, ROWS } from './look.js';
+import { look, ROWS, locked } from './look.js';
+import { wallet } from './wallet.js';
 import * as THREE from 'three';
 import { loadProgress, NIGHTS } from './progress.js';
 import { KIND_NAMES } from './events.js';
@@ -327,8 +328,9 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   /** In front of the mirror of the changing room (arrival.js shows you there). */
   function buildLook() {
     addBackground(1.0); addTitle(dom ? 'YOUR CHARACTER' : 'YOUR CHARACTER', 0.4, 0.075, '#e8e0c8'); const T = (a) => a[spanish() ? 1 : 0], now = look.now, go = (fn) => () => nav(() => { fn(); render('look'); });
-    ROWS.filter((r) => r.n(now) > 1).forEach((r, i) => addButton(r.name[0], 0.275 - Math.floor(i / 2) * 0.105, go(() => look.step(r.k)), { w: 0.53, h: 0.092, x: i % 2 ? 0.285 : -0.285, sub: `< ${r.of ? T(r.of(now[r.k])) : `${now[r.k] + 1} / ${r.n(now)}`} >` }));
-    addButton('RANDOM', -0.33, go(() => look.random()), { w: 0.36, h: 0.12, x: -0.37 }); addButton('DONE', -0.33, act('ready'), { w: 0.7, h: 0.12, x: 0.2 });
+    ROWS.filter((r) => r.n(now) > 1).forEach((r, i) => addButton(r.name[0], 0.282 - Math.floor(i / 2) * 0.1, go(() => look.step(r.k)), { w: 0.53, h: 0.088, x: i % 2 ? 0.285 : -0.285, sub: `< ${r.of ? T(r.of(now[r.k])) : `${now[r.k] + 1} / ${r.n(now)}`} >${locked(r.k, now[r.k]) ? `  $${locked(r.k, now[r.k]).price}` : ''}` }));
+    const trying = look.trying, cost = trying.reduce((a, q) => a + q.price, 0);
+    if (cost) addButton(wallet.cash >= cost ? `${spanish() ? 'COMPRAR' : 'BUY'} $${cost}` : `${spanish() ? 'FALTAN' : 'YOU NEED'} $${cost - wallet.cash}`, -0.33, go(() => { if (!look.buy() && audio && audio.buzz) audio.buzz(); }), { w: 0.36, h: 0.12, x: -0.37, sub: `${spanish() ? 'TIENES' : 'YOU HAVE'} $${wallet.cash}` }); else addButton('RANDOM', -0.33, go(() => look.random()), { w: 0.36, h: 0.12, x: -0.37, sub: `$${wallet.cash}` }); addButton('DONE', -0.33, act('ready'), { w: 0.7, h: 0.12, x: 0.2 });
   }
   /** The best nights, wherever you are (the same list hangs in the courtyard, board.js). */
   function buildRecords() {
@@ -399,7 +401,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     row('PASSENGERS', { normal: 'NORMAL', busy: 'BUSY, ALWAYS', none: 'QUIET' }[dev.crew], -0.28, -0.2, cycle('crew', ['normal', 'busy', 'none']));
     row('FLASHLIGHT', dev.battery ? 'BATTERY RUNS DOWN' : 'NEVER RUNS DOWN', 0.28, -0.2, cycle('battery', [true, false]));
     addButton('START TEST', -0.305, () => menu.onAction('start', { night: dev.night, dev: { ...dev } }), { w: 0.62, h: 0.11 });
-    addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07 });
+    addButton('BACK', -0.41, () => nav(() => render(devFrom)), { w: 0.3, h: 0.07, x: -0.2 }); addButton(`MONEY +500 ($${wallet.cash})`, -0.41, () => nav(() => { wallet.add(500); render('dev'); }), { w: 0.42, h: 0.07, x: 0.2 });
   }
 
   /** Points first, then what they come from. */
@@ -413,6 +415,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       ...(s.lost || s.impostors || s.kicked ? [{ text: T(`Taken: ${s.lost ?? 0}   Impostors caught: ${s.impostors ?? 0}   Humans shot: ${s.kicked ?? 0}`, `Se los llevaron: ${s.lost ?? 0}   Impostores: ${s.impostors ?? 0}   Inocentes: ${s.kicked ?? 0}`), size: 0.026, color: '#c9b78a' }] : []),
     ];
   }
+  /** The envelope. */
+  const envelope = () => { const p = data.pay; if (!p || (!p.total && !data.score)) return []; const T = (x, y) => (spanish() ? y : x); return p.total ? [{ text: `${T('PAY', 'PAGA')} $${p.total}   ${T('YOU HAVE', 'TIENES')} $${data.cash ?? 0}`, size: 0.034, color: '#f0d070' }] : []; };
   const share = (y) => { if (dom && data.link && data.score && data.score.points > 0) addButton('CHALLENGE A FRIEND', y, act('share', { link: data.link, points: data.score.points, night: data.night })); };
 
   function buildGameOver() {
@@ -436,7 +440,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       g.fillText(t, cw / 2, ch * 0.66); g.shadowBlur = 0;
     });
     if (hint) { hint.position.set(0, 0.11, 0.002); hint.renderOrder = ORDER + 2; content.add(hint); }
-    addText(statsLines(data.stats), -0.07, 0.2);
+    addText([...statsLines(data.stats), ...envelope()], -0.07, 0.22);
     addButton('TRY AGAIN', -0.255, act('restart'), { w: 0.5, x: -0.28, sub: `NIGHT ${data.night || 1}` });
     share(-0.25);
     addButton('MAIN MENU', -0.255, act('title'), { w: 0.5, x: 0.28 });
@@ -456,7 +460,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     else if (s.leftBehind >= 3) ending = { text: 'You can still hear them knocking. Was it worth it?', color: '#d01010' };
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
     if (spanish()) ending.text = { '#9fd39f': 'No dejaste a nadie atrás.', '#d01010': 'Todavía los oyes tocar. ¿Valió la pena?', '#d8b890': 'Tú saliste. No todos pudieron.' }[ending.color];
-    addText([...statsLines(s), { text: ' ', size: 0.02 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
+    addText([...statsLines(s), ...envelope(), { text: ' ', size: 0.012 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
     addButton('NEXT NIGHT', -0.165, act('nextnight'), { w: 0.62, h: 0.12, sub: `NIGHT ${(data.night || 1) + 1}` });
     share(-0.25);
     addButton('WALK OUTSIDE', -0.32, act('explore'), { w: 0.38, x: -0.39 });

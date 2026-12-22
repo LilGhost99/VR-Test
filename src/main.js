@@ -7,6 +7,9 @@ import { buildCorridor, THEMES, COR } from './corridor.js';
 import { hallPath, PATH } from './hall.js';
 import { buildPatio, PATIO } from './patio.js';
 import { records } from './records.js';
+import { wallet } from './wallet.js';
+import { createStall } from './shop.js';
+import { look } from './look.js';
 import { createArrival } from './arrival.js';
 import { DESPAIR } from './ev/despair.js';
 import { createMenu } from './menu.js';
@@ -1845,17 +1848,23 @@ const game = {
     // everyone who rode down with you walks out into the night first
     for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; if (!p.impostor) this.score.home(p.floors); steal.home(p); this.passengerLeave(p); }
     this.final = this.result(true);
+    if (this.corridor && this.corridor.solids && !this.corridor.stall) this.corridor.stall = createStall({ parent: this.corridor.group, pay: this.final.pay.total });
     if (this.corridor && this.corridor.board) { this.corridor.live = true; this.corridor.board.refresh(); }
     this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final });
   },
   /** The board in the courtyard, while you are out there. */
-  get board() { return this.state === 'win' && this.exploring && this.corridor ? this.corridor.board || null : null; },
+  get board() {
+    if (this.state !== 'win' || !this.exploring || !this.corridor || !this.corridor.board) return null; const c = this.corridor; if (c.touchables) return c.touchables;
+    const all = () => [c.board, c.stall].filter(Boolean); // (the records, and the stall's slate: shop.js)
+    return (c.touchables = { select: (r) => all().some((q) => q.select(r)), hover: (r) => all().reduce((a, q) => q.hover(r) || a, false), poke: (p) => all().some((q) => q.poke(p)), refresh: () => all().forEach((q) => q.refresh()), at: (id) => c.board.at(id), get tab() { return c.board.tab; } });
+  },
 
   /** Points, grade, record, and the link that gives a friend this very night. */
   result(won) {
     records.list(); // (first: it takes over the old bests once)
     const r = this.score.finish(won, this.night, !this.devRun), c = this.challenge; records.forget(); if (!this.devRun) records.add({ points: r.points, grade: r.grade, night: this.night }); if (c && c.beat) records.rival(c);
-    return { score: r, beat: c && c.beat, link: this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }) };
+    const pay = wallet.count({ won, night: this.night, stats: this.stats, grade: r.grade }); if (!this.devRun) wallet.add(pay.total);
+    return { pay, cash: wallet.cash, score: r, beat: c && c.beat, link: this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }) };
   },
 
   /** Night 1, first time ever: two floors with a line that says what to do, and one more to let go of the hand. */
@@ -2033,7 +2042,7 @@ function arrivalInput(dt) {
 }
 menu.onAction = (action, value) => {
   audio.click();
-  if (action === 'ready') { arrival.ready(); return; }
+  if (action === 'ready') { look.settle(); arrival.ready(); return; }
   if (action === 'look') { arrival.play(() => game.toTitle(), ['mirror']); return; }
   if (action === 'arrival') { arrival.play(() => game.toTitle()); return; }
   if (action === 'start' && value && value.night === 1 && !value.dev && arrival.due && (!DEBUG || /[?&]arrival/.test(location.search))) { if (mobile) mobile.full(); arrival.play(() => game.start(value)); return; }

@@ -23,8 +23,9 @@ export function reachArm(h, side, at) {
 /** A simple revolver for his hand where yours can't be shown (PC, phone). */
 const gunProp = () => propMesh([[[0.022, 0.035, 0.16], 0x555a52, 0, 0.012, 0.13], [[0.036, 0.04, 0.05], 0x43473f, 0, 0.005, 0.03], [[0.024, 0.09, 0.034], 0x4a2f1e, 0, -0.045, -0.012, 0.3], [[0.012, 0.018, 0.012], 0x555a52, 0, 0.034, -0.012]]);
 
-export function makePlayer() {
-  const opts = outfitOf(), EYE = EYES * opts.height, version = look.version, h = makeHumanoid(opts), rng = makeRng(4131), life = faceLife(h, rng, { glances: 0.6 }), gun = gunProp(); let t = 0;
+/** as: another look than your own (the dummy at the stall). */
+export function makePlayer(as) {
+  const opts = outfitOf(as), EYE = EYES * opts.height, version = look.version, h = makeHumanoid(opts), rng = makeRng(4131), life = faceLife(h, rng, { glances: 0.6 }), gun = gunProp(); let t = 0;
   gun.position.set(0, -0.32, 0.02); gun.rotation.x = Math.PI / 2; gun.visible = false; h.armL.elbow.add(gun); // (armL is on his right: see humanoid.js. The barrel goes on where the forearm points)
   const P = {
     h, object: h.root, gun, EYE, version,

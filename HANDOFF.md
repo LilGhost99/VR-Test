@@ -72,7 +72,9 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
     - CLOSE can die in a power cut (`armButton`/`deadPress`/`buttonGlow` in main.js, numbers in `DEADBTN`): same odds whoever is coming, never on a floor with an event, always answers once the visitor is stepping in. Off in tests (`game.buttonDies`), see `tools/button.py`. DEV > POWER CUTS: EVERY FLOOR makes it die every time.
     - `src/ev/despair.js` (numbers in `DESPAIR`, tests `tools/despair.py`): `bounce` (doors come open again, from night 3), `loop` (the same floor again, night 4; `plant()` turns the next stop into a copy: entry.of / repeat / level), `panic` (a passenger hits OPEN, night 5; nobody aboard: later stop or a bounce), `still` (it listens on the roof: do not move, night 6). All can be forced from DEV > EVENTS.
     - The flashlight can fail in a power cut with somebody in front of you (`updateTorch` in main.js, `falter`/`hit` in flashlight.js): shake it / F / LIGHT 2-4 times, back by itself after 6 s. Never on a floor where CLOSE dies. DEV > POWER CUTS: EVERY FLOOR: odd floors flashlight, even floors CLOSE.
-    - Planned next, not started: pay in an envelope and a shop (money separate from points; only looks), manager's calls and the previous operator's notes, night 7 and three endings.
+    - Money: `src/wallet.js` (pesos, `dlii-wallet`, what the envelope holds: `PAY`), paid in main.js `result()`; dead operators keep their tips; DEV runs pay nothing (DEV > MONEY +500). Only looks are sold: `SHOP` in look.js; `locked()`, `look.trying`, `look.buy()`, `look.settle()`.
+    - `src/shop.js`: the stall in the courtyard (`createStall` when a run ends there: slate, the old woman, a dummy with your look that only turns its head while you look away; `stand()` paints the table into the courtyard). The changing room sells the same things. Tests: `tools/shop.py`.
+    - Planned next, not started: manager's calls and the previous operator's notes, night 7 and three endings.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

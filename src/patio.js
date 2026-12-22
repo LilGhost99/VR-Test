@@ -11,6 +11,7 @@ import { createBoard, WIDE, HIGH } from './board.js';
 import { audio } from './audio.js';
 import { tr } from './platform.js';
 import { vocho } from './street.js';
+import { stand, STALL } from './shop.js';
 
 const S = COR.start, Z0 = S - 3.2, L = 14, Z1 = Z0 - L, VH = 2.8, AX = 3.3, WX = 4.5, FZ = -11.2; // passage; court; arcade plane; back walls; the fountain
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -94,7 +95,7 @@ function make() {
   for (const [x, y, z] of lanterns) lamp(x, y, z, warm, 0.95);
   const span = (a, b, sag, n) => { const P = []; for (let i = 0; i <= n; i++) { const u = i / n; P.push(vec(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - sag * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u)); } return P; };
   for (const [a, b] of [[[-AX, 4.9, -5.4], [AX, 4.7, -7.3]], [[AX, 4.8, -7.6], [-AX, 4.9, -9.7]], [[-AX, 4.8, -10.2], [AX, 4.9, -12.1]], [[AX, 4.8, -12.6], [-AX, 4.8, -14.6]], [[-AX, 4.8, -15], [AX, 4.6, -17]]]) { const P = span(a, b, 0.75, 14); strings.push(P); P.forEach((p, i) => { const alive = (i * 3 + strings.length * 5) % 11 === 2; if (i && i < 14) (alive ? bulbs : dead).push(p.clone().add(vec(0, -0.07, 0))); if (alive && i && i < 14) lamp(p.x, p.y - 0.1, p.z, 0xffc070, 0.75, 1.3); }); }
-  lamp(0, 0.75, FZ, 0x3a5a40, 0.3); lamp(PATIO.board[0] - 0.25, 2.75, PATIO.board[2] + 0.55, 0xffc27a, 0.75, 0.7); lamp(0.4, 2.8, Z1 - 1.5, 0xffa860, 1.5, 1.5); for (const s of [-1, 1]) for (const z of [S - 0.8, S - 2.4]) lamp(s * 1.0, 1.98, z, 0xffc078, 0.27);
+  lamp(STALL.x + 0.55, 1.95, STALL.z + 0.35, 0xffa850, 0.8, 0.8); lamp(0, 0.75, FZ, 0x3a5a40, 0.3); lamp(PATIO.board[0] - 0.25, 2.75, PATIO.board[2] + 0.55, 0xffc27a, 0.75, 0.7); lamp(0.4, 2.8, Z1 - 1.5, 0xffa860, 1.5, 1.5); for (const s of [-1, 1]) for (const z of [S - 0.8, S - 2.4]) lamp(s * 1.0, 1.98, z, 0xffc078, 0.27);
 
   // ---- the passage from the elevator
   const pk = new Paint(shine); pk.free(0, 0); const plaster = 0x7e6e58, dado = (i) => [0x3c5668, 0x9a9078, 0x7a6236, 0x9a9078][i % 4];
@@ -165,7 +166,7 @@ function make() {
   glow(k, (q) => { q.cyl(0x141f18, 0.56, 0.01, 0, 1.2, 0); q.cyl(0x18241c, 0.29, 0.01, 0, 1.752, 0); });
   // ---- trees, pots, creepers
   const fruit = [0x6a4020, 0x3a2818]; for (const [x, z, f] of [[-2.35, -7.4, fruit], [-2.3, -15.4, [0x3a2818, 0x4a3420]], [2.35, -15.1, fruit]]) tree(k, r, x, z, f);
-  for (const s of [-1, 1]) for (let i = 1; i < ARCH; i++) { if (s > 0 && i === 1) continue; pot(k, r, s * (AX - 0.42), Z0 - i * pitch, r.range(0.85, 1.15), i % 3); } for (const s of [-1, 1]) pot(k, r, s * 1.75, Z0 - 0.45, 1.35, 1); for (const s of [-1, 1]) pot(k, r, s * 1.95, Z1 + 0.5, 1.3, 2);
+  for (const s of [-1, 1]) for (let i = 1; i < ARCH; i++) { if (s > 0 && i === 1) continue; pot(k, r, s * (AX - 0.42), Z0 - i * pitch, r.range(0.85, 1.15), i % 3); } pot(k, r, 1.75, Z0 - 0.45, 1.35, 1); for (const s of [-1, 1]) pot(k, r, s * 1.95, Z1 + 0.5, 1.3, 2);
   k.free(0, 0); const creeper = (x, y, z, dx, dz, n) => { bush(k, r, x, y, z, dx, 0.32, dz, n, LEAF, 0.15); bush(k, r, x, y + 0.02, z, dx * 1.05, 0.36, dz * 1.15, n * 1.5 | 0, BUGA, 0.095); for (let i = 0; i < n / 5; i++) bush(k, r, x + (r() - 0.5) * 2 * dx, y - 0.65 - r() * 0.45, z + (r() - 0.5) * 2 * dz, 0.12, 0.22, 0.12, 7, i % 3 ? BUGA : LEAF, 0.07); };
   creeper(-AX + 0.12, 3.05, -9.2, 0.16, 1.5, 46); creeper(AX - 0.12, 3.05, -13.3, 0.16, 1.6, 48); creeper(-1.9, 4.0, Z1 + 0.15, 0.9, 0.14, 34); creeper(2.7, 4.7, Z0 - 0.2, 1.0, 0.14, 34);
   // ---- benches, a table with candles and bread, a guitar somebody left
@@ -177,6 +178,7 @@ function make() {
   k.free(0, 0); for (const [x, y, z] of lanterns) { k.b(0x1d1c1a, 0.015, 0.5, 0.015, x, y + 0.42, z); k.pot(0x1d1c1a, 0.15, 0.08, x, y + 0.17, z); for (let i = 0; i < 4; i++) k.b(0x1d1c1a, 0.02, 0.26, 0.02, x + (i % 2 ? 0.085 : -0.085), y, z + (i > 1 ? 0.085 : -0.085)); k.b(0x1d1c1a, 0.21, 0.03, 0.21, x, y - 0.14, z); glow(k, (q) => q.b(0xffd890, 0.13, 0.22, 0.13, x, y, z)); }
   const wire = (a, b, c = 0x15151c, w = 0.012) => { const d = b.clone().sub(a), l = d.length(); k.frame.makeTranslation(0, 0, 0); k.add(new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), c, w, w, l, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 0, 0, 0); const m = k.p.length - 36 * 3, q = new THREE.Quaternion().setFromUnitVectors(vec(0, 0, 1), d.normalize()), mid = a.clone().add(b).multiplyScalar(0.5); for (let i = m; i < k.p.length; i += 3) { _a.set(k.p[i], k.p[i + 1], k.p[i + 2]).sub(mid).applyQuaternion(q).add(mid); k.p[i] = _a.x; k.p[i + 1] = _a.y; k.p[i + 2] = _a.z; } };
   for (const P of strings) for (let i = 1; i < P.length; i++) wire(P[i - 1], P[i]); k.free(0, 0); glow(k, (q) => { for (const p of bulbs) q.add(BLOB, 0xffd890, 0.045, 0.055, 0.045, p.x, p.y, p.z); }); for (const p of dead) k.add(BLOB, 0x2a2824, 0.04, 0.05, 0.04, p.x, p.y, p.z);
+  stand(k, glow); k.free(0, 0);
   // ---- where the records hang
   const [bx, by, bz, ry] = PATIO.board; k.frame.makeRotationY(ry).setPosition(bx, by, bz); const hw = WIDE / 2, hh = HIGH / 2;
   k.b(0x3a2416, WIDE + 0.1, HIGH + 0.1, 0.06, 0, 0, -0.05); for (const s of [-1, 1]) { k.b(0x7a4a2c, 0.09, HIGH + 0.18, 0.1, s * (hw + 0.045), 0, 0); k.b(0x6a3e24, 0.12, by + hh + 0.35, 0.12, s * (hw + 0.13), (by + hh + 0.35) / 2 - by, -0.05); k.b(0xb8ac90, 0.24, 0.16, 0.24, s * (hw + 0.13), 0.08 - by, -0.05); } for (const s of [-1, 1]) k.b(0x7a4a2c, WIDE + 0.18, 0.09, 0.1, 0, s * (hh + 0.045), 0);
@@ -240,7 +242,7 @@ export function buildPatio(rng, opts = {}) {
   const P = {
     group: g, theme, lightSpecs, height: VH, board: k.board, cat: k.cat, live: false, inWay: [],
     /** Things you can't walk through: [x, z, radius]. */
-    solids: [[0, FZ, 1.62], [-2.35, -7.4, 0.75], [-2.3, -15.4, 0.75], [2.35, -15.1, 0.75], [2.55, -13.2, 0.55], [-2.75, -10.6, 0.7], [2.75, -11.6, 0.7], [-2.75, -12.9, 0.7], ...[-0.95, -0.45, 0, 0.45, 0.95].map((u) => [PATIO.board[0] + Math.cos(PATIO.board[3]) * u, PATIO.board[2] - Math.sin(PATIO.board[3]) * u, 0.36]), ...[1, 2, 3, 4, 5].flatMap((i) => [[-AX, Z0 - i * L / 6, 0.5], [AX, Z0 - i * L / 6, 0.5]])],
+    stall: null, solids: [[STALL.x + 0.1, STALL.z + 0.1, 0.62], [STALL.x - 0.3, STALL.z + 0.65, 0.5], [STALL.x + 0.5, STALL.z - 0.85, 0.42], [0, FZ, 1.62], [-2.35, -7.4, 0.75], [-2.3, -15.4, 0.75], [2.35, -15.1, 0.75], [2.55, -13.2, 0.55], [-2.75, -10.6, 0.7], [2.75, -11.6, 0.7], [-2.75, -12.9, 0.7], ...[-0.95, -0.45, 0, 0.45, 0.95].map((u) => [PATIO.board[0] + Math.cos(PATIO.board[3]) * u, PATIO.board[2] - Math.sin(PATIO.board[3]) * u, 0.36]), ...[1, 2, 3, 4, 5].flatMap((i) => [[-AX, Z0 - i * L / 6, 0.5], [AX, Z0 - i * L / 6, 0.5]])],
     /** Where those who came down with you stop, by side: round the fountain. */
     spots: { '-1': [[-1.6, -8.7], [-2.0, -9.5], [-2.0, -12.0], [-1.35, -9.0]], 1: [[1.35, -9.1], [2.0, -9.9], [2.05, -10.8], [1.0, -8.6]] },
     setTall(on) { mine(); k.court.visible = on; },
@@ -259,9 +261,10 @@ export function buildPatio(rng, opts = {}) {
       blink -= dt; if (blink < 0) blink = 2 + Math.random() * 4; k.tail.rotation.y = Math.sin(t * 1.3) * 0.6; k.tail.rotation.x = 0.2 + Math.sin(t * 0.9) * 0.15;
       const near = who && Math.hypot(who.x - k.cat.position.x, who.z - k.cat.position.z) < 1.25; k.eyes.visible = !near && blink > 0.14; // (it shuts its eyes when you come to it)
       if (near) { purr -= dt; if (purr < 0 && audio.ready) { purr = 0.62; const o = audio.at(_p.copy(k.cat.position), 0.9, 2), n = audio.now; for (let i = 0; i < 12; i++) audio._noise(o, n + i * 0.045, 0.04, { type: 'lowpass', f: 210, a: 0.008, vol: 0.55 }); } }
+      if (P.stall) P.stall.update(dt, who, gaze);
       if (P.live) { k.board.update(dt); if (Math.abs(g.position.y) < 0.01) listen(snd, dt); }
     },
-    dispose() { if (k.root.parent === g) g.remove(k.root); g.removeFromParent(); },
+    dispose() { if (P.stall) { P.stall.dispose(); P.stall = null; } if (k.root.parent === g) g.remove(k.root); g.removeFromParent(); },
   };
   return P;
 }

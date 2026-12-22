@@ -419,6 +419,7 @@ function glasses(c, hex, shape = 'square') {
       const zz = z - Math.abs((p[0] + q[0]) / 2) * 0.16;
       bar(Math.hypot(q[0] - p[0], q[1] - p[1]) + 0.004, 0.0046, 0.005, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, zz, 0, Math.atan2(q[1] - p[1], q[0] - p[0]));
     }
+    if (c.o.darkLens) bar(rx * 1.9, ry * 1.9, 0.003, cx, y, z - 0.003 - Math.abs(cx) * 0.16, s * 0.16);
     bar(0.004, 0.005, 0.108, s * 0.087, y + 0.004, 0.046, s * -0.32);
   }
   bar(0.02, 0.0046, 0.005, 0, y + 0.004, z + 0.001);
@@ -450,6 +451,7 @@ export function buildHair(head, S, M, opts, traits) {
     } };
   B.tile = H.tile = 'hair'; B.color(hex); H.color(hex);
   if (style !== 'bald') STYLES[style](c);
+  if (opts.maskShell != null) { B.tile = 'flat'; B.color(opts.maskShell); shell(B, S, c.rng, { line: [[0, 0.72], [36, 0.62], [44, 0.1], [50, -0.5], [70, -0.86], [180, -0.92]], cols: 22, rows: 7, clump: 0, zig: 0, edge: 0.004, vol: () => (opts.hairStyle === 'cap' ? 0.004 : 0.009) }); } // (a wrestler's: laced at the back)
   B.mark(null);
   B.tile = 'hair'; B.color(opts.beardColor != null ? opts.beardColor : hex);
   if (opts.beard3d === 'full' || opts.beard3d === 'long') BEARDS.full(c, opts.beard3d === 'long' ? 0.03 : 0.01);
