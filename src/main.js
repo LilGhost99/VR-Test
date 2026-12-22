@@ -1192,7 +1192,7 @@ const game = {
         const sp = (at ? 0.6 : 0.9) * dt;
         p.x += (dx / d) * Math.min(sp, d); p.z += (dz / d) * Math.min(sp, d);
         if (!p.inst.ownsTransform) {
-          const targetYaw = at && at[2] ? Math.PI : Math.atan2(dx, dz); // (backs away from the doors without turning)
+          const targetYaw = at && at[3] != null ? at[3] : at && at[2] ? Math.PI : Math.atan2(dx, dz); // (backs away from the doors without turning)
           o.rotation.y += angDiff(o.rotation.y, targetYaw) * Math.min(1, dt * 6);
         }
         p.wp += dt * (at ? (at[2] ? -3.2 : 3.4) : 4.5);
@@ -1618,7 +1618,7 @@ const game = {
   /** Something that was never a visitor gets you: def = { name, hint }, body = the monster it looks like, from = world position. */
   attackFrom(def, body, from) {
     if (this.visitor && !this.visitor.entered) this.clearVisitor();
-    const rng = makeRng((this.seed ^ 0x99) >>> 0), inst = MONSTERS.find((m) => m.id === body).build(makeCtx(rng));
+    const rng = makeRng((this.seed ^ 0x99) >>> 0), inst = typeof body === 'string' ? MONSTERS.find((m) => m.id === body).build(makeCtx(rng)) : body; // (or an instance of its own)
     inst.object.position.copy(from); scene.add(inst.object);
     this.visitor = { def, inst, rng, phase: 'inside', phaseT: 0, t: 0, z: from.z, x: from.x, walkPhase: 0, entered: true };
     this.jumpscare();

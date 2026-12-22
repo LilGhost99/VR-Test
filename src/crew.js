@@ -296,21 +296,21 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     // ---- from updatePassengers ----
     /** Where a standing passenger wants to be instead of the usual spot: [x, z, backwards] or null. */
     place(p) {
-      const c = p.crew; if (!c) return null; const [sx, sz] = spots[p.spot];
+      const c = p.crew; if (!c) return null; if (c.cower) return [c.cower.x, c.cower.z, true, c.cower.yaw]; const [sx, sz] = spots[p.spot]; // (cower: ev/behind.js)
       if (c.help) return [Math.sign(sx) * 0.6, Math.min(-0.2, (c.reach || 0.88) - 1.015), false]; // palms on the steel, not through it
       if (c.off && c.off.t > 0 && c.off.stage !== 'no') return sz > 0.3 ? [sx * 1.02, sz - 0.24, false] : [sx * 0.8, sz - 0.42, false]; // one step up to the doors
       if (c.off && c.off.stage === 'no') return [sx, sz, true]; // backs away from them
       return null;
     },
     face(p) {
-      const c = p.crew; if (!c) return null;
+      const c = p.crew; if (!c) return null; if (c.cower) return c.cower.yaw;
       if (p.caught && c.fright) return Math.atan2(c.fright.position.x - p.x, c.fright.position.z - p.z);
       if (c.point && c.point.at) return Math.atan2(c.point.at.x - p.x, c.point.at.z - p.z);
       return null;
     },
     /** Something to look at right now (world position), or null. */
     look(p) {
-      const c = p.crew; if (!c) return null;
+      const c = p.crew; if (!c) return null; if (c.cower) return c.cower.at;
       if (c.point && c.point.at) return c.point.at.inst.object.position;
       if (c.point || (c.off && c.off.t > 0)) { const w = outside(); return w ? w.inst.object.position : (c.ahead || (c.ahead = new THREE.Vector3(0, 1.5, -6))); }
       if (c.eyeT > 0 && c.eyeIn <= 0) return c.eye === 'you' ? camera.getWorldPosition(c.you || (c.you = new THREE.Vector3())) : c.eye && c.eye.parent ? c.eye.position : null;

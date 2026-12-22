@@ -194,7 +194,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
 
   // ---------------------------------------------------------------- the ride stops
   const lerpRate = (dt, to, k = 2.2) => { events.rate += (to - events.rate) * Math.min(1, dt * k); if (Math.abs(to - events.rate) < 0.004) events.rate = to; };
-  function attack(name, hint, pos) { hush(); game.attackFrom({ name, hint }, 'crawler', pos); }
+  function attack(name, hint, pos, body = 'crawler') { hush(); game.attackFrom({ name, hint }, body, pos); }
   const riding = (from) => game.state === 'descending' && game.stateT > from && !game.gearHold && !game.outage;
 
   // ================================================================ the phone
