@@ -41,7 +41,7 @@ export function createMobile({ canvas, look, tap, act, turned }) {
   const el = (tag, id, cls = '', html = '', parent = root) => { const e = document.createElement(tag); if (id) e.id = id; e.className = cls; e.innerHTML = html; parent.appendChild(e); return e; };
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const root = document.createElement('div'); root.id = 'touch'; document.body.appendChild(root);
-  const turn = el('div', 'turn', '', '<i></i>TURN YOUR PHONE<br>SIDEWAYS', document.body);
+  const turn = el('div', 'turn', '', '<i></i>TURN YOUR PHONE<br>SIDEWAYS', document.body); turn.addEventListener('click', () => m.full()); // (Android turns by itself)
   const stick = el('div', '', 'stick idle', '<i></i>'), knob = stick.firstChild; el('div', 't-dot');
   const B = { close: el('div', 't-close', 'b red', 'CLOSE'), fire: el('div', 't-fire', 'b', 'FIRE'), load: el('div', 't-load', 'b', 'OPEN<br>GUN'), light: el('div', 't-light', 'b', 'LIGHT<span class="bar"><i></i></span>'),
     push: el('div', 't-push', 'b', 'PUSH'), grab: el('div', 't-grab', 'b amber', 'HOLD: DRAG<br>THE BODY'), pause: el('div', 't-pause', 'b', 'II') };
@@ -99,7 +99,12 @@ export function createMobile({ canvas, look, tap, act, turned }) {
   Object.assign(m, {
     /** From the tap that starts the game: whole screen and sideways where the phone allows it (Android; an iPhone only from its Home Screen). */
     async start() {
-      playing = true; root.classList.add('on'); check();
+      m.open(); m.full();
+    },
+    /** The buttons are there and the phone has to be sideways. */
+    open() { playing = true; root.classList.add('on'); check(); },
+    /** Needs a tap. */
+    async full() {
       try { const d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) await d.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* not allowed */ }
       try { await screen.orientation.lock('landscape'); } catch (e) { /* iOS: the picture asks for it */ }
       m.awake(); check();

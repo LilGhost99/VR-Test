@@ -36,6 +36,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - `src/score.js`: points, streak x1..x5 (small on the floor display, `elev.setStreak`), grade, record per night. The streak must NEVER tell on an impostor (letting anybody in counts the same).
    - Challenge link `?n&s&b&l` = same night, seed and people (`platform.js challenge`); share button on phones only.
    - Phone menu = ordinary page (`src/phonemenu.js`), built by the same screens in menu.js. Phones follow the phone's language: `how(pc, phone, es)`, `tr(en, es)`, `ES` in crew.js / phonemenu.js. Headset and PC stay in English. New texts need both; pixel fonts have no accents.
+   - Phone first screen: `home()` in phonemenu.js (logo, PLAY, nights as lift buttons) over the live cabin (`openLobby` / `updateLobby` in main.js: a monster closer at every blackout; `shiftView` moves the doors to the right). Phones skip the landing page.
    AGREED NEXT, each on its own night: whoever you left behind comes back; the copy (two identical people); "don't look back"; then odd floors, night of the day, contracts, basement for double points.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

@@ -238,6 +238,13 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   // ---------------- screens ----------------
   function buildTitle() {
     const h = 1.0;
+    if (dom && !(challenge && !data.seen)) {
+      const p = loadProgress(), last = NIGHTS.length, es = spanish() ? 1 : 0;
+      // past the last night the seventh button is the one you have reached
+      const nights = NIGHTS.map((q, i) => { const n = i === last - 1 && p.unlocked > last ? p.unlocked : q.n; return { n, name: q.name[es], open: n <= p.unlocked, best: bestOf(n) }; });
+      dom.home({ nights, at: Math.min(p.night, p.unlocked), go: (n) => menu.onAction('start', { night: n }), how: () => nav(() => render('howto')), settings: () => nav(() => render('settings')), dev: DEV ? () => nav(() => render('dev')) : null });
+      return;
+    }
     addBackground(h);
     addTitle("DON'T LET IT IN", 0.36, 0.13);
     const T = (a, b) => (spanish() ? b : a), prog = loadProgress();

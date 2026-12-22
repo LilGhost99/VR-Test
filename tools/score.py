@@ -31,8 +31,8 @@ async def main():
             z = await page(bad_link); check('a broken link is ignored ' + bad_link, await z.evaluate("import('./src/platform.js').then((m) => m.challenge)") is None)
         # a phone in Spanish
         es = await page('&n=2&s=5&b=1200', viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True, device_scale_factor=2, locale='es-MX', user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1')
-        await es.screenshot(path=os.path.join(OUT, 'es_land.png')); await es.locator('#flat').tap(); await es.wait_for_timeout(300); t = await es.inner_text('#pm'); check('Spanish: the challenge comes first', 'ACEPTAR EL RETO' in t and '1200' in t, t.replace('\n', ' | ')); await es.screenshot(path=os.path.join(OUT, 'es_reto.png'))
-        await es.locator('#pm button').nth(1).tap()
+        await es.wait_for_function('DBG.menu.visible'); t = await es.inner_text('#pm'); check('Spanish: the challenge comes first', 'ACEPTAR EL RETO' in t and '1200' in t, t.replace('\n', ' | ')); await es.screenshot(path=os.path.join(OUT, 'es_reto.png'))
+        await es.locator('#pm button').nth(1).tap(); await es.screenshot(path=os.path.join(OUT, 'es_home.png'))
         D = {'title': {'seen': True}, 'howto': {}, 'settings': {}, 'pause': {'night': 2}, 'gameover': {'night': 3, 'floor': 9, 'name': 'The Smiler', 'hint': 'Its smile kept growing past its face.', 'stats': {'saved': 3, 'blocked': 4, 'lost': 1}, 'score': {'points': 2140, 'grade': '-', 'best': 3000, 'top': 3}, 'link': 'x'}, 'win': {'night': 3, 'stats': {'saved': 5, 'blocked': 6, 'leftBehind': 1}, 'score': {'points': 4210, 'grade': 'A', 'best': 4210, 'record': True, 'top': 5}, 'link': 'x'}}
         for n, x in D.items(): await es.evaluate("([n, d]) => DBG.menu.show(n, d)", [n, x]); await es.screenshot(path=os.path.join(OUT, f'es_{n}.png'))
         r = await es.evaluate(RUN, {'night': 1}); check('lessons in Spanish', r['tips'][0][1].startswith('ES HUMANO'), r['tips'])

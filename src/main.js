@@ -200,8 +200,15 @@ const mobile = TOUCH ? createMobile({
   },
   turned(p) { if (p) game.pause(); }, // held upright: wait
 }) : null;
+/** On the first screen the doors stand to the right of the letters. */
+let shifted = '';
+function shiftView() {
+  const on = game.state === 'intro' && menu.visible, k = on ? innerWidth + 'x' + innerHeight : ''; if (k === shifted) return; shifted = k;
+  if (on) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.235, innerHeight * 0.03, innerWidth, innerHeight); else camera.clearViewOffset();
+}
 /** What the buttons need to know, every frame. */
 function mobileState() {
+  shiftView();
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
   mobile.update({ menu: busy, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
@@ -237,6 +244,7 @@ window.addEventListener('resize', () => {
 // ---------------- game ----------------
 const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]];
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
+const LOBBY = ['smiler', 'butcher', 'open-face', 'hollow', 'stare', 'neck-snap', 'tall-man', 'rider']; // who comes to look at you behind the phone's first screen
 const PLAIN = ['crawler', 'butcher', 'tall-man', 'backwards']; // nobody takes these for people
 const DESCENT_TIME = [0, 4.5, 5.7, 6.8]; // seconds for a ride of 1 / 2 / 3 storeys
 const _bc = new THREE.Vector3(), _room = { gap: 0 };
@@ -410,7 +418,7 @@ const game = {
     const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // DEV page (dev.js)
     START_FLOOR = dv ? dv.length : 20;
     menu.hide();
-    this.challenge = opts.challenge || null;
+    this.challenge = opts.challenge || null; this.lobby = null; if (mobile) mobile.full();
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
     this.features = featuresForNight(this.night);
     if (dv) devFeatures(this.features, dv);
@@ -593,7 +601,31 @@ const game = {
   toTitle() {
     this.resetRun();
     this.doorTarget = 0; this.doorT = 0; elev.setDoor(0);
+    if (mobile) this.openLobby();
     this.intro();
+  },
+
+  // ---- behind the first screen of a phone: a lit hall, the shut doors, and somebody who is closer every time the light fails ----
+  openLobby() {
+    yaw = pitch = 0; this.entry = null; this.schedule = []; this.floor = 13; if (this.corridor) this.corridor.dispose(); this.corridor = this.makeCorridorFor(13); elev.setDisplay(13);
+    scene.fog.color.setHex(this.corridor.theme.fog); scene.background.setHex(this.corridor.theme.fog); this.lobby = { t: 3, i: -1, dark: 0, last: null };
+  },
+  updateLobby(dt) {
+    const L = this.lobby; if (!L || this.state !== 'intro') return; const c = this.corridor, at = [-9, -5, -2.7, STOP_Z], w = this.visitor;
+    if (w && L.i >= 0) { // its face in the middle of a window, whatever way it likes to stand
+      const o = w.inst.object, h = w.inst.h && w.inst.h.head; o.updateWorldMatrix(true, true); (h || o).getWorldPosition(_hp);
+      o.position.x += L.side * Math.min(0.85, 0.27 * (0.3 - _hp.z) / 1.36) - _hp.x;
+    }
+    if (L.dark > 0) { // while it is dark: nobody sees it move
+      const was = L.dark; L.dark -= dt; if (c.setPower) c.setPower(L.dark > 0 ? 0 : 1);
+      if (was > 0.2 && L.dark <= 0.2) {
+        L.i++; if (L.i >= at.length) { L.i = -1; this.clearVisitor(); L.t = 5; return; }
+        if (!this.visitor) { const list = MONSTERS.filter((m) => LOBBY.includes(m.id) && m !== L.last); L.last = list[Math.floor(Math.random() * list.length)]; L.side = Math.random() < 0.5 ? -1 : 1; this.spawnVisitor(L.last, Math.floor(Math.random() * 1e6)); }
+        const v = this.visitor; if (v) { v.z = at[L.i]; v.x = 0; if (v.phase !== 'wait') this.callPhase(v, 'wait'); v.inst.object.position.set(v.x, 0, v.z); v.shown.copy(v.inst.object.position); }
+      }
+      return;
+    }
+    L.t -= dt; if (L.t <= 0) { L.t = L.i === at.length - 2 ? 6.5 : 3.6; L.dark = 0.42; this.flicker(0.4, 0.8); audio.lightPop(); }
   },
 
   descend() {
@@ -1779,6 +1811,7 @@ const game = {
     }
     this.updateOutage(dt);
     if (this.state !== 'jumpscare') this.updateVisitor(dt);
+    if (this.lobby) this.updateLobby(dt);
     crew.update(dt);
     this.updatePassengers(dt);
     this.updateReactions(dt);
@@ -1868,7 +1901,10 @@ function warmPass(keep = false) {
   tmp.removeFromParent();
 }
 // warm up while the page is idle on the landing screen, not when the headset session starts
-setTimeout(() => { try { warmup(); } catch (e) { console.warn(e); } }, 300);
+setTimeout(() => {
+  try { warmup(); } catch (e) { console.warn(e); }
+  if (mobile && game.state === 'intro' && !menu.visible) { ui.style.display = 'none'; mobile.open(); game.toTitle(); } // a phone goes straight to its first screen
+}, 300);
 
 // ---------------- hover + poke ----------------
 const pokePos = new THREE.Vector3(), btnPos = new THREE.Vector3();
@@ -2029,9 +2065,9 @@ renderer.xr.addEventListener('sessionend', () => {
 });
 
 if (TOUCH) { // a phone plays on its own screen
-  document.body.classList.add('phone'); vrBtn.remove(); flatBtn.textContent = 'PLAY';
-document.getElementById('hint').innerHTML = tr('Hold your phone sideways. Headphones on, silent mode off.<br>Contains disturbing imagery and jumpscares.', 'Pon tu cel de lado. Usa audífonos y quita el modo silencio.<br>Tiene imágenes perturbadoras y sustos.');
-  if (tr(0, 1)) { flatBtn.textContent = 'JUGAR'; const [a, b] = document.querySelectorAll('#menu p'); a.textContent = 'Vas en un elevador que baja 20 pisos. No sabes dónde se va a parar. Cada vez que se abre la puerta, alguien camina hacia ti.'; b.innerHTML = 'Si es <b>humano</b>, déjalo entrar. <span class="warn">Si no es humano, cierra la puerta.</span>'; }
+  document.body.classList.add('phone'); ui.innerHTML = `<h1>DON'T LET IT IN</h1><p>${tr('Loading...', 'Cargando...')}</p>`;
+  addEventListener('pointerup', () => { audio.init(); mobile.full(); }, { once: true, capture: true }); // sound and whole screen need a first tap
+  document.addEventListener('click', () => audio.init(), { capture: true });
 }
 async function setupVR() {
   if (TOUCH) return;
