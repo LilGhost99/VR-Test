@@ -66,7 +66,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   })();
   const door = {
     when: 'stop', jam: null,
-    ok: (e, i) => i >= 3 && e.kind === 'monster',
+    ok: (e, i) => i >= 2 && e.kind === 'monster',
     ready: () => game.state === 'closing' && game.doorT <= 0.42 && game.visitor && game.visitor.phase === 'rejected' && game.visitor.def.kind === 'monster',
     begin() {
       door.jam = JAM.at; door.t = 0; door.near = 0; door.hits = 0; door.squeal = 0; door.last = {}; door.warned = 0;
@@ -100,7 +100,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       door.squeal -= dt; if (f > 0.04 && door.squeal <= 0) { door.squeal = 0.2 + Math.random() * 0.15; sfx.strain(v.set(0, 1.4, -1)); haptics.play('strain', door.hand || 'both'); }
       if (vis.contact || vis.touching) door.near += dt;
       fingers.visible = door.near > 0.8 && door.jam > 0.05; if (fingers.visible) fingers.position.y = 1.32 + Math.sin(door.t * 7) * 0.008;
-      const left = Math.min(JAM.reach - door.near, JAM.limit - door.t);
+      const left = Math.min(JAM.reach - door.near, JAM.limit - door.t) + (game.night < 3 ? 4 : 0);
       if (left < 4 && door.warned === 0) { door.warned = 1; game.flicker(0.35, 0.8); audio.heartbeat(0.7); }
       if (left < 2 && door.warned === 1) { door.warned = 2; game.flicker(0.35, 0.8); }
       if (left <= 0) { hush(); door.jam = null; fingers.visible = false; game.doorTarget = 1; game.jumpscare(); return true; }
@@ -359,7 +359,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     plan(schedule, features, seed, forced = null) {
       for (const e of schedule) e.event = null;
       const kinds = forced === 'none' ? [] : forced && forced !== 'normal' ? [forced] : (features.events || []).filter((k) => KINDS[k]);
-      if (!kinds.length) return;
+      if (!kinds.length) { if (forced !== 'none') events.jams(schedule, features, seed); return; }
       const rng = makeRng((seed ^ 0x3e7a11) >>> 0); for (let i = 0; i < 5; i++) rng();
       if (forced && forced !== 'normal') { schedule.forEach((e, i) => { if (i < schedule.length - 1 || KINDS[forced].when === 'stop') if (KINDS[forced].ok(e, 99)) e.event = forced; }); return; }
       const n = Math.max(1, features.eventCount || 1), taken = [];
@@ -372,6 +372,14 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
         if (!pool.length) continue;
         const i = pool[Math.floor(rng() * pool.length)]; schedule[i].event = k; taken.push(i);
       }
+      events.jams(schedule, features, seed);
+    },
+    /** Besides tonight's events the doors may jam on any monster (features.jam: how often). It is just an old elevator. */
+    jams(schedule, features, seed) {
+      const p = features.jam || 0; if (!p) return; const r = makeRng((seed ^ 0x1a77ed) >>> 0); for (let i = 0; i < 3; i++) r();
+      let last = -9, any = false; const c = schedule.filter((e, i) => i >= 2 && e.kind === 'monster' && !e.event);
+      schedule.forEach((e, i) => { const k = r(); if (e.event === 'door') { last = i; return; } if (c.includes(e) && k < p && i - last >= 2) { e.event = 'door'; e.extra = true; last = i; any = true; } });
+      if (!any && c.length) { const e = c[Math.floor(r() * c.length)]; e.event = 'door'; e.extra = true; } // at least once a night
     },
     reset(features = game.features) {
       events.stop(); const f = (features && features.events) || [], d = game.devRun && game.devRun.events, has = (k) => f.includes(k) || d === k;

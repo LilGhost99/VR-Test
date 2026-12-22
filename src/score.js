@@ -24,7 +24,7 @@ export function createScore({ onStreak = () => {} } = {}) {
     /** They are in (whoever they are). real: a person; only that is worth points, and that stays secret until the end. */
     letIn(real) { if (real) add(POINTS.right * mult()); up(); },
     /** The doors shut on something that was not human, z metres away. */
-    keptOut(z) { add((POINTS.right + POINTS.quick * Math.max(0, Math.min(1, (z - 2) / 10))) * mult()); up(); },
+    keptOut(z) { add((POINTS.right + POINTS.quick * Math.max(0, Math.min(1, (z - 2) / 6))) * mult()); up(); },
     /** The doors shut on a person. */
     refused() { wrong++; down(); },
     /** The same, but nobody may notice yet (copy.js: the wrong one of two). */

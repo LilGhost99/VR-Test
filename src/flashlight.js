@@ -24,9 +24,9 @@ const PC_POS = new THREE.Vector3(-0.19, -0.165, -0.38);
 const R = { olive: [0, 0.5, 0.5, 1], dark: [0.5, 0.5, 1, 1], metal: [0, 0, 0.5, 0.5], lens: [0.5, 0, 0.75, 0.5], led: [0.8, 0.1, 0.95, 0.4] };
 const pip = (i) => [0.8, 1 - (8 + i * 2 + 1.5) / 16, 0.95, 1 - (8 + i * 2 + 0.5) / 16]; // one lamp of the battery gauge
 
-/** The battery. drain: a full one, in seconds of light; charge: seconds in its clips in the supply box (needs the
- *  mains, so not during a power cut); low / dying: it dims / stutters; jolt: what a shake or a smack squeezes out. */
-export const BATTERY = { drain: 62, charge: 14, low: 0.3, dying: 0.13, jolt: 0.022, joltMax: 0.07 };
+/** The battery. drain: a full one, in seconds of light. One a night, and nothing recharges it (a battery out of somebody's
+ *  bag is all there is, steal.js). low / dying: it dims / stutters. */
+export const BATTERY = { drain: 70, low: 0.3, dying: 0.13 };
 function atlas(emissive) {
   return canvasTex(16, 16, (g) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, 16, 16);
@@ -218,15 +218,10 @@ export const sfx = {
     audio._noise(o, t, 0.018, { type: 'highpass', f: on ? 2600 : 1900, a: 0.001, vol: 0.9 });
     audio._noise(o, t + 0.035, 0.025, { type: 'bandpass', f: on ? 1500 : 1100, q: 3, a: 0.001, vol: 0.9 });
   },
-  rattle() { // loose cells in a tin tube
-    if (!audio.ready) return; const o = audio._plain(0.45), t = audio.now;
-    for (let i = 0; i < 3; i++) audio._noise(o, t + i * 0.035 + Math.random() * 0.012, 0.03, { type: 'bandpass', f: 1300 + Math.random() * 900, q: 3, a: 0.001, vol: 0.8 });
-  },
   die() { // the filament gives up
     if (!audio.ready) return; const o = audio._plain(0.4), t = audio.now;
     audio._tone(o, t, 0.35, { type: 'triangle', f: 520, f2: 90, a: 0.005, vol: 0.16 }); audio._noise(o, t + 0.05, 0.02, { type: 'highpass', f: 2400, a: 0.001, vol: 0.8 });
   },
-  full(p) { if (!audio.ready) return; const o = audio.at(p, 0.5), t = audio.now; audio._tone(o, t, 0.12, { type: 'sine', f: 880, a: 0.01, vol: 0.14 }); audio._tone(o, t + 0.14, 0.16, { type: 'sine', f: 1175, a: 0.01, vol: 0.14 }); },
   powerDown() {
     if (!audio.ready) return; const o = audio._plain(0.6), t = audio.now;
     audio._tone(o, t, 1.5, { type: 'sawtooth', f: 100, f2: 22, a: 0.01, vol: 0.14 });
@@ -244,14 +239,14 @@ export const sfx = {
 export function createFlashlight({ scene, camera }) {
   const root = new THREE.Group(); root.name = 'flashlight'; root.visible = false;
   const ledTex = atlas(true), bodyM = mat({ map: atlas(false), emissive: 0xffffff, emissiveMap: ledTex });
-  let charge = 1, level = 1, shown = '', drains = true, charging = false, warned = false, joltT = -9;
-  /** Four lamps: green, amber for the last two, red for the last one; the next one blinks while it charges. */
+  let charge = 1, level = 1, shown = '', drains = true, warned = false;
+  /** Four lamps: green, amber for the last two, red for the last one. */
   function gauge() {
-    const n = charge <= 0 ? 0 : Math.min(4, Math.ceil(charge * 4 - 0.02)), blink = charging && charge < 1 ? Math.floor(t * 3) % 2 : charge > 0 && charge < BATTERY.dying ? 2 + Math.floor(t * 5) % 2 : 0, key = n + '' + blink;
+    const n = charge <= 0 ? 0 : Math.min(4, Math.ceil(charge * 4 - 0.02)), blink = charge > 0 && charge < BATTERY.dying ? 2 + Math.floor(t * 5) % 2 : 0, key = n + '' + blink;
     if (key === shown) return; shown = key;
     const g = ledTex.image.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 16, 16);
     const c = n >= 3 ? '#7fd05a' : n === 2 ? '#f0a02c' : '#ff3a1c';
-    for (let i = 0; i < 4; i++) { let col = i < n && blink !== 3 ? c : null; if (blink === 1 && i === Math.min(3, n - (charge * 4 % 1 ? 1 : 0))) col = null; if (!n && i === 0) col = '#5a0d06'; if (col) { g.fillStyle = col; g.fillRect(12, 8 + i * 2, 4, 2); } }
+    for (let i = 0; i < 4; i++) { let col = i < n && blink !== 3 ? c : null; if (!n && i === 0) col = '#5a0d06'; if (col) { g.fillStyle = col; g.fillRect(12, 8 + i * 2, 4, 2); } }
     ledTex.needsUpdate = true;
   }
   const body = new THREE.Mesh(buildBody(), bodyM); root.add(body);
@@ -291,10 +286,6 @@ export function createFlashlight({ scene, camera }) {
     get level() { return on ? level : 0; },
     /** false: it never runs down (DEV page). */
     get drains() { return drains; }, set drains(d) { drains = d; },
-    /** It lies in its clips in the box and the mains is on. */
-    feed(dt) { charging = charge < 1; if (charging) { const was = charge; fl.charge = charge + dt / BATTERY.charge; if (charge >= 1 && was < 1) { charging = false; sfx.full(root.getWorldPosition(v)); } } },
-    /** Shaken or smacked: an empty battery gives a few more seconds. True when it did something. */
-    jolt() { if (!enabled || fl.parked || charge >= BATTERY.joltMax || joltT > 0) return false; joltT = 0.16; fl.charge = Math.min(BATTERY.joltMax, charge + BATTERY.jolt); sfx.rattle(); return true; },
     onLow: null, // (dead): it just got weak / went out
     get enabled() { return enabled; },
     get on() { return on; },
@@ -330,7 +321,7 @@ export function createFlashlight({ scene, camera }) {
       if (!enabled) return;
       if (fl.parked) show = true;
       root.visible = show;
-      t += dt; joltT -= dt; if (!fl.parked) charging = false;
+      t += dt;
       // pilot light: brighter while the torch is off, so it can be found in the dark
       gauge(); bodyM.emissive.setScalar(on ? 0.75 : 0.8 + 0.2 * Math.sin(t * 3));
       const lit = on && show;
@@ -344,7 +335,7 @@ export function createFlashlight({ scene, camera }) {
       // weaker and yellower towards the end; the last of it comes in stutters
       const weak = smooth(0, BATTERY.low, charge);
       level = charge <= 0 ? 0 : 0.34 + 0.66 * weak;
-      if (charge > 0 && charge < BATTERY.dying && joltT < -0.5) { const s = Math.sin(t * 9.1) + Math.sin(t * 23.7) * 0.7 + Math.sin(t * 3.3) * 0.9; if (s > 0.9 + 1.2 * (charge / BATTERY.dying)) level = 0; else if (s > 0.4) level *= 0.55; }
+      if (charge > 0 && charge < BATTERY.dying) { const s = Math.sin(t * 9.1) + Math.sin(t * 23.7) * 0.7 + Math.sin(t * 3.3) * 0.9; if (s > 0.9 + 1.2 * (charge / BATTERY.dying)) level = 0; else if (s > 0.4) level *= 0.55; }
       light.color.setHex(BEAM.color).lerp(TIRED, 1 - weak); beam.material.color.copy(light.color).multiplyScalar(level * 0.9 + (level ? 0.1 : 0));
       k = Math.min(1, k + dt * 14); // the filament takes a moment
       const sag = 1 - 0.05 * Math.max(0, Math.sin(t * 7.3) * Math.sin(t * 1.9)); // tired batteries, barely

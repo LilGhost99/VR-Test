@@ -314,7 +314,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'Someone inside is wrong? Shoot it. When the doors open, point', size: 0.0255, color: '#d8c39a' },
       { text: 'at the body, squeeze a grip, throw it out, let go. (PC: hold E)', size: 0.0255, color: '#d8c39a', gap: 0.01 },
       { text: 'From NIGHT 4: the power fails. The flashlight is in the', size: 0.0255, color: '#b8ada0' },
-      { text: 'red box: X (PC: F). Weak battery? Its place in the box charges it.', size: 0.0255, color: '#b8ada0', gap: 0.01 },
+      { text: 'red box: X (PC: F). One battery for the whole night.', size: 0.0255, color: '#b8ada0', gap: 0.01 },
       { text: 'Passengers get off where they live. They can be wrong. Or lie.', size: 0.0255, color: '#b8ada0' },
       { text: 'Look closely. Some of them are very good at it.', size: 0.0255, color: '#a33', bold: false },
     ], 0.0085, 0.66);

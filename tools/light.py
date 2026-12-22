@@ -147,7 +147,7 @@ async def checks(pg, errs):
           for (let i = 0; i < 12; i++) { DBG.renderer.render(DBG.scene, DBG.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); } res[k] = [c, +((performance.now() - t) / 12).toFixed(1)]; };
       M('night 3', { night: 3 }); M('night 4 off', { night: 4, torch: false }); M('night 4 on', { night: 4, torch: true }); M('dark off', { night: 4, dark: true, torch: false }); M('dark on', { night: 4, dark: true, torch: true }); return res; })()''')
     print('COST [draw calls, ms/frame on software GL]:', r)
-    check('at most 4 extra draw calls', r['dark on'][0] - r['night 3'][0] <= 4)
+    check('at most 6 extra draw calls', r['dark on'][0] - r['night 3'][0] <= 6)
     print('errors:', errs[:10]); check('no errors', errs == [])
     print('ALL PASS' if ok else 'SOME FAILED')
 

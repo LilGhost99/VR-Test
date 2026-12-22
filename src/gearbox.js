@@ -20,7 +20,6 @@ import { pixelText } from './cabin/panel.js';
 import { createAmmo, TRAY } from './ammo.js';
 import { sfx } from './sfx_gear.js';
 import { how, tr } from './platform.js';
-import { BATTERY } from './flashlight.js';
 
 export const BOX = { x: -1.0, y: 1.02, z: -0.61, D: 0.125, H: 0.36, W: 0.38, lip: 0.035 }; // (z: centre; nothing else hangs there)
 const { D, H, W, lip } = BOX, LH = H - lip, LID_OPEN = 2.93;
@@ -59,7 +58,7 @@ function paint(g, f) {
   const line = (t, y, big = false, c = E.ink) => pixelText(g, t, 47, y, c, { font: big ? '5x7' : '3x5', align: 'center' });
   if (f.gun) {
     line(tr('REVOLVER', 'PISTOLA'), 11, true, E.redDk); line(how('OPEN: A / PC: R', 'TAP THE ROUNDS HERE', 'TOCA LAS BALAS'), 21); line(how('ROUNDS GO IN BEHIND', 'THEN: SHUT GUN', 'LUEGO: CERRAR PISTOLA'), 28); line(how('SHUT IT. THEN PULL', 'ONE SHOT EACH', 'UN TIRO CADA UNA'), 35);
-    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line(how('FLASHLIGHT: X', 'FLASHLIGHT', 'LINTERNA'), 47, true, E.redDk); line(tr('WEAK? ITS CLIPS CHARGE IT', 'AQUI SE CARGA'), 57); }
+    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line(how('FLASHLIGHT: X', 'FLASHLIGHT', 'LINTERNA'), 47, true, E.redDk); line(tr('IT DOES NOT RECHARGE', 'NO SE RECARGA'), 57); }
     line(how('GRIP HERE: PUT BACK', 'TAP ITS PLACE:', 'TOCA SU LUGAR'), 63, false, E.rustDk); line(how('GUN: KEEP GRIP HELD', 'PUT IT BACK', 'PARA GUARDARLA'), 69, false, E.rustDk);
   } else { line('NIGHT STAFF', 13, true, E.redDk); line('REVOLVER    ISSUED: 0', 27); line('FLASHLIGHT  ISSUED: 0', 35); line('IF YOU NEED THIS BOX', 50); line('YOU WILL KNOW.', 57); }
   g.restore();
@@ -231,7 +230,6 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     }
   }
 
-  let shakeP = null; const shakeV = new THREE.Vector3(), shakeW = new THREE.Vector3();
   const gear = {
     root, ammo, places,
     get lidOpen() { return lid.open; }, get lidAngle() { return lid.a; },
@@ -248,7 +246,7 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
       repaint(features); syncRight(); syncLeft(); poseLid();
     },
     /** Something for tonight is still lying in there. */
-    waiting() { return (avail.gun && !has.gun) || (avail.torch && !has.torch && flash.charge >= 1) || (avail.note && !lid.seen); },
+    waiting() { return (avail.gun && !has.gun) || (avail.torch && !has.torch) || (avail.note && !lid.seen); },
     /** Ready to go: everything taken, the revolver loaded and shut. */
     done() { return !(avail.gun && !has.gun) && !(avail.torch && !has.torch) && !(avail.gun && (gun.open || round || (gun.live === 0 && ammo.count > 0))); },
     /** In the middle of loading (main.js: the impostor holds back for a moment, once). */
@@ -416,11 +414,6 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
       for (const s of ['left', 'right']) { // a tick when a hand finds the place without looking
         const q = hands.palm(s, v2), on = !!q && atWear(s, q) && !(s === 'left' && (round || has.note)); if (on && !nearWas[s]) haptics.play('touch', s); nearWas[s] = on;
       }
-      // an empty flashlight, shaken: the hand changes direction fast
-      if (gear.inHand('torch') && flash.charge < BATTERY.joltMax) {
-        const q = (hands.rawPalm ? hands.rawPalm('left', v2) : hands.palm('left', v2));
-        if (q) { camera.getWorldPosition(v); q.sub(v); if (shakeP && dt > 0) { const s = shakeV.copy(q).sub(shakeP).divideScalar(dt); if (s.length() > 0.9 && s.dot(shakeW) < 0) { if (flash.jolt()) { if (!flash.on) flash.set(true); haptics.play('dry', 'left'); } } if (s.length() > 0.9) shakeW.copy(s); } (shakeP || (shakeP = new THREE.Vector3())).copy(q); }
-      } else shakeP = null;
       if (!has.gun || worn.gun) { haveQ = false; return; }
       gun.loadPoint(v2);
       if (round) {
@@ -443,7 +436,6 @@ export function createGear({ scene, game, camera, elev, hands, gun, flash, hapti
     /** Game time, once per frame. */
     update(dt) {
       t += dt; gun.update(dt); ammo.update(dt);
-      if (avail.torch && !has.torch && game.power >= 1 && !game.dark()) flash.feed(dt); // its clips charge it while there is mains
       if (!lid.pull) {
         const goal = lid.open ? LID_OPEN : 0; // spring with a small bounce at the stops
         lid.v += ((goal - lid.a) * 70 - lid.v * 9) * dt; lid.a += lid.v * dt;

@@ -27,7 +27,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
 7. [DONE, untested on a headset] Five things Josh asked for after playing (test: `tools/feel.py`):
    - Hands stop at walls and glass: `contain` / `keepIn` in hands.js moves the VISIBLE hand and what it holds (`obj.userData.solid`); `rawPalm(side)` = the real one (door pushing uses it). Reaching out through open doors works.
    - Hatch chain: `src/chain.js`, a verlet chain. Drawn up over the head (`UP`) until the roof event needs it; the head and hands push it aside.
-   - Flashlight battery: `BATTERY` in flashlight.js (62 s of light, 14 s to fill in its clips in the red box, not during a power cut; empty: shake it / press X or F for a few seconds). Four lamps on its back. DEV row FLASHLIGHT.
+   - Flashlight battery: `BATTERY` in flashlight.js (70 s of light for the whole night; NOTHING recharges it, Josh asked for that; only a battery found on somebody, steal.js). Four lamps on its back. DEV row FLASHLIGHT.
    - Bodies: point at one + grip from standing (`grabFar`, movement x2.6), let go near the open doors and it slides out; on-screen tip (`events.tip`), first times only.
    - Blood: `src/gore.js` (drops, splash on the wall / glass behind, runs, soaking wound, pool, drag trail; black ichor for impostors). One mesh for all stains, cleared per run.
 8. [DONE, untested on a real phone] Phone version, landscape (test: `tools/phone.py`): `src/platform.js` (`TOUCH`, `how(pc, phone)` for texts; `?touch` forces it), `src/mobile.js` (DOM buttons, stick, look, tap; only buttons that do something now are shown). A tap uses things but never fires. DRAG = `game.grabPhone` / `dropPhone`. Turned upright = pause. New prompts need a phone wording through `how()`.
@@ -43,6 +43,11 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    `src/steal.js`: take hats, bags, glasses... from passengers and bodies (VR grip, PC X, phone button); finds, clues about impostors, owners want it back.
    Overlays on people come off in this order each frame: events.before, steal.before, touch.before.
    Open: passengers getting off can brush half-open doors; whoever boards moves 10 cm in one frame; comfort of `behind`'s face (18 cm) to be judged on the Quest.
+12. [DONE, untested on devices] Josh: "monsters come from too far, easy to guess".
+   - `comeFrom()` in main.js: how far away they stand when the doors open and how fast they walk (`v.pace`). Seeded, SAME rule for people and monsters. `game.farStart` = old far start, used by `DBG.setup` and so by the tests.
+   - Mirror: people winked at every stop and impostors did not (a tell by accident). Fixed.
+   - `src/dark.js`: noises (and sometimes two eyes far down the hall) during power cuts. Never a clue.
+   - Jammed doors from night 2 on any monster, besides the events: `features.jam` in progress.js, `events.jams()`; `entry.extra` marks them. Night 5 is now "The copy".
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

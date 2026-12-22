@@ -148,7 +148,8 @@ export function create(ctx) {
     for (const p of game.passengers) {
       let d = folk.get(p);
       if (!d) { folk.set(p, d = { clue: null, live: false, want: false }); if (p.impostor && p.inst.h) { const r = makeRng((game.seed ^ 0x3171) >>> 0); for (let i = 0; i < 6; i++) r(); d.clue = CLUES[(Math.floor(r() * 3) + nImp++) % 3]; } }
-      const want = p.state === 'standing' && (p.floors >= 1 || (game.state === 'descending' && game.stateT > 0.8)) && !p.unmasked && !p.caught;
+      if (game.state === 'descending' && game.stateT > 0.8) d.rode = true; // (its own flag: p.floors only counts for impostors, and a wink at every stop gave the real ones away)
+      const want = p.state === 'standing' && (p.floors >= 1 || !!d.rode) && !p.unmasked && !p.caught;
       if (want !== d.want) { d.want = want; if (!pending.includes(d)) pending.push(d); } // the same for everybody, impostor or not
     }
     // a wink of the glass; whatever changes in there changes while it is black

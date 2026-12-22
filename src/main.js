@@ -26,6 +26,7 @@ import { createScore } from './score.js';
 import { createMobile } from './mobile.js';
 import { createSteal } from './steal.js';
 import { createGore } from './gore.js';
+import { createDark } from './dark.js';
 import { sfx as gearSfx } from './sfx_gear.js';
 import { createEvents } from './events.js';
 import { DEV, devFeatures, devSchedule } from './dev.js';
@@ -400,7 +401,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    steal.reset(); events.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
+    darkness.reset(); steal.reset(); events.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = []; this.dropRiding();
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -465,9 +466,7 @@ const game = {
   toggleFlash() {
     if (!flash.enabled || this.paused || menuOpen() || ['intro', 'gameover', 'jumpscare'].includes(this.state)) return false;
     if (!gear.has('torch')) { gear.nag(); return false; } // still in the box: its lamp blinks
-    if (flash.charge < 0.01) { // dead: a smack gets a few more seconds out of it (VR: shaking it does too)
-      if (!flash.on) flash.set(true); flash.jolt(); haptics.play('dry', 'left'); return flash.on;
-    }
+    if (flash.charge <= 0) { flash.set(false); lightSfx.toggle(false); haptics.play('dry', 'left'); return false; } // dead: it clicks, and that is all
     flash.toggle(); haptics.play('dry', 'left'); return flash.on;
   },
   /** Holster / draw the revolver, clip the torch to the chest / take it. */
@@ -732,11 +731,21 @@ const game = {
     this.clearVisitor(); elev.glass.age(); // what is on the glass dries
     for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
-    if (entry && entry.def) this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back);
+    if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); if (!this.farStart) this.comeFrom(entry); }
     this.entry = entry;
     this.setState('opening');
     this.doorTarget = 1;
     audio.later(() => audio.door(), 600);
+  },
+
+  /** How far away they are when the doors open, and how fast they come. The same for people and for the others: it must say nothing.
+   *  Close enough that there are only a few seconds to decide; further on the first two floors ever, on dark floors, and when somebody aboard gets off here. */
+  comeFrom(entry) {
+    const v = this.visitor; if (!v) return; const r = makeRng((entry.seed ^ 0x51de) >>> 0); r(); r(); const a = r(), n = Math.min(this.night, 6), i = this.schedule.indexOf(entry);
+    const off = this.features.crew !== 'off' && this.passengers.some((p) => p.crew && p.state === 'standing' && p.crew.dest >= this.floor);
+    let z = -(4.6 + (1 - n / 6) * 2.2 + a * 2.6), k = 1.2 + n * 0.04 + r() * 0.15;
+    if (off) { z = -12.5; k = 1.1; } else if (this.night === 1 && i < 2) { z = -9.5; k = 1.1; } else if (entry.dark) { z = -(7.5 + a * 2); k = 1.1; }
+    v.pace = k; v.z = z; v.inst.object.position.z = z; v.shown.copy(v.inst.object.position);
   },
 
   spawnVisitor(def, seed, impostor = false, again = false) {
@@ -831,11 +840,12 @@ const game = {
     }
     v.t += dt; v.phaseT += dt;
     if (v.holdT > 0) v.holdT -= dt; // busy with somebody in the hall (crew.js)
-    const speed = v.run || (inst.speed ?? 1.1) * (v.rush || 1) * (v.weak || 1); // (v.run, cad, rig: somebody running, ev/two.js)
+    const speed = v.run || (inst.speed ?? 1.1) * (v.rush || 1) * (v.weak || 1) * (v.phase === 'approach' ? v.pace || 1 : 1); // (v.run, cad, rig: somebody running, ev/two.js)
     if (v.rig) v.rig.undo();
     v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
-      if ((this.doorT > 0.5 || v.z > -12) && !(v.holdT > 0)) { // starts walking once the doors open
+      if ((this.doorT > (v.pace ? 0.35 : 0.5) || v.walks || (!v.pace && v.z > -12)) && !(v.holdT > 0)) {
+        v.walks = true; // starts walking once the doors open
         v.z = Math.min(STOP_Z, v.z + speed * dt); v.moving = true;
         if (v.z >= STOP_Z) { this.callPhase(v, 'wait'); v.vel = 0; }
       }
@@ -1881,7 +1891,7 @@ const game = {
         break;
       case 'jumpscare': this.updateJumpscare(dt); break;
     }
-    this.updateOutage(dt);
+    this.updateOutage(dt); darkness.update(dt, this.dark() && this.state !== 'jumpscare', this.doorT > 0.5, !!events.active || !!this.scare, this.visitor && this.visitor.z);
     if (this.state !== 'jumpscare') this.updateVisitor(dt);
     if (this.lobby) this.updateLobby(dt);
     crew.update(dt);
@@ -1902,10 +1912,11 @@ const game = {
 window.GAME = game;
 gear = createGear({ scene, game, camera, elev, hands, gun, flash, haptics, renderer });
 const gore = createGore({ parent: elev.group, scene, elev });
+const darkness = createDark({ scene, camera, flash });
 hands.onWall = (side, p) => { haptics.play('wall', side); gearSfx.pat(p, p.z < -0.98 && elev.glass.WIN.y0 < p.y && p.y < elev.glass.WIN.y1); };
 flash.onLow = (dead) => { // told once a night
-  const vrOn = renderer.xr.isPresenting || events.fakeVR, k = dead ? 'dead' : 'low'; haptics.play('dry', 'left'); if (game.tipped[k]) return; game.tipped[k] = true;
-  events.tip(dead ? (vrOn ? 'NO BATTERY: SHAKE IT' : how('NO BATTERY: TAP F', 'NO BATTERY: TAP LIGHT', 'SIN PILA: TOCA EL BOTON')) : tr('LOW BATTERY: RED BOX', 'POCA PILA: A LA CAJA ROJA'), 3.5);
+  const k = dead ? 'dead' : 'low'; haptics.play('dry', 'left'); if (game.tipped[k]) return; game.tipped[k] = true;
+  events.tip(dead ? tr('THE BATTERY IS DEAD', 'SE ACABO LA PILA') : tr('LOW BATTERY. SAVE IT', 'POCA PILA. CUIDALA'), 3.5);
 };
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
@@ -2185,7 +2196,7 @@ if (DEBUG) {
       for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear();
       gear.reset(game.features, 3); gear.ready(); // everything in hand and loaded
       if (torch != null) flash.set(torch, true);
-      game.arrive();
+      game.farStart = true; game.arrive(); game.farStart = false; // (from the far end, as the tests expect)
       yaw = y; pitch = p;
       const step = 1 / 60;
       for (let i = 0; i < t / step; i++) { camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); if (flash.enabled) updateInput(step); game.update(step); }
@@ -2199,6 +2210,6 @@ if (DEBUG) {
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     lookNow: () => [yaw, pitch],
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, mobile, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, darkness, mobile, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

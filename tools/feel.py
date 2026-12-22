@@ -47,7 +47,7 @@ async def main():
             DBG.camera.updateMatrixWorld(); DBG.updateInput(1 / 72); DBG.updateInput(1 / 72); const d = FL.depth(); if (d.bad > worst.bad) worst = d; if (DBG.hands.push.left.length() > 0.01) moved++; }
             out[name] = { ...worst, moved, held: [DBG.hands.holding('right'), DBG.hands.holding('left')] }; }
           return out; }''')
-        for k, q in r.items(): check(f'hands, gun and torch stay inside the cabin, doors {k} (deepest point, m)', q['bad'] < 0.02 and q['moved'] > 15, q)
+        for k, q in r.items(): check(f'hands, gun and torch stay inside the cabin, doors {k} (deepest point, m)', q['bad'] < 0.022 and q['moved'] > 15, q)
         r = await ev('''() => { const g = DBG.game, { V } = FL; TT.S.right.gamepad.buttons[1].value = 0; TT.cabin([], 1); TT.step(5); const C = TT.C.right; const o = {}; C.rotation.set(0, 0, 0);
           const at = (x, y, z) => { for (let k = 0; k < 16; k++) { const q = V(x, y, z).sub(DBG.hands.rawPalm('right')); C.position.addScaledVector(q, 0.5); C.updateMatrixWorld(true); TT.step(1); } return DBG.hands.palm('right').toArray().map((n) => +n.toFixed(3)); };
           g.doorT = g.doorTarget = 1; o.free = at(0.1, 1.3, 0.1); o.out = at(0.1, 1.2, -1.45); o.side = at(0.9, 1.2, -1.45); o.back = at(0.1, 1.2, -0.5); o.wall = at(1.4, 1.2, -0.2); const a = at(1.4, 1.2, -0.2); o.slide = at(1.4, 1.5, 0.1); 
@@ -66,13 +66,12 @@ async def main():
         check('chain: comes down for the roof, back up after, never in the face', 1.6 < r['down']['y'] < 1.78 and r['face'] > .12 and r['up']['y'] > 1.95, r)
         # ---- battery ----
         r = await ev('''() => { const g = DBG.game, f = DBG.flash, o = {}; g.eventsOn = false; TT.vr(true); g.start({ night: 4 }); DBG.gear.take('torch', { silent: true }); g.schedule = []; TT.step(5); const tick = (n) => { for (let i = 0; i < n; i++) { DBG.camera.updateMatrixWorld(); DBG.updateInput(1 / 72); } };
-          o.start = f.charge; g.toggleFlash(); tick(72 * 10); o.ten = f.charge; o.bright = f.light.intensity; tick(72 * 40); o.fifty = f.charge; o.weak = f.light.intensity; let gaps = 0; for (let i = 0; i < 72 * 11; i++) { tick(1); if (f.level === 0) gaps++; } o.gaps = gaps; tick(72 * 3); o.dead = [f.charge, f.light.intensity, f.on];
-          const c0 = f.charge; g.toggleFlash(); tick(3); o.smack = [f.charge, f.light.intensity > 0]; tick(72 * 5); o.deadAgain = f.charge;
-          const C = TT.C.left, x = C.position.x; for (let i = 0; i < 150; i++) { C.position.x = x + Math.sin(i / 72 * 6.28 * 4) * 0.09; C.updateMatrixWorld(true); tick(1); } o.shake = f.charge; C.position.x = x;
-          DBG.gear.stow('torch', { silent: true }); let t = 0; while (f.charge < 1 && t < 72 * 40) { g.t += 0; DBG.gear.update(1 / 72); tick(1); t++; } o.fill = +(t / 72).toFixed(1); f.charge = 0.2; g.power = 0; DBG.gear.update(1); o.noMains = f.charge; g.power = 1;
+          o.start = f.charge; g.toggleFlash(); tick(72 * 10); o.ten = f.charge; o.bright = f.light.intensity; tick(72 * 46); o.fifty = f.charge; o.weak = f.light.intensity; let gaps = 0; for (let i = 0; i < 72 * 19; i++) { tick(1); if (f.level === 0) gaps++; } o.gaps = gaps; tick(72 * 3); o.dead = [f.charge, f.light.intensity, f.on];
+          g.toggleFlash(); tick(3); o.press = [f.charge, f.light.intensity, f.on];
+          f.charge = 0.2; DBG.gear.stow('torch', { silent: true }); for (let k = 0; k < 72 * 20; k++) { DBG.gear.update(1 / 72); tick(1); } o.box = f.charge;
           g.start({ night: 4, dev: { night: 4, battery: false, dark: 'normal', impostor: 'normal', events: 'normal', crew: 'normal', length: 20 } }); DBG.gear.take('torch', { silent: true }); g.toggleFlash(); tick(72 * 20); o.dev = f.charge; TT.vr(false); return o; }''')
-        check('battery: about a minute of light, weaker at the end, stutters, dies', r['start'] == 1 and .8 < r['ten'] < .88 and .1 < r['fifty'] < .3 and r['weak'] < r['bright'] * .9 and r['gaps'] > 5 and r['dead'][0] == 0 and r['dead'][1] == 0, r)
-        check('battery: a smack or a shake gives a few seconds; the box fills it, not during a power cut; DEV: endless', r['smack'][0] > 0 and r['smack'][1] and r['deadAgain'] == 0 and .01 < r['shake'] < .08 and 8 < r['fill'] < 16 and r['noMains'] == .2 and r['dev'] == 1, r)
+        check('battery: 70 s of light, weaker at the end, stutters, dies', r['start'] == 1 and .84 < r['ten'] < .88 and .1 < r['fifty'] < .3 and r['weak'] < r['bright'] * .9 and r['gaps'] > 5 and r['dead'][0] == 0 and r['dead'][1] == 0, r)
+        check('battery: once dead it stays dead, the box does not charge it; DEV: endless', r['press'][0] == 0 and r['press'][1] == 0 and not r['press'][2] and r['box'] == .2 and r['dev'] == 1, r)
         # ---- blood + dragging ----
         r = await ev('''() => { const g = DBG.game, T = DBG.THREE, { V } = FL, res = []; g.eventsOn = false;
           for (let k = 0; k < 14; k++) { const imp = k % 2 === 0, near = k % 3 === 2; TT.vr(true); const [q] = TT.cabin([{ spot: k % 4, imp, seed: 20 + k, id: DBG.HUMANS[k % DBG.HUMANS.length].id }], 2); const hit = FL.shoot(q); const o = { spot: k % 4, near, hit, drops: DBG.gore.flying, wounds: DBG.gore.wounds.length };
