@@ -1887,6 +1887,7 @@ flash.onLow = (dead) => { // told once a night
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
 const contact = createContact({ game, glass: elev.glass, camera, haptics });
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
+game.crewApi = crew;
 game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
 game.helpPush = () => crew.push(); game.busyHelping = (p) => crew.helping(p);
 game.eventsOn = !DEBUG; // tests play without them unless they ask

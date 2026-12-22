@@ -28,6 +28,7 @@ export function createScore({ onStreak = () => {} } = {}) {
     /** The doors shut on a person. */
     refused() { wrong++; down(); },
     home(floors) { const [a, b, c] = POINTS.home; add(a + b * Math.min(c, Math.max(1, floors))); },
+    bonus(n) { add(n); },
     caught() { add(POINTS.caught); }, shot() { add(POINTS.shot); dead++; down(); }, lost() { add(POINTS.lost); dead += 0.5; },
     /** The run is over. save: it counts for the record. */
     finish(won, night, save = true) {

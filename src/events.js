@@ -22,7 +22,13 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { audio } from './audio.js';
 import { sfx } from './sfx_events.js';
 
-export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse'];
+import { create as evTwo } from './ev/two.js';
+import { create as evCopy } from './ev/copy.js';
+import { create as evBehind } from './ev/behind.js';
+import { create as evMirror } from './ev/mirror.js';
+import { create as evCable } from './ev/cable.js';
+
+export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -331,6 +337,16 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   fuse.pose(); roof.pose();
 
   const KINDS = { door, phone, roof, fuse };
+  // ---- the ones with a file of their own (src/ev). Besides the usual methods they may have
+  //   reset(on)  a new run / back to the title: put everything away; on: tonight has this kind (props that hang there all night)
+  //   frame(dt)  every frame, whether it is going on or not (keep it nearly free)
+  //   robot()    tests: do what a sensible player would do now
+  const ctx = {
+    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, phoneAt, handset, cradle,
+    get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
+  };
+  const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable };
+  for (const k in OWN) KINDS[k] = OWN[k](ctx);
 
   let tipT = 0;
   const events = {
@@ -345,7 +361,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       const rng = makeRng((seed ^ 0x3e7a11) >>> 0); for (let i = 0; i < 5; i++) rng();
       if (forced && forced !== 'normal') { schedule.forEach((e, i) => { if (i < schedule.length - 1 || KINDS[forced].when === 'stop') if (KINDS[forced].ok(e, 99)) e.event = forced; }); return; }
       const n = Math.max(1, features.eventCount || 1), taken = [];
-      const order = [kinds[kinds.length - 1], ...kinds.slice(0, -1).map((k) => [rng(), k]).sort((a, b) => a[0] - b[0]).map((q) => q[1])]; // tonight's new one always happens
+      const fresh = features.fresh && features.fresh.length ? features.fresh.filter((k) => KINDS[k]) : [kinds[kinds.length - 1]];
+      const order = [...fresh, ...kinds.filter((k) => !fresh.includes(k)).map((k) => [rng(), k]).sort((a, b) => a[0] - b[0]).map((q) => q[1])]; // tonight's new ones always happen
       for (let q = 0; q < n; q++) {
         const k = order[q % order.length], K = KINDS[k];
         const c = schedule.map((e, i) => i).filter((i) => K.ok(schedule[i], i) && !schedule[i].event && (K.when === 'stop' || i < schedule.length - 1));
@@ -356,7 +373,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     },
     reset(features = game.features) {
       events.stop(); const f = (features && features.events) || [], d = game.devRun && game.devRun.events, has = (k) => f.includes(k) || d === k;
-      phoneAt.visible = has('phone'); hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); links.reset(); tipT = 0; // from the night they matter
+      phoneAt.visible = has('phone'); hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); for (const k in OWN) if (KINDS[k].reset) KINDS[k].reset(has(k)); links.reset(); tipT = 0; // from the night they matter
     },
     stop() { events.rate = 1; if (cur) { const c = cur; cur = null; curK = null; c.end(); } hush(); },
 
@@ -378,14 +395,14 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     /** A shot: true when it hit something that belongs to an event. */
     shoot(raycaster) { return !!(cur && cur.shoot && cur.shoot(raycaster.ray)); },
     /** Tests: do what a player would do about the current event, a little every frame. */
-    robot() { const c = cur; if (!c || !c.targets) return; const q = c.targets()[0]; if (!q || q.id === 'hangup' || (events.botT = (events.botT || 0) + 1) % 30) return; c.act(q.id, undefined, false); },
+    robot() { const c = cur; if (c && c.robot) { c.robot(); return; } if (!c || !c.targets) return; const q = c.targets()[0]; if (!q || q.id === 'hangup' || (events.botT = (events.botT || 0) + 1) % 30) return; c.act(q.id, undefined, false); },
     /** The doors can't get past this while they are jammed. */
     clampDoor(t) { return door.jam != null ? door.jam : t; },
     /** A line of help in front of the eyes for a few seconds, when nothing else is going on. */
     tip(text, s = 3.5) { if (cur) return false; ahead(text); tipT = s; return true; },
     get tipping() { return tipT > 0; },
     update(dt) {
-      hangChain(dt);
+      hangChain(dt); for (const k in OWN) if (KINDS[k].frame) KINDS[k].frame(dt);
       if (tipT > 0 && !cur) { tipT -= dt; if (tipT <= 0) hush(); } 
       if (['intro', 'gameover', 'jumpscare', 'win'].includes(game.state)) { if (cur) events.stop(); return; }
       if (cur) { if (cur.update(dt)) events.stop(); return; }
