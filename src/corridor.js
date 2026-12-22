@@ -1,7 +1,8 @@
 // Corridor outside the elevator, rebuilt for every floor. Runs from z = -1.12 to z = -1.12 - LEN.
 import * as THREE from 'three';
-import { mat, flat, TEX, PAL, canvasTex } from './psx.js';
+import { mat, flat, makeRng, TEX, PAL, canvasTex } from './psx.js';
 import { pixelText } from './cabin/panel.js';
+import { ROOM, planRooms, dressHall } from './hall.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -102,7 +103,19 @@ export const THEMES = {
   hotel: { wall: 0x8a8068, lower: 'wood', floor: 'carpet', ceilH: 2.7, doorTint: 0x4e3424, light: 0xd8d6b8, fog: 0x1b1a14, windows: true },
   hospital: { wall: 0x939079, lower: PAL.baseboard, floor: 'tile', ceilH: 2.8, doorTint: 0x6a6450, light: PAL.fluoro, fog: 0x191c17, wheelchair: true },
   office: { wall: PAL.wallUpper, lower: 0x5a5a4a, floor: 'tile', ceilH: 2.7, doorTint: 0x564434, light: PAL.fluoro, fog: 0x1a1c16, windows: true },
+  school: { wall: 0x8c8c70, lower: 0x4e5e50, floor: 'tile', ceilH: 2.9, doorTint: 0x5e4a2c, light: 0xdcdcb0, fog: 0x1a1c15 },
+  morgue: { wall: 0x7c8882, lower: 0x5c6a66, floor: 'tile', ceilH: 2.8, doorTint: 0x525c58, light: 0xb8dcd4, fog: 0x141a1a },
+  flood: { wall: 0x5c6652, lower: 0x37402f, floor: 'wetConcrete', ceilH: 2.8, doorTint: 0x3e4034, light: 0xa8c8a0, fog: 0x121a14, pipes: true },
+  party: { wall: 0x8c7a66, lower: 'wood', floor: 'wetConcrete', ceilH: 2.7, doorTint: 0x5a3428, light: 0xe0c898, fog: 0x1c1712 },
 };
+for (const k of Object.keys(THEMES)) THEMES[k].name = k;
+
+/** A box that runs along the hall from z0 (nearer) to z1, with the piece of the wall's texture that belongs there. */
+function seg(m, w, y0, y1, x, z0, z1, len, full) {
+  const d = z0 - z1, q = new THREE.BoxGeometry(w, y1 - y0, d), uv = q.attributes.uv, v0 = y0 / full, vk = (y1 - y0) / full;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * d / len, v0 + uv.getY(i) * vk);
+  const b = new THREE.Mesh(q, m); b.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2); return b;
+}
 
 export function buildCorridor(theme, rng, opts = {}) {
   const T = typeof theme === 'string' ? THEMES[theme] : theme;
@@ -123,6 +136,9 @@ export function buildCorridor(theme, rng, opts = {}) {
   }
   g.add(box(mat({ map: tiled(TEX.ceiling(), w / 1.5, len / 1.5) }), w, 0.05, len, 0, h + 0.025, zc));
 
+  // rooms with doors that open (hall.js): the walls get real holes there
+  const rooms = opts.floor != null && T.name ? planRooms({ ...T, dice: makeRng }, ((opts.seed ?? opts.floor * 77) ^ 0x2f0d) >>> 0) : [];
+  const runs = (s) => { const out = []; let z = start; for (const o of rooms.filter((q) => q.s === s).sort((a, b) => b.z - a.z)) { out.push([z, o.z + ROOM.half + 0.025]); z = o.z - ROOM.half - 0.025; } out.push([z, zEnd]); return out; };
   const wallTex = TEX.concrete(T.wall, 'w');
   const wallM = mat({ map: tiled(wallTex, len / 2, 1) }); // one texture height per wall: painted AO sits at the floor
   const lowerM = T.lower === 'wood' ? mat({ map: tiled(TEX.wood(), len * 2, 1) })
@@ -138,13 +154,13 @@ export function buildCorridor(theme, rng, opts = {}) {
       const pm = mat({ color: 0x3a3b33 });
       for (let z = start - 0.5; z > zEnd; z -= 1.6) g.add(box(pm, 0.1, 1.2, 0.08, s * (w / 2 - 0.01), 1.6, z));
     } else {
-      g.add(box(wallM, 0.06, h, len, s * (w / 2 + 0.03), h / 2, zc));
-      if (lowerM) g.add(box(lowerM, 0.02, 1.0, len, s * (w / 2 - 0.005), 0.5, zc));
+      for (const [a, b] of runs(s)) { g.add(seg(wallM, 0.06, 0, h, s * (w / 2 + 0.03), a, b, len, h)); if (lowerM) g.add(seg(lowerM, 0.02, 0, 1, s * (w / 2 - 0.005), a, b, len, 1)); }
+      for (const o of rooms) if (o.s === s) g.add(seg(wallM, 0.06, ROOM.top + 0.02, h, s * (w / 2 + 0.03), o.z + ROOM.half + 0.025, o.z - ROOM.half - 0.025, len, h));
     }
   }
   // baseboard (zocalo) with real relief along both walls
   const baseM = mat({ map: tiled(TEX.wallLower(PAL.baseboard), len / 1.2, 1) });
-  for (const s of [-1, 1]) g.add(box(baseM, 0.03, 0.13, len, s * (w / 2 - 0.015), 0.065, zc));
+  for (const s of [-1, 1]) for (const [a, b] of runs(s)) g.add(seg(baseM, 0.03, 0, 0.13, s * (w / 2 - 0.015), a, b, len, 0.13));
   // far end wall
   g.add(box(wallM, w, h, 0.06, 0, h / 2, zEnd - 0.03));
   // near wall around the elevator opening
@@ -162,23 +178,18 @@ export function buildCorridor(theme, rng, opts = {}) {
   // doors along the corridor
   const doorM = mat({ map: TEX.door(T.doorTint) });
   const frameM = mat({ color: 0x3a3b33 });
-  const darkM = flat({ color: PAL.ink });
-  const sideDoors = [], inWay = []; // inWay: what sticks out into the hall, [side, z]
+  const inWay = [], doors = [], spots = []; // inWay: what sticks out into the hall, [side, z]; spots: wall that is taken, [side, z, half]
+  const frame = (s, z, half, top, out = 0.05) => { // jambs + header standing proud of the wall; the leaf sits recessed in it
+    const x = s * (w / 2 - 0.01) - s * 0.015 + s * (out - 0.05) / 2;
+    g.add(box(frameM, out, top + 0.04, 0.07, x, (top + 0.04) / 2, z - half - 0.035)); g.add(box(frameM, out, top + 0.04, 0.07, x, (top + 0.04) / 2, z + half + 0.035));
+    g.add(box(frameM, out, 0.07, half * 2 + 0.14, x, top + 0.005, z));
+  };
+  for (const o of rooms) { frame(o.s, o.z, ROOM.half, ROOM.top, 0.13); doors.push({ s: o.s, z: o.z, live: true }); spots.push([o.s, o.z, ROOM.half + 0.32]); }
   for (let z = start - 2.5; z > zEnd + 1.5; z -= rng.range(2.6, 4.2)) {
     for (const s of [-1, 1]) {
       if (T.windows && s === -1) continue;
-      if (!rng.chance(0.7)) continue;
-      const x = s * (w / 2 - 0.01);
-      // frame = jambs + header standing proud of the wall; the leaf sits recessed in the wall
-      g.add(box(frameM, 0.05, 2.12, 0.07, x - s * 0.015, 1.06, z - 0.465));
-      g.add(box(frameM, 0.05, 2.12, 0.07, x - s * 0.015, 1.06, z + 0.465));
-      g.add(box(frameM, 0.05, 0.07, 1.0, x - s * 0.015, 2.085, z));
-      if (rng.chance(0.15)) { // ajar: a black void
-        g.add(box(darkM, 0.02, 2.04, 0.86, x + s * 0.02, 1.02, z));
-        const d = box(doorM, 0.86, 2.02, 0.04, x - s * 0.43, 1.01, z + 0.43); d.rotation.y = s * 0.6; g.add(d); inWay.push([s, z + 0.43]);
-      } else {
-        const d = box(doorM, 0.02, 2.04, 0.86, x + s * 0.005, 1.02, z); g.add(d); sideDoors.push(d);
-      }
+      if (!rng.chance(0.5) || rooms.some((o) => o.s === s && Math.abs(o.z - z) < 1.35)) continue;
+      frame(s, z, 0.43, 2.05); g.add(box(doorM, 0.02, 2.04, 0.86, s * (w / 2 - 0.005), 1.02, z)); doors.push({ s, z }); spots.push([s, z, 0.55]);
     }
   }
 
@@ -194,7 +205,8 @@ export function buildCorridor(theme, rng, opts = {}) {
     const cm = mat({ map: TEX.concrete(0x6b6c69, 'cab') });
     for (let z = start - 4; z > zEnd + 2; z -= rng.range(4, 7)) {
       const s = rng.chance(0.5) ? -1 : 1;
-      g.add(box(cm, 0.3, 1.1, 0.7, s * (w / 2 - 0.17), 0.9, z));
+      if (spots.some(([q, at, half]) => q === s && Math.abs(at - z) < half + 0.4)) continue;
+      spots.push([s, z, 0.4]); g.add(box(cm, 0.3, 1.1, 0.7, s * (w / 2 - 0.17), 0.9, z));
     }
   }
   if (T.wheelchair && rng.chance(0.8)) {
@@ -203,7 +215,8 @@ export function buildCorridor(theme, rng, opts = {}) {
     for (const s of [-1, 1]) { const wh = new THREE.Mesh(wheel, m2); wh.rotation.y = Math.PI / 2; wh.position.set(s * 0.26, 0.3, 0); wc.add(wh); }
     wc.add(box(mat({ color: 0x1c2a33 }), 0.46, 0.05, 0.42, 0, 0.5, 0));
     wc.add(box(mat({ color: 0x1c2a33 }), 0.46, 0.45, 0.04, 0, 0.75, -0.2));
-    wc.position.set(-0.85, 0, start - rng.range(3, 9)); wc.rotation.y = rng.range(-0.5, 0.5); g.add(wc); inWay.push([-1, wc.position.z]);
+    let wz = start - rng.range(3, 9); for (let i = 0; i < 9 && rooms.some((o) => o.s < 0 && Math.abs(o.z - wz) < 1.1); i++) wz -= 0.5; spots.push([-1, wz, 0.45]);
+    wc.position.set(-0.85, 0, wz); wc.rotation.y = rng.range(-0.5, 0.5); g.add(wc); inWay.push([-1, wc.position.z]);
   }
 
   // ceiling light fixtures + a few real lights (Quest budget: 3)
@@ -235,6 +248,8 @@ export function buildCorridor(theme, rng, opts = {}) {
     const s = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.196), exitM); s.position.set(0, h - 0.2, start - 9.5); g.add(s);
   }
 
+  const life = dressHall({ g, theme: T, h, start, end: zEnd, rng, floor: opts.floor, rooms, doors, spots, inWay, doorM, lightSpecs });
+
   // one mesh per material: ~40-50 draw calls -> ~15
   const owned = bakeStatic(g);
 
@@ -246,7 +261,7 @@ export function buildCorridor(theme, rng, opts = {}) {
     if (exitM) exitM.color.setScalar(power < 0.5 ? 1 : 0.45);
   };
   return {
-    group: g, theme: T, lightSpecs, height: h, emergency, inWay,
+    group: g, theme: T, lightSpecs, height: h, emergency, inWay, life,
     /** 1 = mains, 0 = power cut (main.js scales the real lights and the fog by it). */
     get power() { return power; },
     setPower(k) { if (k !== power) { power = k; glow(); } },
@@ -257,6 +272,7 @@ export function buildCorridor(theme, rng, opts = {}) {
         lightSpecs[1].k = rng() < 0.12 ? rng.range(0.1, 0.6) : 1;
         flick = rng() < 0.04 ? 0.3 : 1; glow(); // all live tubes share one material
       }
+      life.update(dt, power);
     },
     dispose() {
       g.removeFromParent();

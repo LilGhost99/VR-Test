@@ -48,6 +48,12 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Mirror: people winked at every stop and impostors did not (a tell by accident). Fixed.
    - `src/dark.js`: noises (and sometimes two eyes far down the hall) during power cuts. Never a clue.
    - Jammed doors from night 2 on any monster, besides the events: `features.jam` in progress.js, `events.jams()`; `entry.extra` marks them. Night 5 is now "The copy".
+13. [DONE, untested on devices] Josh: "nicer floors, doors that open and monsters come out".
+   - `src/hall.js`: two rooms a storey with real holes in the wall, hinged doors, painted light, light across the hall, a long shadow; furniture and pictures per theme (one mesh + one atlas for all); small things a floor does by itself (`life.stir`: open, slam, rattle, lamps).
+   - Four new themes: school, morgue, flood, party (corridor.js THEMES; hall.js DRESS and ROOMS).
+   - `comeFrom()` puts about 60 % of the visitors in a room (never with an event other than the jammed door, nor when somebody gets off). `v.room` / `v.wrap` / `leaveRoom()`: the wrap bends "straight down the hall" into the way out of the room, so visitors need no code for it. Not for butcher, twins, crawler, spider-arms, stare (too wide / too long).
+   - `DBG.setup({ near: true })` = arrive as in the real game. Test: tools/hall.py.
+   - Known: tools/steal.py now and then reports a stolen thing jumping while its owner tugs it (it did before this too).
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

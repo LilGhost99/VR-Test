@@ -4,6 +4,7 @@ import { makeRng, PAL } from './psx.js';
 import { audio } from './audio.js';
 import { buildElevator } from './elevator.js';
 import { buildCorridor, THEMES, COR } from './corridor.js';
+import { hallPath, PATH } from './hall.js';
 import { buildPatio } from './patio.js';
 import { createMenu } from './menu.js';
 import { makeTextPanel } from './ui.js';
@@ -393,7 +394,7 @@ const game = {
     const entry = this.schedule.find((e) => e.floor === floor);
     const rng = makeRng(entry ? entry.seed : floor * 77);
     const themes = Object.keys(THEMES);
-    const c = floor === 1 ? buildPatio(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor, dark: !!(entry && entry.dark) });
+    const c = floor === 1 ? buildPatio(rng) : buildCorridor(entry ? entry.theme : themes[floor % themes.length], rng, { floor, dark: !!(entry && entry.dark), seed: entry ? entry.seed : undefined });
     c.floor = floor;
     scene.add(c.group);
     return c;
@@ -733,6 +734,8 @@ const game = {
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
     if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); if (!this.farStart) this.comeFrom(entry); }
     this.entry = entry;
+    // small things that happen on a floor by themselves: always on an empty one, now and then on the others
+    if (this.corridor.life && !this.farStart && !(entry && entry.event && entry.event !== 'door')) { const q = makeRng((((entry && entry.seed) || this.floor * 77) ^ 0x57a1) >>> 0); q(); q(); const nobody = !(entry && entry.def), n = q(), m = q(); if (nobody || n < 0.35) this.corridor.life.stir(m < 0.35 ? 'open' : m < 0.6 ? 'slam' : m < 0.8 ? 'rattle' : 'lamps', this.visitor && this.visitor.room); }
     this.setState('opening');
     this.doorTarget = 1;
     audio.later(() => audio.door(), 600);
@@ -745,7 +748,22 @@ const game = {
     const off = this.features.crew !== 'off' && this.passengers.some((p) => p.crew && p.state === 'standing' && p.crew.dest >= this.floor);
     let z = -(4.6 + (1 - n / 6) * 2.2 + a * 2.6), k = 1.2 + n * 0.04 + r() * 0.15;
     if (off) { z = -12.5; k = 1.1; } else if (this.night === 1 && i < 2) { z = -9.5; k = 1.1; } else if (entry.dark) { z = -(7.5 + a * 2); k = 1.1; }
+    // ...and more often than not they come out of a room: its door opens, the light falls across the hall, and then they are there
+    const L = this.corridor.life, fits = !['butcher', 'twins', 'crawler', 'spider-arms', 'stare'].includes(v.def.id); // (too wide or too long for the bend)
+    if (L && L.rooms.length && fits && !off && (!entry.event || entry.event === 'door') && !(this.night === 1 && i < 1) && r() < 0.7) {
+      const o = L.rooms.slice().sort((p, q) => Math.abs(p.zm - PATH - z) - Math.abs(q.zm - PATH - z))[0]; z = o.zm - PATH;
+      v.room = o; v.life = L; v.wrap = new THREE.Group(); v.wrap.name = 'way out'; this.corridor.group.add(v.wrap); v.wrap.add(v.inst.object); v.wrap.visible = false; hallPath(o, z, v.x, v.wrap);
+    }
     v.pace = k; v.z = z; v.inst.object.position.z = z; v.shown.copy(v.inst.object.position);
+  },
+
+  /** Out of the room and into the hall (hall.js): the door, the bend, the shadow. Every frame, whatever else moves them. */
+  leaveRoom() {
+    const v = this.visitor; if (!v || !v.room) return; const o = v.room, L = v.life, P = v.wrap; if (v.inst.object.parent !== P) return;
+    if (this.travel < 0.05 && o.want === 0 && !v.shutIn && (v.phase === 'rejected' || (this.doorT > 0.3 && this.state !== 'descending'))) L.swing(o, 1, v.phase === 'rejected' ? 0.22 : 0.75);
+    const at = hallPath(o, v.z, v.x, P); P.visible = o.k > 0.01;
+    L.cast(o, at.x, at.z, this.corridor.power ?? 1);
+    if (o.want > 0 && !v.shutIn && at.u > PATH - 0.35 && v.phase === 'rejected' && v.vel < 0) { v.shutIn = true; L.swing(o, 0, 0.6); } // went back in, and shut the door
   },
 
   spawnVisitor(def, seed, impostor = false, again = false) {
@@ -844,7 +862,7 @@ const game = {
     if (v.rig) v.rig.undo();
     v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
-      if ((this.doorT > (v.pace ? 0.35 : 0.5) || v.walks || (!v.pace && v.z > -12)) && !(v.holdT > 0)) {
+      if ((this.doorT > (v.pace ? 0.35 : 0.5) || v.walks || (!v.pace && v.z > -12)) && !(v.holdT > 0) && !(v.room && v.room.k < 0.6)) {
         v.walks = true; // starts walking once the doors open
         v.z = Math.min(STOP_Z, v.z + speed * dt); v.moving = true;
         if (v.z >= STOP_Z) { this.callPhase(v, 'wait'); v.vel = 0; }
@@ -1786,7 +1804,7 @@ const game = {
 
   /** Night 1, first time ever: two floors with a line that says what to do, and one more to let go of the hand. */
   teach() {
-    const v = this.visitor; if (this.lesson < 0 || this.state !== 'open' || !v || v.entered || v.z < -9 || this.lessonAt === this.floor) return;
+    const v = this.visitor; if (this.lesson < 0 || this.state !== 'open' || !v || v.entered || v.z < -9 || (v.room && v.z < v.room.zm - 1.3) || this.lessonAt === this.floor) return;
     const m = v.def.kind === 'monster', i = this.schedule.indexOf(this.entry); if (i > 2) { this.lesson = -1; return; }
     this.lessonAt = this.floor; const vrOn = renderer.xr.isPresenting || events.fakeVR;
     events.tip(i === 2 ? tr('NOW YOU DECIDE', 'AHORA DECIDES TU') : m ? (vrOn ? 'NOT HUMAN! PRESS CLOSE' : how('NOT HUMAN! PRESS SPACE', 'NOT HUMAN! TAP CLOSE', 'NO ES HUMANO! CIERRA')) : tr('A HUMAN. LET THEM IN', 'ES HUMANO. DEJALO ENTRAR'), i === 2 ? 2.5 : 5);
@@ -1892,7 +1910,7 @@ const game = {
       case 'jumpscare': this.updateJumpscare(dt); break;
     }
     this.updateOutage(dt); darkness.update(dt, this.dark() && this.state !== 'jumpscare', this.doorT > 0.5, !!events.active || !!this.scare, this.visitor && this.visitor.z);
-    if (this.state !== 'jumpscare') this.updateVisitor(dt);
+    if (this.state !== 'jumpscare') { this.updateVisitor(dt); this.leaveRoom(); }
     if (this.lobby) this.updateLobby(dt);
     crew.update(dt);
     this.updatePassengers(dt);
@@ -2180,7 +2198,7 @@ renderer.setAnimationLoop(DEBUG && params.has('still') ? null : frame);
 if (DEBUG) {
   window.DBG = {
     /** Jump straight to a floor with a given visitor id and simulate t seconds. */
-    setup({ id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0, dark = false, night = null, torch = null, impostor = false, seed = 1234 } = {}) {
+    setup({ near = false, id = null, kind = 'monster', floor = 12, theme = 'apartment', t = 6, yaw: y = 0, pitch: p = 0, dark = false, night = null, torch = null, impostor = false, seed = 1234 } = {}) {
       if (night != null) { game.night = night; game.features = featuresForNight(night); }
       game.endOutage(); game.applyFeatures(); if (game.corridor && !!game.corridor.emergency !== dark) { game.corridor.dispose(); game.corridor = null; }
       ui.style.display = 'none';
@@ -2196,7 +2214,7 @@ if (DEBUG) {
       for (const b of game.bodies) b.inst.object.removeFromParent(); game.bodies = []; game.grabs.clear();
       gear.reset(game.features, 3); gear.ready(); // everything in hand and loaded
       if (torch != null) flash.set(torch, true);
-      game.farStart = true; game.arrive(); game.farStart = false; // (from the far end, as the tests expect)
+      game.farStart = !near; game.arrive(); game.farStart = false; // (from the far end, as the tests expect)
       yaw = y; pitch = p;
       const step = 1 / 60;
       for (let i = 0; i < t / step; i++) { camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld(); if (flash.enabled) updateInput(step); game.update(step); }

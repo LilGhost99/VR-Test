@@ -65,3 +65,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 `shoot.py` (shooting every monster far away, waiting and stepping in; closing and jammed doors, shut glass, people, impostors): `ALL PASS`. `FROM=13` for only the last monsters, `shots` for pictures.
 
 One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py`; `steal.py` for taking things; `dark.py` for the noises in a power cut (and how loud they are). All end in `ALL PASS`.
+
+`hall.py`: rooms, who comes out of them, the furniture and the small events of a floor.

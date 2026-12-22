@@ -28,7 +28,7 @@ const S = {
   /** Somebody hums, badly out of tune, and stops in the middle. */
   hum: { far: true, play() { const n = [0, 3, 7, 3, 5, 2, -1].slice(0, 4 + Math.floor(R(0, 3.9))), o = at(P(0.4, 1.4, -9), 3.90, 7), t = audio.now; n.forEach((k, i) => { const f = 233 * 2 ** (k / 12) * R(0.985, 1.012); audio._tone(o, t + i * 0.46, 0.44, { type: 'sine', f, f2: f * R(0.97, 1), a: 0.08, vol: 0.3 }); audio._tone(o, t + i * 0.46, 0.44, { type: 'triangle', f: f * 2.01, a: 0.1, vol: 0.05 }); }); } },
   /** Fingers on the roof. */
-  roof() { for (let i = 0; i < 7; i++) audio.later(() => { const o = at(P(-0.5 + i * 0.16, 2.6, 0.3), 3.50, 1), t = audio.now; audio._noise(o, t, 0.04, { type: 'bandpass', f: 720, q: 4, a: 0.001, vol: 1 }); }, i * R(75, 100)); },
+  roof() { for (let i = 0; i < 7; i++) audio.later(() => { const o = at(P(-0.5 + i * 0.16, 2.6, 0.3), 5.5, 1), t = audio.now; audio._noise(o, t, 0.04, { type: 'bandpass', f: 720, q: 4, a: 0.001, vol: 1 }); }, i * R(75, 100)); },
   /** A scream, storeys below. */
   scream() { const o = at(P(0, -9, -3), 11.96, 5), t = audio.now; audio._tone(o, t, 1.5, { type: 'sawtooth', f: 720, f2: 410, a: 0.08, vol: 0.12 }); audio._noise(o, t, 1.5, { type: 'bandpass', f: 1250, f2: 700, q: 4, a: 0.1, vol: 0.5 }); },
 };
