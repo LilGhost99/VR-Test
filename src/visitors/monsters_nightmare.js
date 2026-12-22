@@ -634,7 +634,7 @@ monster({
     };
     function attackPose(k) { restPose(h); addPose(h, { torso: [0.28, 0, 0], head: [-0.22, 0, 0] }); addPose(h, ATT(k)); cleaver.rotation.copy(cleaverBase); cleaver.rotation.x -= 0.9; }
     return {
-      object: h.root, h, speed: 0.62, waitTime: 1.8, gait: 'custom', ownsTransform: true,
+      object: h.root, h, glass: { blade }, speed: 0.62, waitTime: 1.8, gait: 'custom', ownsTransform: true,
       step() {},
       update(dt, s) {
         if (s.phase === 'jumpscare') {
@@ -1065,7 +1065,7 @@ monster({
     }
     function attackPose(k) { restPose(h); attack(k, 1); armsBlend(0, k, 1, 1); riderHead(2, headSide, 1); }
     return {
-      object: h.root, h, face: rHead, speed: 0.9, waitTime: 3.0, gait: 'custom', ownsTransform: true,
+      object: h.root, h, face: rHead, glass: { onlyLimbs: true, limbs: arms.map((a) => ({ shoulder: a.sh, elbow: a.el, hand: a.hand, skin: a.hand.children[0], claws: [a.hand.children[1]] })), extraRoots: [rHead, ...arms.map((a) => a.sh)] }, speed: 0.9, waitTime: 3.0, gait: 'custom', ownsTransform: true,
       step() {},
       update(dt, s) {
         if (s.phase === 'jumpscare') {

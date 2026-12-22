@@ -17,6 +17,7 @@ import { buildPistol } from './gun.js';
 import { makeRagdoll, ZONE } from './ragdoll.js';
 import { createFlashlight, makeReact, applyReact, undoReact, scheduleOutages, OUTAGE, sfx as lightSfx } from './flashlight.js';
 import { createHaptics } from './haptics.js';
+import { createContact } from './contact.js';
 import { createCrew } from './crew.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
@@ -361,7 +362,7 @@ const game = {
     this.dropShaft(); this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
     this.autoCloseAt = null; this.paused = false; this.exploring = false;
     elev.group.position.y = 0; elev.group.rotation.z = 0;
-    elev.clearDecals(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
+    elev.glass.clear(); contact.reset(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
     audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater(); haptics.stop();
     player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0);
   },
@@ -647,7 +648,7 @@ const game = {
     this.corridor.group.position.y = 0;
     scene.fog.color.setHex(this.corridor.theme.fog);
     scene.background.setHex(this.corridor.theme.fog);
-    this.clearVisitor();
+    this.clearVisitor(); elev.glass.age(); // what is on the glass dries
     for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
     if (entry && entry.def) this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back);
@@ -736,6 +737,7 @@ const game = {
   updateVisitor(dt) {
     const v = this.visitor; if (!v) return;
     const inst = v.inst, o = inst.object;
+    contact.undo(v);
     if (v.react) {
       undoReact(v.react);
       v.react.lit = this.doorT > 0.3 ? this.litOf(inst) : 0;
@@ -778,6 +780,7 @@ const game = {
     this.keepContinuous(v, dt);
     this.doorCollide(v);
     v.shown.copy(o.position); v.shownRy = o.rotation.y;
+    contact.update(v, dt); // hands and face on the glass, and what they leave there
     // dread rises as things get close
     const s = this.sInfo(v);
     audio.setDread(Math.max(0.1, 1 - s.dist / 12) * (v.def.kind === 'monster' ? 1 : 0.4));
@@ -976,29 +979,25 @@ const game = {
   doorImpact(v, kind, k = 1) {
     const c = this.contactPoint(v);
     const p = new THREE.Vector3(c.x, c.y, DOOR_FACE_Z);
-    const bleeds = this.attackStyle(v) === 'blood';
-    if (v.phase === 'rejected') haptics.impact(kind, k); // only ever after CLOSE
+    if (v.phase === 'rejected') { haptics.impact(kind, k); contact.impact(v, kind, k); } // only ever after CLOSE
     const side = c.x < 0 ? -1 : 1;
     const punch = (amt) => { this.doorPunch = Math.max(this.doorPunch || 0, amt); this.doorPunchSide = side; this.doorShake = Math.max(this.doorShake || 0, amt * 1.2); };
     if (kind === 'slam') {
       audio.doorHit ? audio.doorHit(p, k) : audio.bang(p);
       punch(0.35 + 0.65 * k); this.fearPulse = 1;
-      if (bleeds && (!v.bled || v.rng() < 0.5)) { v.bled = true; elev.addDecal('blood', c.x, c.y - 0.05); }
+      
       if (k > 0.55) this.flicker(0.25 + k * 0.45, k); // heavy hit: the light stutters
     } else if (kind === 'thump') { // forehead / palm against the glass
       audio.glassThump ? audio.glassThump(p) : audio.knock(p, 1);
       punch(0.25); this.fearPulse = 0.8;
-      elev.addDecal('smudge', c.x, c.y - 0.02);
       if (v.rng() < 0.5) this.flicker(0.18, 0.4);
     } else if (kind === 'scratch') {
       audio.scrape ? audio.scrape(p) : audio.crack(p);
       punch(0.12); this.fearPulse = 0.7;
-      if (v.rng() < 0.7) elev.addDecal('scratch', c.x, c.y - 0.1);
     } else if (kind === 'breathe') {
-      const m = this.contactPoint(v, -0.07); audio.breath(p); elev.addDecal('fog', m.x, m.y); // on the mouth
+      audio.breath(p);
     } else if (kind === 'tap') {
       audio.knock(p, 1); punch(0.05);
-      if (v.rng() < 0.5) elev.addDecal('smudge', c.x, c.y);
     } else if (kind === 'knock') {
       audio.knock(p, 3); punch(0.06);
     }
@@ -1472,6 +1471,7 @@ const game = {
   },
   jumpscare() {
     const v = this.visitor, prev = { state: this.state, stateT: this.stateT };
+    contact.undo(v); contact.reset();
     this.setState('jumpscare');
     if (v.react) undoReact(v.react);
     if (this.outage) elev.light.color.copy(CAB_COLOR); // the scare lights are the normal ones, the hall behind stays dark
@@ -1623,7 +1623,7 @@ const game = {
     else if (this.doorT > this.doorTarget) this.doorT = Math.max(this.doorTarget, this.doorT - ds);
     this.doorT = events.clampDoor(this.doorT);
     elev.setDoor(this.doorT);
-    elev.updateDecals(dt);
+    elev.glass.update(dt);
     nightCard.update(dt);
     this.fearPulse = Math.max(0, (this.fearPulse || 0) - dt * 0.4);
     // doors: a hit buckles them inward and they ring back (damped spring). Rattle is a smooth sine, not noise.
@@ -1680,7 +1680,9 @@ const game = {
           const angry = vv && vv.phase === 'rejected' && vv.def.kind === 'monster';
           // the cabin answers the button at once: one hit on the glass is enough, and it never waits for a monster that
           // is still down the hall (it keeps attacking while the floor slides away)
-          const wait = !angry ? 1.6 : vv.slam && vv.slam.hits ? 2.1 : 2.8;
+          // (one that is at the glass gets a second and a half there: long enough to leave its mark, never past 4 s)
+          const at = contact.state && contact.state.v === vv ? contact.time : 0;
+          const wait = !angry ? 1.6 : at > 0 ? Math.min(4, Math.max(2.1, this.stateT + 1.5 - at)) : vv.slam && vv.slam.hits ? 2.6 : 2.8;
           if (this.stateT > wait) this.descend();
         }
         break;
@@ -1707,6 +1709,7 @@ window.GAME = game;
 gear = createGear({ scene, game, camera, elev, hands, gun, flash, haptics, renderer });
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
+const contact = createContact({ game, glass: elev.glass, camera, haptics });
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
 game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
 game.helpPush = () => crew.push(); game.busyHelping = (p) => crew.helping(p);
@@ -1741,7 +1744,7 @@ function warmFlash() { if (flashWarm) return; flashWarm = true; warmPass(true); 
 function warmPass(keep = false) {
   const tmp = new THREE.Group(); tmp.position.set(0, -60, 0); scene.add(tmp);
   // also every material variant that only shows up mid-game: door decals, hands, the menu
-  for (const k of ['blood', 'scratch', 'fog', 'smudge']) elev.addDecal(k, 0.2, 1.5);
+  for (const x of [-0.2, 0.2]) elev.glass.spatter('blood', x, 1.5); elev.glass.update(0.1);
   try { tmp.add(hands._build('right').root); } catch (e) { /* ignore */ }
   const menuWasOpen = menu.visible; if (!menuWasOpen) menu.show('title');
   for (const def of [...MONSTERS, ...HUMANS]) {
@@ -1750,7 +1753,7 @@ function warmPass(keep = false) {
   for (const th of Object.keys(THEMES)) { const c = buildCorridor(th, makeRng(3), { floor: 5 }); tmp.add(c.group); }
   tmp.add(buildPatio(makeRng(4)).group);
   try { renderer.compile(scene, camera); } catch (e) { console.warn('warmup compile failed', e); }
-  elev.clearDecals();
+  elev.glass.clear();
   if (!menuWasOpen) menu.hide();
   const kept = new Set();
   tmp.traverse((n) => {
@@ -1971,6 +1974,6 @@ if (DEBUG) {
     travel(t, y = 0, p = 0) { yaw = y; pitch = p; camera.rotation.set(pitch, yaw, 0, 'YXZ'); game.doorT = 0; game.descend(); return this.step(t); },
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, events, crew, contact, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

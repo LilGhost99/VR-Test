@@ -349,7 +349,7 @@ monster({
       b.root.position.x += clamp(xb - group.position.x - b.root.position.x, -sp * dt, sp * dt);
     };
     return {
-      object: group, h: a, gait: 'custom', speed: 1.05, waitTime: 2.8,
+      object: group, h: a, gait: 'custom', glass: { twin: b }, speed: 1.05, waitTime: 2.8,
       update(dt, s) {
         both((h) => resetPose(h));
         const v = R.tick(dt, s);

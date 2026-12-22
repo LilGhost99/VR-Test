@@ -711,7 +711,7 @@ monster({
       pose.rot(a.el, lerp(-0.25, -0.6, k), 0, -a.side * lerp(0, a.pair ? 1.5 : 2.2, k) + tw * 0.7);
     };
     return {
-      object: o, h, speed: 1.0, waitTime: 3.4, gait: 'custom', ownsTransform: true,
+      object: o, h, glass: { limbs: extra.map((a) => ({ shoulder: a.sh, elbow: a.el, lower: a.el.children[0] })), extraRoots: extra.map((a) => a.sh) }, speed: 1.0, waitTime: 3.4, gait: 'custom', ownsTransform: true,
       update(dt, s) {
         const P = s.phase;
         if (P === 'jumpscare') return this.scare(dt, s);

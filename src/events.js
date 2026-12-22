@@ -96,7 +96,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       if (left <= 0) { hush(); door.jam = null; fingers.visible = false; game.doorTarget = 1; game.jumpscare(); return true; }
       if (door.jam <= 0.012) {
         const bit = fingers.visible || door.near > 0.8; fingers.visible = false; sfx.shut(v.set(0, 1.3, -1)); haptics.play('shutHard'); game.doorShake = 0.35;
-        if (bit) { sfx.crunch(v.set(0, 1.3, -1.05)); elev.addDecal('blood', -0.1, 1.3); }
+        if (bit) { sfx.crunch(v.set(0, 1.3, -1.05)); elev.glass.spatter('blood', -0.12, 1.32, 0.09, 22); elev.glass.run('blood', -0.12, 1.3, 0.07, 3); }
         game.stateT = 1.4; // one more look at it through the glass, then down
         return true;
       }

@@ -1,4 +1,5 @@
 // The elevator cabin. Player stands near the origin facing -Z (the doors).
+import { createGlass } from './glass.js';
 import * as THREE from 'three';
 import { mat, flat, TEX, canvasTex, PAL } from './psx.js';
 import { buildPanel } from './cabin/panel.js';
@@ -154,109 +155,8 @@ export function buildElevator() {
   const light = new THREE.PointLight(0xd9dfc2, 2.3, 6, 1.6); // dim greenish-white fluorescent
   light.position.set(0, h - 0.2, 0.1); g.add(light);
 
-  // ---- marks left on the outside of the door windows (they stay for the whole ride) ----
-  // kinds: 'blood' handprint whose drips run down over time, 'scratch' claw marks in the glass,
-  //        'fog' breath on the glass that fades, 'smudge' greasy face/hand print.
-  // all door marks are deliberate pixel blocks at low res (oxblood blood, bone-grey scratches, breath)
-  const px = (x, c, list) => { x.fillStyle = c; for (const [a, b, w, h] of list) x.fillRect(a, b, w, h); };
-  const OX = 'rgba(94,28,22,0.95)', OXD = 'rgba(62,18,14,0.95)', OXL = 'rgba(122,44,32,0.9)';
-  const TEXS = {
-    blood: [0, 1, 2].map((k) => canvasTex(16, 20, (x) => {
-      x.clearRect(0, 0, 16, 20);
-      px(x, OX, [[4, 11, 8, 7], [3, 13, 10, 4], [5, 18, 6, 1]]);                           // palm
-      px(x, OX, [[4 + k % 2, 5, 2, 6], [6, 3, 2, 8], [9, 4 - (k === 1 ? 1 : 0), 2, 7], [11, 6, 2, 5]]); // fingers
-      px(x, OX, [[1, 11, 3, 2], [2, 10, 2, 2]]);                                            // thumb
-      px(x, OXD, [[5, 15, 6, 2], [7, 12, 2, 2]]); px(x, OXL, [[5, 11, 2, 1], [9, 12, 1, 1]]);
-      if (k === 2) px(x, 'rgba(94,28,22,0.45)', [[3, 2, 10, 17]]);                          // smeared
-    })),
-    drip: canvasTex(4, 32, (x) => {
-      x.clearRect(0, 0, 4, 32);
-      px(x, OX, [[1, 0, 2, 26]]); px(x, OXD, [[1, 26, 2, 2], [0, 28, 4, 3]]); px(x, OXL, [[1, 4, 1, 8]]);
-    }),
-    scratch: [0, 1].map((k) => canvasTex(24, 24, (x) => {
-      x.clearRect(0, 0, 24, 24);
-      for (let i = 0; i < 4; i++) for (let y = 2 + i; y < 22 - i; y++) {
-        const cx = 4 + i * 4 + Math.round(Math.sin((y + k * 5) * 0.25) * 1.5);
-        x.fillStyle = y % 5 === 0 ? 'rgba(230,226,208,0.85)' : 'rgba(200,204,188,0.6)'; x.fillRect(cx, y, 1, 1);
-        if (y < 6 + i) { x.fillStyle = 'rgba(230,226,208,0.35)'; x.fillRect(cx + 1, y, 1, 1); }
-      }
-    })),
-    fog: canvasTex(16, 16, (x) => {
-      x.clearRect(0, 0, 16, 16);
-      px(x, 'rgba(206,212,196,0.22)', [[3, 3, 10, 10], [2, 5, 12, 6], [5, 2, 6, 12]]);
-      px(x, 'rgba(216,222,206,0.3)', [[5, 5, 6, 6], [4, 6, 8, 4]]);
-    }),
-    smudge: canvasTex(16, 20, (x) => {
-      x.clearRect(0, 0, 16, 20);
-      px(x, 'rgba(188,180,156,0.25)', [[3, 3, 10, 14], [2, 5, 12, 10], [4, 2, 8, 16]]);
-      px(x, 'rgba(150,142,120,0.3)', [[4, 7, 2, 1], [10, 7, 2, 1], [6, 13, 4, 1]]);
-    }),
-  };
-  const decalGeo = new THREE.PlaneGeometry(1, 1);
-  const decals = [];
-  let seq = 0; // stacking order: every mark gets its own depth
-  const SIZE = { blood: [0.14, 0.175], scratch: [0.17, 0.17], fog: [0.2, 0.2], smudge: [0.14, 0.18] };
-  const KEEP = { blood: 3, scratch: 4, smudge: 2 }; // marks per window; older ones wear off so the glass never fills up
-  const FACE_R = 0.12;                              // half a face: marks land around it, not on it
-  /** Leave a mark near the world point (wx, wy) = the attacker's face (for breath, its mouth: it fades);
-   *  everything else lands beside / below the face, and marks already under it are rubbed thin. */
-  function addDecal(kind, wx = 0, wy = 1.5) {
-    const panelObj = wx < 0 ? doorL : doorR, cx = panelObj.userData.winX;
-    const tex = Array.isArray(TEXS[kind]) ? TEXS[kind][Math.floor(Math.random() * TEXS[kind].length)] : TEXS[kind];
-    const size = SIZE[kind], mx = WIN.w / 2 - size[0] / 2 - 0.005, y0 = WIN.y0 + size[1] / 2 + 0.01, y1 = WIN.y1 - size[1] / 2 - 0.01;
-    const fx = Math.max(-WIN.w / 2, Math.min(WIN.w / 2, wx - panelObj.userData.closedX - cx)), fy = Math.max(WIN.y0, Math.min(WIN.y1, wy)); // face, window local
-    const mine = decals.filter((d) => d.parent === panelObj && KEEP[d.userData.kind]);
-    let lx = 0, ly = 0, best = -1e9;
-    for (let i = 0; i < 14; i++) {
-      const x = kind === 'fog' ? fx + (Math.random() - 0.5) * 0.04 : (Math.random() * 2 - 1) * mx;
-      const y = kind === 'fog' ? fy : fy - 0.12 + (Math.random() - 0.5) * 0.75;
-      const px_ = Math.max(-mx, Math.min(mx, x)), py = Math.max(y0, Math.min(y1, y));
-      let score = Math.random() * 0.1 - Math.abs(py - fy) * 0.25 + Math.min(0, Math.hypot(px_ - fx, py - fy) - FACE_R - size[1] / 2) * 6;
-      for (const d of mine) score += Math.min(0, Math.hypot(px_ + cx - d.position.x, py - d.position.y) - 0.15) * 2; // spread out
-      if (score > best) { best = score; lx = px_; ly = py; }
-      if (kind === 'fog') break;
-    }
-    if (KEEP[kind]) {
-      for (const d of mine) if (Math.hypot(d.position.x - cx - fx, d.position.y - fy) < FACE_R + 0.03) d.userData.want = Math.min(d.userData.want, 0.35);
-      const same = mine.filter((d) => d.userData.kind === kind && d.userData.want > 0);
-      for (let i = 0; i <= same.length - KEEP[kind]; i++) same[i].userData.want = 0;
-    }
-    const m = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({
-      map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2,
-    }));
-    lx += cx;
-    m.scale.set(size[0], size[1], 1);
-    m.position.set(lx, ly, -0.024 - (seq = (seq + 1) % 40) * 0.0004);
-    m.rotation.set(0, Math.PI, kind === 'fog' ? 0 : (Math.random() - 0.5) * 0.7);
-    m.userData = { kind, t: 0, want: 1 };
-    panelObj.add(m); decals.push(m);
-    if (kind === 'blood') { // 1-3 drips that run down the glass over a few seconds
-      const n = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) {
-        const d = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({ map: TEXS.drip, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
-        d.userData = { kind: 'drip', t: 0, want: 1, owner: m, len: 0.15 + Math.random() * 0.45, speed: 0.025 + Math.random() * 0.05, top: ly - 0.04, delay: Math.random() * 1.2 };
-        d.position.set(lx + (Math.random() - 0.5) * 0.08, ly, -0.025 - (seq = (seq + 1) % 40) * 0.0004);
-        d.rotation.y = Math.PI; d.scale.set(0.014, 0.001, 1);
-        panelObj.add(d); decals.push(d);
-      }
-    }
-    while (decals.length > 40) decals.shift().removeFromParent();
-    return m;
-  }
-  function updateDecals(dt) {
-    for (let i = decals.length - 1; i >= 0; i--) {
-      const d = decals[i], u = d.userData; u.t += dt;
-      if (u.owner) u.want = u.owner.userData.want;
-      if (u.kind === 'drip' && u.t > u.delay) {
-        const L = Math.min(u.len, (u.t - u.delay) * u.speed * (1 + Math.sin(u.t * 3) * 0.3));
-        d.scale.y = Math.max(0.001, L); d.position.y = u.top - L / 2;
-      }
-      if (u.kind === 'fog') d.material.opacity = Math.max(0, 0.75 * (1 - u.t / 2.5));
-      else if (d.material.opacity !== u.want) d.material.opacity = Math.max(u.want, d.material.opacity - dt * 0.8);
-      if (d.material.opacity <= 0) { d.removeFromParent(); decals.splice(i, 1); }
-    }
-  }
-  function clearDecals() { while (decals.length) decals.pop().removeFromParent(); }
+  // ---- the panes: blood, scratches, breath, cracks... (glass.js; printed by contact.js) ----
+  const glass = createGlass({ doorL, doorR, WIN });
 
   // merge every static cabin mesh that shares a material (walls, trims, rails, plates, signs, panel plate);
   // doors slide, the CLOSE hit box is raycast and the buttons press, so they stay separate
@@ -266,8 +166,7 @@ export function buildElevator() {
   bakeStatic(g);
 
   return {
-    group: g, doorL, doorR, addDecal, updateDecals, clearDecals,
-    addHandprint: () => addDecal('blood', Math.random() - 0.5, 1.5), clearHandprints: clearDecals, closeHit, panel: ctrlPanel, signs, light, lightPanel,
+    group: g, doorL, doorR, glass, closeHit, panel: ctrlPanel, signs, light, lightPanel,
     setDisplay: (n, arrow) => ctrlPanel.setDisplay(n, arrow),
     /** t: 0 closed .. 1 open */
     setDoor(t) {
@@ -276,6 +175,6 @@ export function buildElevator() {
     },
     setHover(on) { ctrlPanel.setHover(on); },
     pressAnim(t) { if (t > 0) ctrlPanel.press('close'); },
-    setLight(v) { light.intensity = 2.3 * v; lightPanel.material.color.setHex(PAL.fluoro).multiplyScalar(0.2 + 0.8 * Math.min(1, v)); },
+    setLight(v) { glass.setLight(Math.min(1, v)); light.intensity = 2.3 * v; lightPanel.material.color.setHex(PAL.fluoro).multiplyScalar(0.2 + 0.8 * Math.min(1, v)); },
   };
 }

@@ -23,6 +23,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Advice, chat, accusations, help on jammed doors: by temperament (`CREW`, `L` = all lines and odds). NEVER make any of it reliable: it must stay a hint.
    - The mix of humans / monsters / empty floors varies per run, and only night 1 starts human, monster.
    DEV row PASSENGERS: BUSY = everything happens all the time, QUIET = off.
+6. [DONE, untested on a headset] Marks that match what touches the glass (Josh: the old random stickers looked wrong). `src/glass.js` = the two panes as grids of substances (blood that runs, ichor, grime, grease, scratch, crack, breath, frost), dried by `age()` between floors. `src/contact.js` = after the visitor has posed itself: presses body and face to the pane, solves the arms with IK (plans slap / plant / rake / tap / draw / chop), prints the triangles and claw tips that touch, and holds everything behind `PLANE`. One line per monster in `PROFILE`: that is where to tune or add one; a monster with odd limbs exposes them as `inst.glass = { limbs, blade, twin, extraRoots }`. The engine's blows arrive through `contact.impact`. Never add a mark by hand at a random place. The cabin waits up to 1.5 s at the glass (4 s in all) so each one gets to leave its mark.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"
@@ -34,12 +35,12 @@ WebXR horror game. You ride an elevator from floor 20 down to 1, stopping at som
 - **Flashlight + power cuts** (night 4+, `features.flashlight`): torch in the left hand once taken from the box, X on the left controller (PC: F, or click the torch; bare tracked hand: pinch; no left controller: A) switches it. 3-5 floors per run (`entry.dark`, `scheduleOutages`) lose power about a second after the doors open and get it back when the cabin leaves. People squint, look away or shield their eyes when lit (some barely react); most monsters have no reflex, some have eye shine, `hollow` and `floater` freeze while lit on dark floors and hurry when the light leaves them. A visitor def can set `light: '...'` (see `src/flashlight.js`).
 - Walk inside the cabin (left stick / WASD), snap or smooth turn, menu (B/Y or Esc pauses; settings; how to play; "walk outside" at the end).
 - Passengers react with fear **only after the door has closed** (so they don't give the answer away); what they SAY before that is unreliable on purpose. They leave forward through the door.
-- Monsters attack the door by type: bleeding ones leave dripping blood, others scratch or press. The door is solid (collision at z = -1.105).
+- Monsters attack the door by type: bleeding ones leave dripping blood, others scratch or press. The door is solid (collision at z = -1.105; hands and faces on the glass stop at -1.078, see contact.js).
 - VR hands (attached to the controller target-ray space).
 
 ## Code map
 - `src/main.js` — game state machine (intro/opening/open/closing/descending/jumpscare/win/gameover), descent animation, door collision + attack styles, passengers (`updatePassengers`, `passengerLife`), impostors (`impostorTick`, `passengerAttack`, `wrongFace`), gun + bodies (`shoot`, `tryKick` = hit test, `shotPassenger`, `dropBody`, `updateBodies`, `grabStart/grabRay/grabMove/grabEnd`, `riseBody`, `dragOut` test helper), schedule (`buildSchedule`), input, locomotion, `disposeObject`, `window.DBG` (debug).
-- `src/elevator.js` cabin + doors + blood/scratch decals · `src/corridor.js` floor corridors (THEMES) · `src/patio.js` courtyard.
+- `src/elevator.js` cabin + doors (marks on them: glass.js / contact.js) · `src/corridor.js` floor corridors (THEMES) · `src/patio.js` courtyard.
 - `src/humanoid.js` the body rig (joints/pivots; `holdInHand(side, obj, {grip:'palm'|align})`).
 - `src/style/hair.js` everything on the head (hair styles, beards, glasses, hats) in ONE vertex-coloured mesh, plus a swinging one for loose hair · `src/style/wear.js` bags, scarf, lanyard, tool belt... (`opts.wear`) in one mesh, `propMesh()` for small props.
 - `src/style/` look: `psx.js` (palette `PAL`, `mat()`, `canvasTex()`), `face.js` (32×40 pixel faces, `face.draw(fn)`, `face.human()`, `locked`/`frozen` flags), `clothes.js`. Rules in `src/style/CONTRACT.md`.

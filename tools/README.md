@@ -29,7 +29,7 @@ and stops the render loop so the game is stepped by hand (`DBG.game.update(1/60)
 | `imp.py` | Three runs: never shooting the impostor, shooting + dragging it out, shooting but leaving the body inside | `nokick → gameover`, `shoot+drag → win`, `shoot-only → gameover` (it rises) |
 | `ragdoll.py` | Renders the pistol in the VR hand, a shot body falling / at rest / dragged out, and an impostor getting back up; prints floor/stretch checks | images `out/rd_*.png`, `errors: []` |
 | `impshot.py` | Renders an impostor's tells (stare, wrong face, unmask) | images in `out/` |
-| `slam.py` | Monsters throwing themselves at the door never pass it | every `maxz` = `-1.105` |
+| `slam.py` | Monsters throwing themselves at the door never pass it | every `maxz` about `-1.01` to `-1.07` (loose boxes; the exact check is `glass.py`) |
 | `leak.py` | Geometry/texture counts stay flat floor after floor, and after shoot → drag out → doors close | same numbers every line (after the first warm-up pair) |
 | `perf.py` | Draw calls (cabin+corridor ≈ 65, courtyard ≈ 94) | no big jump |
 | `gallery.py` | Renders every visitor at the door / in the jumpscare | images in `out/` |
@@ -53,3 +53,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 - `events.py` — jammed door and the other cabin events: planning per night, solving them on PC / with VR hands, failing, whole nights with a robot.
 
 `crew.py` (passengers, `src/crew.js`): stages every scene, then plays whole random runs checking each frame that nobody is in moving doors, walls or stuck. `RUNS=12` for more runs, `RUNS=0` for the scenes only, `python3 crew.py runs` for the runs only. Run it after touching passengers, doors or the schedule.
+
+`glass.py` (marks on the windows, `src/glass.js` + `src/contact.js`): rejects every monster at the door at real speed and checks, vertex by vertex, that no part of it comes through the shut doors, that it leaves its own kind of mark before the cabin goes, and the cost per frame. `python3 glass.py shots` also saves the windows. Run it after touching a monster's door attack.

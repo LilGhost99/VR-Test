@@ -98,7 +98,7 @@ monster({
             // signature: mashes the grin into one window, head tilting further and further, one finger
             // tapping the glass; every few seconds it slides along to grin through the other window
             const t = door.t;
-            if (Math.floor(t / 3.2) % 2 !== (door.flip || 0)) { door.flip = Math.floor(t / 3.2) % 2; door.side *= -1; audio.bodySqueak(o.position, 0.6); }
+            if (Math.floor(t / 4.5) % 2 !== (door.flip || 0)) { door.flip = Math.floor(t / 4.5) % 2; door.side *= -1; audio.bodySqueak(o.position, 0.6); }
             hop = damp(hop, 0, 8, dt);
             tilt = Math.min(1.0, tilt + dt * 0.12);
             const tap = Math.sin(t * 7) > 0.4 ? 1 : 0;

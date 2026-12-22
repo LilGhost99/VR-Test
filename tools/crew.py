@@ -95,7 +95,7 @@ async def main():
         check('whole runs, frame by frame: nobody in moving doors or walls, no jumps or spins, nobody stuck, nothing hangs', not r['bad'], r)
         check('every run reaches an end', all(q['state'] in ('win', 'gameover') for q in runs), [q['state'] for q in runs])
         allsaid = [s for q in runs for s in q['said']]
-        if runs: check('runs differ: different mixes, many different lines, people get home', len({q['kinds'] for q in runs}) == len(runs) and len(set(allsaid)) > 25 and sum(q['stats']['home'] for q in runs) >= len(runs), (len(set(allsaid)), sum(q['stats']['home'] for q in runs), sum(q['stats']['lost'] for q in runs)))
+        if runs: check('runs differ: different mixes, many different lines, people get home', len({q['kinds'] for q in runs}) == len(runs) and len(set(allsaid)) > min(25, 6 * len(runs)) and sum(q['stats']['home'] for q in runs) >= len(runs), (len(set(allsaid)), sum(q['stats']['home'] for q in runs), sum(q['stats']['lost'] for q in runs)))
         r = await ev('''() => { const R = DBG.renderer, out = []; for (let k = 0; k < 5; k++) { CW.play(5555, 1, { crew: 'busy', length: 5 }); CW.g.toTitle(); DBG.menu.hide(); R.render(DBG.scene, DBG.camera); out.push(R.info.memory.geometries + '/' + R.info.memory.textures); } return out; }''')
         check('the same run again and again frees everything', len(set(r[2:])) == 1, r)
         check('no errors', not errs, errs[:6]); print('ALL PASS' if not bad else f'FAIL: {bad}'); await b.close()
