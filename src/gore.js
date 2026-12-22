@@ -108,15 +108,15 @@ export function createGore({ parent, scene, elev }) {
   const gore = {
     mesh, drops, get stains() { return stains.filter(Boolean).length; }, get flying() { return air.length; }, wounds,
     /** A bullet through somebody. object: the mesh it hit, body: everything that is them; k: 1 standing, less when they are already down. */
-    shot(object, body, p, dir, ink = 'blood', k = 1) {
+    shot(object, body, p, dir, ink = 'blood', k = 1, big = 1) {
       sfx.hit(p); const back = dir.clone().negate();
       burst(ink, p, back, Math.round(8 * k), 1.5, 0.55, 0.005);
-      wound(object, p, dir, ink, 0.1);
+      wound(object, p, dir, ink, 0.1 * big);
       // where it comes out
       const far = p.clone().addScaledVector(dir, 0.55); ray.set(far, back); ray.far = 0.56; const h = ray.intersectObject(body, true).find((x) => x.object.visible && x.object.name !== 'wound');
-      const e = h ? h.point.clone() : p.clone(); if (h) wound(h.object, e, back, ink, 0.13);
+      const e = h ? h.point.clone() : p.clone(); if (h) wound(h.object, e, back, ink, 0.13 * big);
       burst(ink, e, dir, Math.round(22 * k), 4.6, 0.3, 0.007);
-      splash(ink, e, dir, 0.24 * k); for (let i = 0; i < Math.round(5 * k); i++) splash(ink, e, v.set(rnd() - 0.5, rnd() - 0.6, rnd() - 0.5).multiplyScalar(0.9).add(dir).normalize().clone(), 0.05 + rnd() * 0.05);
+      splash(ink, e, dir, 0.24 * Math.min(1, k)); for (let i = 0; i < Math.round(5 * k); i++) splash(ink, e, v.set(rnd() - 0.5, rnd() - 0.6, rnd() - 0.5).multiplyScalar(0.9).add(dir).normalize().clone(), 0.05 + rnd() * 0.05);
     },
     /** Only drops (something out of reach was hit). */
     spurt(p, dir, ink = 'ichor', n = 14) { sfx.hit(p); burst(ink, p, dir, n, 2.2, 0.6, 0.007); for (let i = 0; i < 3; i++) splash(ink, p, v.set(rnd() - 0.5, -1.6, rnd() - 0.5).normalize().clone(), 0.05 + rnd() * 0.04); },

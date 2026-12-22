@@ -61,3 +61,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 `phone.py` (landscape phone with emulated fingers, `SIZE=667x331` for a small one): both thumbs, every button, supply box, jammed doors, dragging bodies, turning the phone: `ALL PASS`, pictures in `out/phone_*.png`.
 
 `score.py` (points, streak, first-night lessons, challenge link on a second device, Spanish phone pages in `out/es_*.png`): `ALL PASS`.
+
+`shoot.py` (shooting every monster far away, waiting and stepping in; closing and jammed doors, shut glass, people, impostors): `ALL PASS`. `FROM=13` for only the last monsters, `shots` for pictures.

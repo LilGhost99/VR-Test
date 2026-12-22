@@ -430,8 +430,8 @@ const game = {
     this.seed = this.challenge ? this.challenge.seed : (this.seed * 1103515245 + 12345) & 0x7fffffff;
     this.runSeed = this.seed; this.score.reset(); this.lesson = this.night === 1 && !dv && loadProgress().unlocked === 1 ? 0 : -1;
     this.buildSchedule(); crew.reset(this.seed);
-    // one round per impostor in this run, plus one spare, all in the box; the gun is empty
-    gear.reset(this.features, this.schedule.filter((e) => e.impostor).length + 1, !!(dv && dv.ammo));
+    // one round per impostor in this run, plus two or three to throw back what is at the doors, all in the box; the gun is empty
+    gear.reset(this.features, this.schedule.filter((e) => e.impostor).length + (this.spare ?? (this.night > 2 ? 3 : 2)), !!(dv && dv.ammo));
     if (dv && dv.ready) gear.ready();
     this.startT = this.t;
     this.floor = START_FLOOR + 1;
@@ -814,6 +814,7 @@ const game = {
     const v = this.visitor; if (!v) return;
     const inst = v.inst, o = inst.object;
     contact.undo(v);
+    if (v.hurt) { if (v.react) undoReact(v.react); if (this.updateHurt(v, dt)) return; }
     if (v.react) {
       undoReact(v.react);
       v.react.lit = this.doorT > 0.3 ? this.litOf(inst) : 0;
@@ -822,7 +823,7 @@ const game = {
     }
     v.t += dt; v.phaseT += dt;
     if (v.holdT > 0) v.holdT -= dt; // busy with somebody in the hall (crew.js)
-    const speed = (inst.speed ?? 1.1) * (v.rush || 1);
+    const speed = (inst.speed ?? 1.1) * (v.rush || 1) * (v.weak || 1);
     v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
       if ((this.doorT > 0.5 || v.z > -12) && !(v.holdT > 0)) { // starts walking once the doors open
@@ -926,6 +927,7 @@ const game = {
 
   /** Accelerate / brake v.vel toward a speed that gets it `dist` metres further (no brake = it doesn't slow down). */
   rushTo(v, dist, vmax, acc, brake, dt) {
+    if (v.weak) vmax *= v.weak; // (it has been shot)
     const want = dist <= 0 ? 0 : brake ? Math.min(vmax, Math.sqrt(2 * brake * dist)) : vmax;
     const dv = want - v.vel;
     v.vel += Math.max(-(brake || acc) * 1.5 * dt, Math.min(acc * dt, dv));
@@ -1329,14 +1331,60 @@ const game = {
         return 'body';
       }
     }
-    // the visitor in the corridor, a monster at the door, a wall: the bullet is wasted
+    if (events.active === 'door' && this.visitor && !(ph && ph.distance < 1)) { // jammed doors: anything fired into the gap finds it, it is leaning on it
+      const q = ray.ray, t = (-1.065 - q.origin.z) / q.direction.z, x = q.origin.x + q.direction.x * t, y = q.origin.y + q.direction.y * t;
+      if (t > 0 && Math.abs(x) < elev.doorR.position.x - 0.285 + 0.05 && y > 0.2 && y < 2.1) {
+        const vo = this.visitor.inst.object, vh = ray.intersectObject(vo, true).find((n) => vis(n.object)); let m = vh && vh.object; if (!m) vo.traverse((n) => { if (!m && n.isMesh) m = n; });
+        return this.shotVisitor(this.visitor, m, vh ? vh.point : new THREE.Vector3(x, y, -1.3), q.direction.clone());
+      }
+    }
+    if (eh && this.visitor && !this.visitor.entered) { // somebody out there, through the open doors
+      let o = eh.object; while (o && o !== this.visitor.inst.object) o = o.parent;
+      if (o) return this.shotVisitor(this.visitor, eh.object, eh.point, ray.ray.direction.clone());
+    }
+    // a wall, the steel, the wired glass (it only cracks): the bullet is wasted
     if (eh) {
+      const W = elev.glass.WIN; for (let o = eh.object; o; o = o.parent) if ((o === elev.doorL || o === elev.doorR) && eh.point.y > W.y0 && eh.point.y < W.y1) { elev.glass.crack(eh.point.x, eh.point.y, 0.9); break; }
       spark.position.copy(eh.point).addScaledVector(ray.ray.direction, -0.02);
       spark.scale.setScalar(0.05); spark.rotation.set(Math.random() * 3, Math.random() * 3, 0);
       spark.visible = true; this.sparkT = 0.06;
       audio.ricochet(eh.point);
     }
     return 'wasted';
+  },
+
+  /** Somebody at the doors takes a bullet. A monster is thrown back, stunned, and slower from then on; it never dies.
+   *  A person does. So does what only looks like one. */
+  shotVisitor(v, object, point, dir) {
+    const mon = v.def.kind === 'monster', hp = o3pos(v.inst.object); scene.updateMatrixWorld();
+    gore.shot(object, v.inst.object, point, dir, mon || v.impostor ? 'ichor' : 'blood', mon ? 1.5 : 1, mon ? 1.6 : 1); // (seen from further away)
+    if (mon) {
+      const n = v.hits = (v.hits || 0) + 1, k = n === 1 ? 1 : n === 2 ? 0.75 : 0.55; // it gets used to it
+      contact.undo(v); if (v.hurt) this.unhurt(v);
+      v.hurt = { t: 0, dur: 2.3 * k, push: Math.min(1.7 * k, Math.max(0, v.z - (SPAWN_Z + 1))), done: 0, side: v.rng() < 0.5 ? -1 : 1 }; v.weak = n === 1 ? 0.62 : 0.5; v.vel = 0; v.moving = false;
+      audio.shriek(hp); audio.later(() => audio.growl(hp, 1.1), 260); if (events.active === 'door') events.KINDS.door.shot(k);
+      if (!this.tipped.shot) { this.tipped.shot = true; if (this.state === 'open') events.tip(tr("IT WON'T DIE. CLOSE!", 'NO SE MUERE. CIERRA YA'), 3); }
+      return 'visitor';
+    }
+    // a body in the hall: it stays there and rides away with the storey
+    this.visitor = null; this.stateT = Math.min(this.stateT, 4); /* (a moment to see what you did) */ if (v.react) undoReact(v.react); if (v.inst.h) v.inst.h.face.frozen = true;
+    attachUpright(scene, v.inst.object);
+    const b = { inst: v.inst, h: v.inst.h, impostor: false, floors: 0, out: true, far: true, t: 0, hit: { point: point.clone(), dir: dir.clone() }, pending: 0, rd: null };
+    if (v.impostor) { this.stats.impostors++; this.score.caught(); if (v.inst.h) { v.inst.h.face.locked = true; v.inst.h.face.draw((g, w) => this.wrongFace(g, w, true)); } audio.sting(); audio.shriek(hp); }
+    else { this.stats.kicked++; this.score.shot(); this.glareUntil = this.t + 8; audio.later(() => audio.breath(hp), 80); this.fearPulse = 1; }
+    this.bodies.push(b); this.dropBody(b); return v.impostor ? 'impostor' : 'human';
+  },
+  /** The flinch lies on top of whatever pose it had: off again before anything else moves it. */
+  unhurt(v) { const H = v.hurt, o = v.inst.object, h = v.inst.h; if (!H || !H.on) return; H.on = false; o.rotation.x -= H.rx; o.rotation.z -= H.rz; if (h && h.head) { h.head.rotation.x -= H.hx; h.head.rotation.z -= H.hz; } },
+  /** Thrown back and reeling. True while it lasts: nothing else moves it. */
+  updateHurt(v, dt) {
+    const H = v.hurt; if (!H) return false; this.unhurt(v); H.t += dt; const o = v.inst.object, h = v.inst.h;
+    if (H.t >= H.dur) { v.hurt = null; if (v.phase === 'wait' || v.phase === 'enter') this.callPhase(v, 'approach'); return false; }
+    const u = Math.min(1, H.t / 0.45), d = H.push * (1 - (1 - u) * (1 - u)), step = d - H.done; H.done = d; v.z -= step; o.position.z -= step; v.shown.copy(o.position); // (v.shown: the guard against jumps)
+    const hit = Math.exp(-H.t * 3.2) * Math.min(1, H.t / 0.06), end = Math.min(1, (H.dur - H.t) / 0.5), sway = Math.sin(H.t * 5.2) * 0.05 * end * Math.min(1, H.t * 3);
+    H.rx = -0.3 * hit - 0.05 * end * Math.min(1, H.t * 4); H.rz = H.side * (0.14 * hit) + sway; H.hx = 0.45 * end * Math.min(1, H.t * 2.5) - 0.8 * hit; H.hz = Math.sin(H.t * 41) * 0.12 * end;
+    o.rotation.x += H.rx; o.rotation.z += H.rz; if (h && h.head) { h.head.rotation.x += H.hx; h.head.rotation.z += H.hz; } H.on = true;
+    return true;
   },
 
   /** A passenger takes a bullet. Impostors unmask and shriek before they drop; people just drop. */

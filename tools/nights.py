@@ -69,7 +69,7 @@ async def main():
         check('night 2: impostor not on tutorial floors, floor >= 7', all(f <= 18 and f >= 7 for f in r['imps']))
         check('night 2: gun', r['features']['gun'] is True)
         r = await pg.evaluate('({gun: DBG.gear.available("gun"), rounds: DBG.gear.rounds, inHand: DBG.gear.has("gun"), loaded: DBG.gun.live, torch: DBG.gear.available("torch")})')
-        check('night 2: revolver (empty) and 2 rounds in the box, hands empty', r == {'gun': True, 'rounds': 2, 'inHand': False, 'loaded': 0, 'torch': False}, r)
+        check('night 2: revolver (empty) and 3 rounds in the box, hands empty', r == {'gun': True, 'rounds': 3, 'inHand': False, 'loaded': 0, 'torch': False}, r)
         await pg.evaluate('DBG.step(1.5); DBG.look(0, 0)')
         await pg.screenshot(path=os.path.join(OUT, 'night2_card.png'))
 

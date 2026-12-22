@@ -68,6 +68,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       sfx.jam(v.set(0, 1.4, -1)); haptics.play('jam'); game.doorShake = 0.3;
       say(vr() ? 'PUSH THE DOORS SHUT' : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH', 'NO SUELTES CERRAR'), v.set(0, 0.8, -0.93));
     },
+    /** A bullet through the gap: it lets go for a moment, and the gap is easier to close. */
+    shot(k) { if (door.jam == null) return; door.jam = Math.max(0.02, door.jam - 0.13 * k); door.near = Math.max(0, door.near - 3 * k); door.t -= 3 * k; fingers.visible = false; game.doorShake = 0.3; },
     /** How hard the player pushes this frame, in door widths per second. */
     force(dt) {
       let f = 0; door.hand = null;

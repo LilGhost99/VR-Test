@@ -38,6 +38,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Phone menu = ordinary page (`src/phonemenu.js`), built by the same screens in menu.js. Phones follow the phone's language: `how(pc, phone, es)`, `tr(en, es)`, `ES` in crew.js / phonemenu.js. Headset and PC stay in English. New texts need both; pixel fonts have no accents.
    - Phone first screen: `home()` in phonemenu.js (logo, PLAY, nights as lift buttons) over the live cabin (`openLobby` / `updateLobby` in main.js: a monster closer at every blackout; `shiftView` moves the doors to the right). Phones skip the landing page.
    AGREED NEXT, each on its own night: whoever you left behind comes back; the copy (two identical people); "don't look back"; then odd floors, night of the day, contracts, basement for double points.
+10. [DONE, untested on devices] Shooting what is at the doors (`shotVisitor`, `updateHurt` in main.js; `door.shot` in events.js; test `tools/shoot.py`): a monster is thrown back 1.7 m, stunned ~2 s, then slower (`v.weak`), each further hit does less, it never dies. A person in the hall dies (points, streak), an impostor is caught. Shut glass only cracks. 2 spare rounds on night 2, 3 later. No hint may say "shoot" before the player has: it would tell who is a monster.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

@@ -310,6 +310,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       { text: 'to hold the revolver; let go and it drops in the holster. A', size: 0.0255, color: '#b8ada0' },
       { text: 'opens it, bring it the rounds, A shuts it. (PC: click, R, G)', size: 0.0255, color: '#b8ada0' },
       { text: 'Grip at your hip draws it. At your chest: the light (PC: T)', size: 0.0255, color: '#b8ada0' },
+      { text: 'A shot throws a monster back. It never dies. People do.', size: 0.0255, color: '#d8c39a' },
       { text: 'Someone inside is wrong? Shoot it. When the doors open, point', size: 0.0255, color: '#d8c39a' },
       { text: 'at the body, squeeze a grip, throw it out, let go. (PC: hold E)', size: 0.0255, color: '#d8c39a', gap: 0.01 },
       { text: 'From NIGHT 4: the power fails. The flashlight is in the', size: 0.0255, color: '#b8ada0' },
