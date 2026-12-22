@@ -150,11 +150,11 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
 
   // ---------------------------------------------------------------- a stop
   function arrive() {
-    stop = { floor: game.floor, t: 0, advised: false, adviseZ: -8 + rng() * 4.5, advise: chance(CREW.advice) && !calm(), greet: false };
+    stop = { floor: game.floor, t: 0, advised: false, adviseZ: -8 + rng() * 4.5, advise: chance(CREW.advice) && !calm() && events.active !== 'copy', greet: false };
     const w = outside(), kind = w ? w.def.kind : 'empty';
     let n = 0;
     for (const p of standing()) {
-      const c = p.crew; if (c.dest < game.floor || n >= 2) continue;
+      const c = p.crew; if (c.dest < game.floor || n >= 2 || events.active === 'copy') continue; // (two of the same: nobody gets off now)
       const r = rng(), go = !p.impostor && (busy() || r < CREW.go[kind]);
       c.off = { stage: 'step', t: -0.25 - n * 1.1 - rng() * 0.6, go, think: 0.9 + rng() * 0.9, said: false }; n++;
     }
@@ -296,7 +296,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     // ---- from updatePassengers ----
     /** Where a standing passenger wants to be instead of the usual spot: [x, z, backwards] or null. */
     place(p) {
-      const c = p.crew; if (!c) return null; if (c.cower) return [c.cower.x, c.cower.z, true, c.cower.yaw]; const [sx, sz] = spots[p.spot]; // (cower: ev/behind.js)
+      const c = p.crew; if (!c) return null; if (c.cower) return [c.cower.x, c.cower.z, true, c.cower.yaw]; if (c.act) return c.act.at; const [sx, sz] = spots[p.spot]; // (cower: ev/behind.js; act: an event moves them, ev/copy.js)
       if (c.help) return [Math.sign(sx) * 0.6, Math.min(-0.2, (c.reach || 0.88) - 1.015), false]; // palms on the steel, not through it
       if (c.off && c.off.t > 0 && c.off.stage !== 'no') return sz > 0.3 ? [sx * 1.02, sz - 0.24, false] : [sx * 0.8, sz - 0.42, false]; // one step up to the doors
       if (c.off && c.off.stage === 'no') return [sx, sz, true]; // backs away from them
@@ -304,6 +304,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     },
     face(p) {
       const c = p.crew; if (!c) return null; if (c.cower) return c.cower.yaw;
+      if (c.act) return c.act.yaw;
       if (p.caught && c.fright) return Math.atan2(c.fright.position.x - p.x, c.fright.position.z - p.z);
       if (c.point && c.point.at) return Math.atan2(c.point.at.x - p.x, c.point.at.z - p.z);
       return null;

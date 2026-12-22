@@ -802,8 +802,9 @@ const game = {
     audio.door();
     const v = this.visitor;
     if (v && !v.entered) {
-      if (v.def.kind === 'monster' || v.impostor) this.score.keptOut(-v.z); else this.score.refused();
-      if (v.def.kind === 'monster' || v.impostor) this.stats.blocked++;
+      if (v.twin) events.KINDS.copy.closed(v); // (copy.js)
+      else if (v.def.kind === 'monster' || v.impostor) this.score.keptOut(-v.z); else this.score.refused();
+      if (v.twin) { /* counted */ } else if (v.def.kind === 'monster' || v.impostor) this.stats.blocked++;
       else if (v.z > -9) this.stats.leftBehind++; // only counts if they got close enough to see you do it
       v.slam = { t: 0, cool: 0.4, hits: 0, freeze: v.z > -3 ? 0.35 + v.rng() * 0.25 : 0.12, startZ: v.z };
       v.vel = v.moving ? (v.moveSpeed ?? (v.inst.speed ?? 1.1)) : 0; // carries on at the pace it had

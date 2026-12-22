@@ -213,7 +213,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     when: 'ride', ok: (e, i) => i >= 2 && e.to > 1, ready: () => riding(0.7),
     /** What is said about the next stop. lie: one in three. */
     call(rng) {
-      const n = game.schedule.find((e) => e.floor === game.toFloor) || {}, truth = n.impostor ? 'impostor' : n.def ? n.kind : 'empty';
+      const n = game.schedule.find((e) => e.floor === game.toFloor) || {}, truth = n.impostor || n.event === 'copy' ? 'impostor' : n.def ? n.kind : 'empty';
       const lie = truth !== 'impostor' && rng() < 0.34, about = !lie ? truth : truth === 'monster' ? 'human' : 'monster';
       const l = LINES()[about]; return { truth, lie, lines: [tr(lie ? '1480 HERE' : '1408 HERE', lie ? 'HABLA EL 1480' : 'HABLA EL 1408'), ...l[Math.floor(rng() * l.length)]] };
     },
@@ -409,6 +409,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     /** A line of help in front of the eyes for a few seconds, when nothing else is going on. */
     tip(text, s = 3.5) { if (cur) return false; ahead(text); tipT = s; return true; },
     get tipping() { return tipT > 0; },
+    /** First thing in a frame: poses laid over people come off again. */
     update(dt) {
       hangChain(dt); for (const k in OWN) if (KINDS[k].frame) KINDS[k].frame(dt);
       if (tipT > 0 && !cur) { tipT -= dt; if (tipT <= 0) hush(); } 

@@ -27,6 +27,8 @@ export function createScore({ onStreak = () => {} } = {}) {
     keptOut(z) { add((POINTS.right + POINTS.quick * Math.max(0, Math.min(1, (z - 2) / 10))) * mult()); up(); },
     /** The doors shut on a person. */
     refused() { wrong++; down(); },
+    /** The same, but nobody may notice yet (copy.js: the wrong one of two). */
+    left() { wrong++; up(); },
     home(floors) { const [a, b, c] = POINTS.home; add(a + b * Math.min(c, Math.max(1, floors))); },
     bonus(n) { add(n); },
     caught() { add(POINTS.caught); }, shot() { add(POINTS.shot); dead++; down(); }, lost() { add(POINTS.lost); dead += 0.5; },
