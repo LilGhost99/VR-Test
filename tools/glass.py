@@ -18,7 +18,7 @@ JS = r'''([id, seed]) => { const g = DBG.game, T = DBG.THREE, G = DBG.elev.glass
     const z = o.position.z; if (prevZ != null) jump = Math.max(jump, Math.abs(z - prevZ)); prevZ = z;
     if (g.doorT < 0.02 && i % 3 === 0) { o.updateMatrixWorld(true); o.traverse((m) => { if (!m.isMesh || !m.geometry.attributes.position) return; for (let q = m; q; q = q.parent) if (!q.visible) return; const P = m.geometry.attributes.position; for (let k = 0; k < P.count; k++) { p.fromBufferAttribute(P, k).applyMatrix4(m.matrixWorld); if (p.z > max) { max = p.z; who = label(m) + ' ' + [p.x, p.y].map((q) => q.toFixed(2)) + ' @' + (i / 60).toFixed(1); } } }); }
     if (i % 20 === 0) peak(); }
-  C.update = up; return { max: +max.toFixed(3), who, leave, shutAt, jump: +jump.toFixed(3), ms: +(cost / Math.max(1, n)).toFixed(2), worst: +worst.toFixed(1), marks: Object.fromEntries(Object.entries(gmax).filter(([, v]) => v > 25)) }; }'''
+  C.update = up; const drew = !!(C.state && C.state.drawn); return { drew, max: +max.toFixed(3), who, leave, shutAt, jump: +jump.toFixed(3), ms: +(cost / Math.max(1, n)).toFixed(2), worst: +worst.toFixed(1), marks: Object.fromEntries(Object.entries(gmax).filter(([, v]) => v > 25)) }; }'''
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
@@ -30,6 +30,7 @@ async def main():
             r = await pg.evaluate(JS, [i, 77]); more = [await pg.evaluate(JS, [i, s]) for s in range(1, int(os.environ.get('SEEDS', '3')))]
             for q in more:
                 r['max'], r['who'] = max((r['max'], r['who']), (q['max'], q['who'])); r['leave'] = max(r['leave'] or 99, q['leave'] or 99); ok = r['max'] < -1.06 and all(r['marks'].get(k, 0) > 25 for k in want) and r['leave'] and r['leave'] < 5.4
+            if i == 'smiler': ok = ok and r['drew'] and all(q['drew'] for q in more) # the smile in the breath gets finished in time
             if 'shots' in sys.argv: await pg.evaluate("(() => { DBG.renderer.setPixelRatio(1); const c = DBG.camera; c.position.z = 0.05; c.fov = 62; c.updateProjectionMatrix(); DBG.look(0, -0.12); c.position.z = 0; c.fov = 70; c.updateProjectionMatrix(); })()"); await pg.screenshot(path=os.path.join(OUT, f'glass_{i}.png'))
             check(i, ok, r)
         r = await pg.evaluate('''() => { const G = DBG.elev.glass; G.clear(); G.spatter('blood', 0.27, 1.5, 0.1, 40); G.run('blood', 0.27, 1.5, 0.1, 3); G.breath(0.27, 1.3); const a = G.amount('blood', 1), f = G.amount('fog', 1); for (let i = 0; i < 60 * 9; i++) G.update(1 / 60); const b = G.amount('blood', 1), f2 = G.amount('fog', 1), l = G.amount('blood', -1); G.crack(0.2, 1.4, 1); const c = G.amount('crack'); G.age(); const e = G.amount('crack'); G.age(); G.age(); const d = G.amount('blood'); for (let i = 0; i < 30; i++) G.age(); const z = G.amount('blood'); const t = performance.now(); for (let i = 0; i < 40; i++) { G.breath(0.27, 1.3); G.update(0.07); } const ms = (performance.now() - t) / 40; G.clear(); return { runs: b > a, fades: f > 100 && f2 < f * 0.3, other: l, crackStays: e > c * 0.9, dries: d < b, goes: z === 0, ms: +ms.toFixed(2) }; }''')

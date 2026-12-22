@@ -23,7 +23,7 @@ const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 // hands: plan per arm [left on screen, right on screen] or one for both; kind: what the palms leave; claws: what the tips do
 // breath: seconds between breaths (dir -1 down, +1 up: it hangs upside down)
 export const PROFILE = {
-  smiler: { face: { how: 'press', kind: 'grease', sway: 0.02, bash: 0.5 }, hands: ['plant', 'draw'], kind: 'grease', breath: 1.5 },
+  smiler: { face: { how: 'press', kind: 'grease', sway: 0.02, bash: 0.5 }, hands: 'smile', kind: 'grease', breath: 1.5 },
   backwards: { face: { how: 'near', gap: 0.07, kind: 'blood', bash: 1, crack: 0.8, amount: 0.9 }, hands: 'slap', kind: 'blood', body: 'blood' },
   'tall-man': { face: { how: 'near', gap: 0.03, kind: 'grease', bash: 0.4 }, hands: 'rake', kind: 'grime', claws: 'scratch', breath: 1.9, dir: 1 },
   crawler: { face: { how: 'press', kind: 'grease', sway: 0.03 }, hands: 'rake', quick: 0.62, down: true, kind: 'grime', claws: 'scratch', breath: 0.8, dir: 1 },
@@ -102,7 +102,7 @@ export function createContact({ game, glass, camera, haptics }) {
   const paneX = (x) => glass.centre(x);
   /** Somewhere on the glass beside, under or over the face, that this arm can get to. */
   function spot(S, R, A, out) {
-    const f = R.fc, r = S.v.rng, sh = A.arm.shoulder.getWorldPosition(_a), side = sh.x < f.x ? -1 : 1, px = paneX(f.x);
+    const f = R.fc, r = S.v.rng, sh = A.arm.shoulder.getWorldPosition(_a), side = A.sd, px = paneX(f.x);
     let best = null, bs = -1e9;
     for (let i = 0; i < 14; i++) {
       const other = r() < 0.3, cx = other ? -px : px, x = clamp(cx + (r() * 2 - 1) * 0.125 + (other ? 0 : side * 0.05), cx - 0.135, cx + 0.135), y = clamp(f.y + (S.P.down ? 1 : -1) * (0.05 + r() * 0.42) + (r() < 0.3 ? 0.32 : 0), WIN.y0 + 0.07, WIN.y1 - 0.13);
@@ -132,10 +132,11 @@ export function createContact({ game, glass, camera, haptics }) {
     const r = S.v.rng; A.t += dt;
     if (A.plan !== name) { A.plan = name; A.phase = 'air'; A.t = 0; A.n = 0; A.byTip = false; A.arm.hand.localToWorld(A.from.copy(PALM)); A.at.copy(A.from); A.to.copy(A.from); if (plans[name]) plans[name](S, R, A, r); }
     if (name === 'draw') { // breathes on the pane first, then a finger draws
-      const D = A.draw || (A.draw = { i: 0, c: V(), wait: 0.4 }); A.local = TIP; A.byTip = true; A.tilt = 0.35; A.roll = -0.15;
-      if (D.i === 0 && D.wait > 0) { if (!D.set) { D.set = true; const px = paneX(R.fc.x), other = Math.abs(A.arm.shoulder.getWorldPosition(_a).x + px) < 0.62; D.c.set(other ? -px : px, clamp(R.fc.y - (other ? 0.06 : 0.33), WIN.y0 + 0.13, WIN.y1 - 0.2), PLANE); } D.wait -= dt; if (D.wait < 0.36 && !D.fog) { D.fog = 1; S.art = D.c; } if (D.fog && D.fog < 7) { D.fog++; glass.breath(D.c.x, D.c.y, 0.115, 0.55, 0); } A.at.lerp(_a.set(D.c.x + SMILE[0][0] * 0.075, D.c.y + SMILE[0][1] * 0.075, PLANE - 0.06), Math.min(1, dt * 12)); return false; }
+      const D = A.draw || (A.draw = { i: 0, c: V(), wait: 0.3 }); A.local = TIP; A.byTip = true; A.tilt = 0.35; A.roll = -0.15;
+      if (game.doorT > 0.02) { A.at.z = Math.min(A.at.z, PLANE - 0.05); return false; } // (not on a window that is still moving)
+      if (D.i === 0 && D.wait > 0) { if (!D.set) { D.set = true; const px = paneX(R.fc.x), other = Math.abs(A.arm.shoulder.getWorldPosition(_a).x + px) < 0.68; D.c.set(other ? -px : px, clamp(R.fc.y - (other ? 0.1 : 0.33), WIN.y0 + 0.13, WIN.y1 - 0.2), PLANE); } D.wait -= dt; if (D.wait < 0.29 && !D.fog) { D.fog = 1; S.art = D.c; } if (D.fog && D.fog < 7) { D.fog++; glass.breath(D.c.x, D.c.y, 0.115, 0.55, 0); } A.at.lerp(_a.set(D.c.x + SMILE[0][0] * 0.075, D.c.y + SMILE[0][1] * 0.075, PLANE - 0.06), Math.min(1, dt * 12)); return false; }
       const p = SMILE[Math.min(D.i, SMILE.length - 1)]; _a.set(D.c.x + p[0] * 0.075, D.c.y + p[1] * 0.075, PLANE - (p[2] ? 0 : 0.05)); const ox = A.at.x, oy = A.at.y, d = A.at.distanceTo(_a), sp = (p[2] ? 0.55 : 1) * dt;
-      if (d <= sp) { A.at.copy(_a); D.i++; if (D.i > SMILE.length) { A.draw = null; A.plan = null; A.over = 'plant'; } } else A.at.lerp(_a, sp / d); if (p[2] && A.at.z > PLANE - 0.012) glass.wipe(ox, oy, A.at.x, A.at.y, 5); return !!p[2];
+      if (d <= sp) { A.at.copy(_a); if (p[2]) glass.wipe(ox, oy, A.at.x, A.at.y, 5); D.i++; if (D.i > SMILE.length) { S.drawn = true; A.draw = null; A.plan = null; A.over = 'plant'; } } else A.at.lerp(_a, sp / d); if (p[2] && A.at.z > PLANE - 0.012) glass.wipe(ox, oy, A.at.x, A.at.y, 5); return !!p[2];
     }
     if (name === 'chop') { // the cleaver: slow up, fast down, stuck, wrenched out
       const C = 1.35, k = (A.t % C) / C, f = R.fc, px = -paneX(f.x), hitX = px + 0.05 + (A.jx || 0) * 0.6;
@@ -240,11 +241,12 @@ export function createContact({ game, glass, camera, haptics }) {
 
       // ---- 2. arms
       for (const R of S.rigs) {
+        if (!R.sided) { R.sided = true; const xs = R.arms.map((A) => A.arm.shoulder.getWorldPosition(V()).x), m = xs.reduce((a, b) => a + b, 0) / (xs.length || 1); R.arms.forEach((A, i) => { A.sd = xs[i] < m ? -1 : 1; }); } // left or right on screen: settled once (a head that leans over must not swap the hands)
         R.fc = R.fc || V(); R.face.localToWorld(R.fc.set(0, R.face === R.h.head ? 0.12 : 0.02, 0)); if (S.rigs.length > 1 && R !== S.rigs[0] && P.sync) { mirror(S, S.rigs[0], R, keep); continue; }
         for (const A of R.arms) {
           const arm = A.arm; keep(arm.shoulder); keep(arm.elbow); keep(arm.hand); arm.carry = null;
           if (S.blade && arm.grip) { keep(arm.grip); saved.pos = [arm.grip, arm.grip.position.clone()]; if (A.plan === 'chop') arm.carry = { node: arm.grip, hand: arm.hand.quaternion.clone().invert(), q: arm.grip.quaternion.clone(), p: arm.grip.position.clone() }; }
-          const sh = arm.shoulder.getWorldPosition(_a), name = A.over || (Array.isArray(P.hands) ? P.hands[sh.x < R.fc.x ? 0 : 1] : P.hands); let q = FLAT.clone(), on = false, blend = w;
+          const sh = arm.shoulder.getWorldPosition(_a), name = A.over || (Array.isArray(P.hands) ? P.hands[A.sd < 0 ? 0 : 1] : P.hands === 'smile' ? (A.sd === (R.pen || (R.pen = R.fc.x < 0 ? 1 : -1)) ? 'draw' : 'plant') : P.hands); let q = FLAT.clone(), on = false, blend = w;
           if (name === 'snap') { // its own movement, laid onto the glass when it comes close
             arm.hand.localToWorld(A.at.copy(PALM)); const deep = PLANE - A.at.z; blend = w * clamp(1.6 - deep / 0.14, 0, 1); if (S.knockAt !== A.knock && A.knock != null) blend = Math.max(blend, w * ease(1 - (S.t - A.knock) / 0.7));
             A.k = lerp(A.k || 0, blend, Math.min(1, dt * 10)); blend = A.k; if (blend < 0.02) { if (front(A.all) < PLANE) continue; blend = 0.02; } arm.hand.getWorldQuaternion(_q2); const up = _b.set(0, -1, 0).applyQuaternion(_q2); q.premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), Math.atan2(-up.x, up.y || 0.01))); A.at.z = lerp(A.at.z, PLANE, blend); A.local = PALM; on = blend > 0.6;
@@ -254,7 +256,7 @@ export function createContact({ game, glass, camera, haptics }) {
             if (name === 'chop') { q.identity().setFromAxisAngle(_c.set(1, 0, 0), Math.PI - 0.0).premultiply(_q.setFromAxisAngle(_c.set(1, 0, 0), A.chop)).premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), -0.45)).multiply(_q.setFromAxisAngle(_c.set(0, 1, 0), -0.95)); /* turned so that you see the flat of the blade */ }
           }
           const T = A.at.clone(); if (S.on < 1 && name !== 'snap') { arm.hand.localToWorld(_b.copy(A.local)); T.lerpVectors(_b, A.at, w); arm.hand.getWorldQuaternion(_q2); q.slerp(_q2, 1 - w); }
-          const pole = V().set((sh.x < R.fc.x ? -1 : 1) * 0.55, P.down || A.stiff ? 0.6 : -0.75, -0.8);
+          const pole = V().set(A.sd * 0.55, P.down || A.stiff ? 0.6 : -0.75, -0.8);
           if (A.stiff) { reach(arm, T, null, null, pole); const over = front([A.stiff]) - (PLANE + 0.001); if (over > 0) { T.z -= over; reach(arm, T, null, null, pole); } }
           else {
           reach(arm, T, q, A.local, pole);
@@ -307,7 +309,7 @@ export function createContact({ game, glass, camera, haptics }) {
   function mirror(S, A, B, keep) {
     for (const a of A.arms) { const b = B.arms[1 - a.i]; if (!b) continue; for (const n of [b.arm.shoulder, b.arm.elbow, b.arm.hand]) keep(n);
       const T = V().set(-a.at.x + (A.fc.x + B.fc.x), a.at.y, a.at.z); a.arm.hand.getWorldQuaternion(_q2); const q = new THREE.Quaternion(_q2.x, -_q2.y, -_q2.z, _q2.w), sh = b.arm.shoulder.getWorldPosition(_a);
-      const w = ease(S.on), L = a.local || PALM, pole = V().set((sh.x < B.fc.x ? -1 : 1) * 0.55, -0.75, -0.8); if (w < 1) { T.lerpVectors(b.arm.hand.localToWorld(_b.copy(L)).clone(), T, w); b.arm.hand.getWorldQuaternion(_q2); q.slerp(_q2, 1 - w); }
+      const w = ease(S.on), L = a.local || PALM, pole = V().set((b.sd || 1) * 0.55, -0.75, -0.8); if (w < 1) { T.lerpVectors(b.arm.hand.localToWorld(_b.copy(L)).clone(), T, w); b.arm.hand.getWorldQuaternion(_q2); q.slerp(_q2, 1 - w); }
       reach(b.arm, T, q, L, pole); keepOut(b, T, q, L, pole); b.on = a.on; b.byTip = a.byTip; b.at.copy(T); }
   }
   return contact;
