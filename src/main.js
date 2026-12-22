@@ -1348,7 +1348,7 @@ const game = {
       spark.position.copy(eh.point).addScaledVector(ray.ray.direction, -0.02);
       spark.scale.setScalar(0.05); spark.rotation.set(Math.random() * 3, Math.random() * 3, 0);
       spark.visible = true; this.sparkT = 0.06;
-      audio.ricochet(eh.point);
+      audio.ricochet(eh.point); events.wall(eh);
     }
     return 'wasted';
   },
