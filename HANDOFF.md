@@ -68,6 +68,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
     - `src/look.js`: what you look like (localStorage `dlii-look`), only looks. `outfitOf()` feeds player.js (every mirror and double), `handLook()` recolours hands.js. Page `look` in menu.js (CHARACTER on the title).
     - `src/street.js`: pieces of the city (vocho, facades, lamps), used by the arrival and the courtyard gate.
     - `src/patio.js` is now a dark tenement: colours are graded in `still()`, few bulbs alive, washing, somebody behind a sheet (gone when you come near), people at lit windows (light goes out when looked at), a taxi waiting.
+    - `src/vocho.js`: the beetle from one set of curves: `vocho()` outside (`far`: parked ones, a third of the pieces; `open`: no glass), `cockpit()` inside. Mist in the film: `cloud()` puffs and halos, `beams()`.
+    - CLOSE can die in a power cut (`armButton`/`deadPress`/`buttonGlow` in main.js, numbers in `DEADBTN`): same odds whoever is coming, never on a floor with an event, always answers once the visitor is stepping in. Off in tests (`game.buttonDies`), see `tools/button.py`. DEV > POWER CUTS: EVERY FLOOR makes it die every time.
     - Planned next, not started: pay in an envelope and a shop (money separate from points; only looks), manager's calls and the previous operator's notes, night 7 and three endings.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.

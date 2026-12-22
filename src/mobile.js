@@ -44,6 +44,7 @@ export function createMobile({ canvas, look, tap, act, turned }) {
   const root = document.createElement('div'); root.id = 'touch'; document.body.appendChild(root);
   const turn = el('div', 'turn', '', '<i></i>TURN YOUR PHONE<br>SIDEWAYS', document.body); turn.addEventListener('click', () => m.full()); // (Android turns by itself)
   const stick = el('div', '', 'stick idle', '<i></i>'), knob = stick.firstChild; el('div', 't-dot');
+  let deadK = 0;
   const B = { close: el('div', 't-close', 'b red', 'CLOSE'), fire: el('div', 't-fire', 'b', 'FIRE'), load: el('div', 't-load', 'b', 'OPEN<br>GUN'), light: el('div', 't-light', 'b', 'LIGHT<span class="bar"><i></i></span>'),
     push: el('div', 't-push', 'b', 'PUSH'), take: el('div', 't-take', 'b', 'TAKE'), grab: el('div', 't-grab', 'b amber', 'HOLD: DRAG<br>THE BODY'), pause: el('div', 't-pause', 'b', 'II') };
   const mult = el('div', 't-mult'); let es = null;
@@ -110,6 +111,8 @@ export function createMobile({ canvas, look, tap, act, turned }) {
       try { await screen.orientation.lock('landscape'); } catch (e) { /* iOS: the picture asks for it */ }
       m.awake(); check();
     },
+    /** 0: CLOSE works .. 1: dead, no light in it. */
+    set dead(k) { if (k === deadK) return; deadK = k; B.close.style.filter = k ? `brightness(${1 - k * 0.75}) saturate(${1 - k * 0.8})` : ''; },
     async awake() { try { if (navigator.wakeLock && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch (e) { /* battery saver */ } },
     get portrait() { return portrait; },
     /** Every frame. s: { menu, gun, open, torch, charge, lit, body, held, person, jam } */

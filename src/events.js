@@ -356,7 +356,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const events = {
     rate: 1, fakeVR: false,
     hold: false,                     // PC: SPACE or the mouse held on the doors
-    get active() { return curK; }, KINDS,
+    get active() { return curK; }, KINDS, ahead,
     /** Spread tonight's kinds over the run. Own random stream: the visitors of a seed stay the same. */
     plan(schedule, features, seed, forced = null) {
       for (const e of schedule) e.event = null;

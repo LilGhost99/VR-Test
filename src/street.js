@@ -20,17 +20,7 @@ export function grid(k, a, U, V, nu, nv, col) {
 /** Old plaster: patches, damp from the ground, runs from the top. */
 export const worn = (rng, hex, h) => { const p = Array.from({ length: 9 }, () => [rng(), rng(), 0.06 + rng() * 0.14]); return (i, j, nu, nv) => { const u = i / nu, v = j / nv; let k = 1 + (rng() - 0.5) * 0.12; if (v < 0.12) k *= 0.62; else if (v < 0.24) k *= 0.8; if (rng() < 0.07) k *= 0.78; for (const [a, b, r] of p) if (Math.hypot(u - a, v - b) < r) k *= 0.86; return _c.setHex(hex).multiplyScalar(k).getHex(); }; };
 
-/** A beetle with a taxi's paint. lights: headlamps on; from: 0 = its nose points to -z. */
-export function vocho(k, x, z, ry = 0, { body = 0xc9a03a, roof = 0xcfc8b0, lights = false } = {}) {
-  k.frame.makeRotationY(ry).setPosition(x, 0, z); const b = (c, w, h, d, u, y, v, rx = 0) => k.add(BALL, c, w, h, d, u, y, v, rx), g = 0x14181c;
-  b(body, 0.72, 0.34, 1.95, 0, 0.62, 0); b(body, 0.6, 0.36, 0.95, 0, 0.72, -1.0, 0.12); b(body, 0.62, 0.46, 0.95, 0, 0.74, 1.05, -0.14); b(roof, 0.62, 0.62, 0.98, 0, 0.88, 0.12);
-  for (const s of [-1, 1]) for (const v of [-1.22, 1.22]) { b(body, 0.22, 0.34, 0.46, s * 0.62, 0.5, v); k.cyl(0x121212, 0.31, 0.17, s * 0.66, 0.31, v, 0, 0, Math.PI / 2); k.cyl(0x9a968a, 0.15, 0.18, s * 0.665, 0.31, v, 0, 0, Math.PI / 2); }
-  for (const s of [-1, 1]) { k.b(0x2a2620, 0.16, 0.06, 1.6, s * 0.72, 0.3, 0); k.b(g, 0.03, 0.27, 0.62, s * 0.565, 1.17, -0.12, 0, 0, s * 0.3); k.b(g, 0.03, 0.25, 0.4, s * 0.53, 1.17, 0.52, 0, 0, s * 0.32); }
-  k.b(g, 0.86, 0.3, 0.03, 0, 1.18, -0.66, 0.62); k.b(g, 0.66, 0.2, 0.03, 0, 1.2, 0.93, -0.72); for (const v of [-1.98, 2.0]) k.b(0xa8a496, 1.36, 0.09, 0.09, 0, 0.42, v); k.b(0x3a3a34, 0.3, 0.09, 0.02, 0, 0.5, v2(lights));
-  k.b(0x23201a, 0.32, 0.1, 0.13, 0, 1.55, 0.05);
-  glow(k, (q) => { q.b(lights ? 0xffe6a8 : 0x4a4638, 0.27, 0.075, 0.135, 0, 1.55, 0.05); for (const s of [-1, 1]) { q.add(BALL, lights ? 0xfff0c0 : 0x6a675c, 0.11, 0.12, 0.07, s * 0.56, 0.66, -1.62); q.add(BALL, lights ? 0xff3a22 : 0x5a1a14, 0.06, 0.09, 0.05, s * 0.6, 0.62, 1.68); } });
-}
-const v2 = (l) => (l ? 2.06 : 2.055);
+export { vocho } from './vocho.js';
 
 /** One block of the Centro: s = which side (-1 left, 1 right), faces at x = s * at, from z0 on for len metres. signs collects [text, x, y, z, side, colour]. */
 export function block(k, rng, s, at, z0, len, signs) {

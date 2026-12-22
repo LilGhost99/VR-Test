@@ -72,3 +72,4 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 
 `patio.py`: the courtyard, the board of records, storage, the phone page.
 - `arrival.py`: the arrival film, skipping, the changing room, starting night 1 from it, phone pages, memory.
+- `button.py`: the CLOSE button dying in a power cut.

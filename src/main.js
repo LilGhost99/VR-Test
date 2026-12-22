@@ -161,7 +161,8 @@ function pcPunch() {
 }
 
 // desktop / phone look controls
-const gazeW = new THREE.Vector3();
+const gazeW = new THREE.Vector3(); let poked = false;
+const DEADBTN = { chance: 0.6, min: 3, max: 6 }; // CLOSE dying in a power cut: how often, how many presses do nothing
 let yaw = 0, pitch = 0, dragging = false, moved = 0, lastX = 0, lastY = 0;
 const cv = renderer.domElement;
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -517,11 +518,11 @@ const game = {
   /** Back to mains at once (game over, restart, menu). */
   endOutage() {
     if (this.outage && this.outage.corridor) this.outage.corridor.setPower(1);
-    this.outage = null; this.fogP = null; this.fogFrom = null;
+    this.outage = null; this.fogP = null; this.fogFrom = null; this.dead = null;
     this.setPower(1);
   },
   /** The cabin has shut and is leaving: the lights stutter back on (the storey left behind stays dark). */
-  restorePower() { if (this.outage && this.outage.stage !== 'back') { this.outage.stage = 'back'; this.outage.t = 0; } },
+  restorePower() { this.dead = null; if (this.outage && this.outage.stage !== 'back') { this.outage.stage = 'back'; this.outage.t = 0; } },
   updateOutage(dt) {
     const o = this.outage;
     if (!o) {
@@ -535,7 +536,7 @@ const game = {
       const p = OUTAGE.die(o.t); this.setPower(p); if (o.corridor.setPower) o.corridor.setPower(p);
       if (o.t >= OUTAGE.dieT) {
         o.stage = 'out'; this.setPower(0); o.corridor.setPower(0);
-        audio.lightPop(); lightSfx.powerDown();
+        audio.lightPop(); lightSfx.powerDown(); this.armButton();
         this.fearPulse = Math.max(this.fearPulse || 0, 0.45); // the people with you flinch; whatever isn't people doesn't
       }
     } else if (o.stage === 'back') {
@@ -544,6 +545,25 @@ const game = {
       if (o.t >= OUTAGE.backT) { this.outage = null; this.setPower(1); }
     }
   },
+  // ---- CLOSE without power: it glows on its battery until you touch it, and then it may well go out. Press and press: it catches after a few.
+  // The same for whoever is coming (nothing is given away), never together with doors that jam, and it always answers in time: see `late`.
+  buttonDies: !DEBUG, dead: null, // (tests turn it on: tools/button.py)
+  armButton() {
+    const e = this.entry, all = this.devRun && this.devRun.dark === 'all'; this.dead = null;
+    if (!this.buttonDies || !e || (e.event && !all) || events.active || !(all || Math.random() < DEADBTN.chance)) return;
+    this.dead = { need: DEADBTN.min + Math.floor(Math.random() * (DEADBTN.max - DEADBTN.min + 1)), got: 0, last: -9, t: 0, ok: false };
+  },
+  /** true: pressed, and nothing happened. */
+  deadPress(hand) {
+    const d = this.dead; if (!d || d.ok || !this.dark() || this.state !== 'open' || this.leaverInDoorway()) return false;
+    const v = this.visitor, late = v && !v.entered && (v.phase === 'enter' || (v.phase === 'wait' && v.phaseT > (v.inst.waitTime ?? 2.5) + this.darkWait(v) - 0.5) || (v.run && (v.sure ?? -1.5) - v.z < v.run * 1.2) || v.z > (v.sure ?? 9) - 1.5);
+    if (d.t - d.last > 0.13) { d.got++; d.last = d.t; }
+    if (late || d.got > d.need) { d.ok = true; lightSfx.powerUp(); haptics.play('shutHard', hand); return false; }
+    audio.dryClick(); if (d.got === 1) { audio.lightPop(); audio.heartbeat(0.7); if (!this.toldDead) { this.toldDead = true; events.ahead(how('DEAD! KEEP PRESSING!', 'DEAD! KEEP TAPPING!', 'NO SIRVE! SIGUE PICANDO!')); } } else { audio.buzz(); if (d.got > 2) audio.heartbeat(0.8); }
+    this.doorShake = 0.12; return true;
+  },
+  /** How bright CLOSE is: 1 on, 0 off. */
+  buttonGlow(dt) { const d = this.dead; if (!d || d.ok || !this.dark()) return 1; d.t += dt; if (!d.got) return 1; const s = d.t - d.last; return s < 0.09 || (s < 0.3 && Math.sin(d.t * 90) > 0.4) || Math.sin(d.t * 23) * Math.sin(d.t * 3.7) > 0.88 ? 1 : 0; },
   dark() { return !!this.outage && this.outage.stage === 'out'; },
 
   /** Flat screen: distance to whatever the view points at (a passenger's face, the cabin wall, or down the hall). */
@@ -834,6 +854,7 @@ const game = {
     elev.pressAnim(1); audio.later(() => elev.pressAnim(0), 150);
     if (this.paused || menuOpen()) return;
     haptics.play('button', hand); // the same click whether or not the door obeys
+    if (this.deadPress(hand)) return;
     const canClose = this.state === 'open' || (this.state === 'opening' && this.floor !== 1);
     if (canClose) crew.keep();
     if (!canClose || this.leaverInDoorway()) { audio.buzz(); return; }
@@ -2156,14 +2177,15 @@ function updateInput(dt) {
     camera.getWorldPosition(camWorld);
     if (game.exploring || camWorld.z < -1 || Math.abs(camWorld.x) > 1 || camWorld.z > 1) hands.room = null; else { hands.room = _room; _room.gap = Math.max(0, elev.doorR.position.x - 0.285); }
     hands.update(dt); gear.carry(dt); gear.vrUpdate(dt);
+    if (poked && hands.tips.every((q) => !q || q.distanceTo(btnPos) > 0.075)) poked = false; // (the finger has to come off it)
     for (const tip of hands.tips) {
       if (tip && !menu.visible && game.board && game.board.poke(tip)) haptics.play('button', (hands.slots[hands.tips.indexOf(tip)].source || {}).handedness);
       if (tip && !menu.visible) gear.poke(tip);
-      if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0) { pokeCooldown = 1; const sl = hands.slots[hands.tips.indexOf(tip)]; game.pressClose(sl.source ? sl.source.handedness : undefined); }
+      if (tip && !menu.visible && !game.paused && tip.distanceTo(btnPos) < 0.06 && pokeCooldown <= 0 && !poked) { poked = true; pokeCooldown = game.dead && !game.dead.ok && game.dark() ? 0.15 : 1; const sl = hands.slots[hands.tips.indexOf(tip)]; game.pressClose(sl.source ? sl.source.handedness : undefined); }
     }
   }
   if (game.board && !menu.visible) { if (renderer.xr.isPresenting) { for (const c of controllers) { if (!c.visible) continue; rayFrom(c); if (game.board.hover(raycaster)) break; } } else if (!TOUCH) { raycaster.setFromCamera(mouseAt, camera); game.board.hover(raycaster); } }
-  elev.setHover(hover || game.dark()); // CLOSE glows on its battery when the power is out
+  { const q = game.buttonGlow(dt), d = game.dead && !game.dead.ok && game.dead.got > 0; elev.setHover(d ? q > 0 : hover || game.dark()); if (mobile) mobile.dead = d ? 1 - q * 0.6 : 0; } // CLOSE glows on its battery when the power is out
   if (!renderer.xr.isPresenting) {
     gear.holdPC(dt);
     gear.carry(dt);
