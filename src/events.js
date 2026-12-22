@@ -339,10 +339,12 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const KINDS = { door, phone, roof, fuse };
   // ---- the ones with a file of their own (src/ev). Besides the usual methods they may have
   //   reset(on)  a new run / back to the title: put everything away; on: tonight has this kind (props that hang there all night)
+  //   before()   first thing every frame: take a pose overlay off again
+  //   holds(ray) PC: true while the mouse held there counts as events.hold
   //   frame(dt)  every frame, whether it is going on or not (keep it nearly free)
   //   robot()    tests: do what a sensible player would do now
   const ctx = {
-    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, phoneAt, handset, cradle,
+    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, phoneAt, handset, cradle, links,
     get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
   };
   const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable };
@@ -396,6 +398,10 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     shoot(raycaster) { return !!(cur && cur.shoot && cur.shoot(raycaster.ray)); },
     /** Tests: do what a player would do about the current event, a little every frame. */
     robot() { const c = cur; if (c && c.robot) { c.robot(); return; } if (!c || !c.targets) return; const q = c.targets()[0]; if (!q || q.id === 'hangup' || (events.botT = (events.botT || 0) + 1) % 30) return; c.act(q.id, undefined, false); },
+    /** First thing in a frame: poses laid over people last frame come off again (the last overlay on is the first one off). */
+    before() { for (const k in OWN) if (KINDS[k].before) KINDS[k].before(); },
+    /** PC: the mouse is held on something that can be held (sets events.hold). */
+    holds(raycaster) { return !!(cur && cur.holds && cur.holds(raycaster.ray)); },
     /** The doors can't get past this while they are jammed. */
     clampDoor(t) { return door.jam != null ? door.jam : t; },
     /** A line of help in front of the eyes for a few seconds, when nothing else is going on. */
