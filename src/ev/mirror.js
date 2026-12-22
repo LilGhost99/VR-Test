@@ -20,6 +20,7 @@
 //             you: your own shape stops copying you and comes up to the glass
 //             turn: everybody in there turns to look at you; nobody out here does
 //             Never harmful. A bullet cracks the glass (up to 6, always works) and cuts the scare short.
+import { makePlayer } from '../player.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, finishTex } from '../psx.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
@@ -114,18 +115,18 @@ export function create(ctx) {
       }` }));
   glass.position.set(0, H / 2, 0); glass.name = 'mirror'; hang.add(glass);
 
-  // ---------------------------------------------------------------- your own shape in there: no face, only a dark somebody
-  const you = (() => {
-    const g = new THREE.Group(), P = [];
-    const lump = (geo, x, y, z, sx, sy, sz) => P.push((geo.index ? geo.toNonIndexed() : geo).scale(sx, sy, sz).translate(x, y, z).deleteAttribute('uv'));
-    lump(new THREE.IcosahedronGeometry(1, 1), 0, 0.02, 0, 0.1, 0.135, 0.115); lump(new THREE.CylinderGeometry(0.055, 0.075, 0.16, 6), 0, -0.15, 0.01, 1, 1, 1);
-    lump(new THREE.CylinderGeometry(0.13, 0.235, 0.13, 8), 0, -0.25, 0.02, 1, 1, 0.55); lump(new THREE.CylinderGeometry(0.19, 0.15, 0.8, 8), 0, -1.25, 0.02, 1, 1, 0.6); lump(new THREE.CylinderGeometry(0.235, 0.17, 0.62, 8), 0, -0.62, 0.02, 1, 1, 0.55);
-    for (const s of [-1, 1]) lump(new THREE.CylinderGeometry(0.055, 0.042, 0.62, 6), s * 0.255, -0.6, 0.02, 1, 1, 1);
-    const body = new THREE.Mesh(mergeGeometries(P), mat({ color: 0x24251c })); P.forEach((p) => p.dispose()); body.frustumCulled = false;
-    const e = [-1, 1].map((s) => new THREE.PlaneGeometry(0.017, 0.011).translate(s * 0.036, 0.03, 0.122)), eyes = new THREE.Mesh(mergeGeometries(e), new THREE.MeshBasicMaterial({ color: 0xd8d2b0, transparent: true, opacity: 0, fog: false })); e.forEach((p) => p.dispose());
-    eyes.visible = false; g.add(body, eyes); g.visible = false; g.userData = { eyes }; scene.add(g); return g;
-  })();
-  const me = { yaw: 0 };
+  // ---------------------------------------------------------------- you in there (player.js)
+  let P = null; const player = () => P || (P = makePlayer()), you = { position: new THREE.Vector3(), rotation: new THREE.Euler(), k: 0, tex: null }; // position: the eyes
+  /** Head, hands and body where yours are (or, in the event, where it wants them). */
+  function poseYou() {
+    const p = player(), free = you2.on, w = {}; if (!free) for (const [q, side] of [['L', 'left'], ['R', 'right']]) { const s = hands.slots.find((n) => n.source && n.source.handedness === side && n.model && n.model.root.visible); if (s) w[q] = s.model.rig.fore.getWorldPosition(new THREE.Vector3()); } w.own = true;
+    p.pose({ eye: you.position, yaw: you.rotation.y, look: free ? you.rotation.y : me.look, pitch: free ? 0 : me.pitch, hands: w, armed: !free && !!game.armed && !w.R, dt: 0 });
+    if (free) { p.h.head.rotation.z = you.rotation.z * 1.5; p.object.updateMatrixWorld(true); }
+    if (free && you2.k > 0.62 && !you.tex) you.tex = paint(p.h.face, 'still'); if (!free && you.tex) { you.tex.dispose(); you.tex = null; }
+    show(p.object, p.h, you.tex);
+    const G = shownNow[shownNow.length - 1].group; if (!G.userData.lit) { G.userData.lit = true; for (const m of G.children) if (m.material.isMeshLambertMaterial) m.material.color.setScalar(1.9); } // (you always know yourself in there)
+  }
+  const me = { yaw: 0, look: 0, pitch: 0 };
 
   // ---------------------------------------------------------------- what is wrong with whom
   let folk = new Map(), nImp = 0, wink = 1, winkT = 0, pending = [];
@@ -144,7 +145,7 @@ export function create(ctx) {
   function drop(d) { if (d.tex) { d.tex.dispose(); d.tex = null; } }
   function people(dt) {
     for (const [p, d] of folk) if (!game.passengers.includes(p)) { drop(d); folk.delete(p); }
-    for (const s of stand.values()) if (s.o !== extra.o && !(game.visitor && game.visitor.inst.object === s.o) && !game.passengers.some((p) => p.inst.object === s.o)) unstand(s);
+    for (const s of stand.values()) if (s.o !== extra.o && !(P && s.o === P.object) && !(game.visitor && game.visitor.inst.object === s.o) && !game.passengers.some((p) => p.inst.object === s.o)) unstand(s);
     for (const p of game.passengers) {
       let d = folk.get(p);
       if (!d) { folk.set(p, d = { clue: null, live: false, want: false }); if (p.impostor && p.inst.h) { const r = makeRng((game.seed ^ 0x3171) >>> 0); for (let i = 0; i < 6; i++) r(); d.clue = CLUES[(Math.floor(r() * 3) + nImp++) % 3]; } }
@@ -257,7 +258,7 @@ export function create(ctx) {
     hide(hang); if (you2.on) for (const s of hands.slots) { if (s.grip) hide(s.grip); if (s.xrHand) hide(s.xrHand); }
     for (const o of small()) hide(o); // buttons, notes, panes: nobody misses them in there
     for (const b of game.bodies) if (!b.rd || b.rd.mode === 'sim') hide(b.inst.object); // on the floor, under the edge
-    you.visible = true; if (extra.o) extra.o.visible = extra.on;
+    poseYou(); if (extra.o) extra.o.visible = extra.on;
     // ---- what is wrong with them
     for (const p of game.passengers) { const c = clueOf(p); if (c) falsify(p, c); else { if (ev.turn > 0 && p.inst.h && p.state !== 'leaving') { headTo(p.inst.h, p.inst.object.rotation.y, ev.turn); p.inst.object.updateMatrixWorld(true); } show(p.inst.object, p.inst.h); } }
     if (doors && game.visitor && !game.visitor.entered && game.visitor.def.kind === 'human' && game.visitor.inst.h) show(game.visitor.inst.object, game.visitor.inst.h); // (exactly as they are: the glass never tells on whoever is at the doors)
@@ -272,7 +273,7 @@ export function create(ctx) {
       stats.calls = R.info.render.calls - n0; stats.passes++; if (auto) R.info.render.calls = n0;
       scene.onBeforeRender = hook; scene.matrixWorldAutoUpdate = mw; R.info.autoReset = auto; R.autoClear = clear; R.shadowMap.autoUpdate = sh; R.xr.enabled = xr; R.setRenderTarget(target, face, mip);
       for (const [o, r, p] of poses.reverse()) { o.rotation.copy(r); o.position.copy(p); } for (const s of shownNow) s.group.removeFromParent(); for (const o of hiddenList) o.visible = true;
-      const touched = poses.length; poses.length = shownNow.length = hiddenList.length = 0; you.visible = false; if (extra.o) extra.o.visible = false;
+      const touched = poses.length; poses.length = shownNow.length = hiddenList.length = 0; if (extra.o) extra.o.visible = false;
       if (touched) for (const p of game.passengers) if (clueOf(p) || ev.turn > 0) p.inst.object.updateMatrixWorld(true);
       busy = false;
     }
@@ -282,7 +283,7 @@ export function create(ctx) {
   function warm() {
     const k = game.features && game.features.flashlight ? 'torch' : 'plain'; if (warmFor === k) return; warmFor = k;
     const inst = HUMANS[0].build(makeCtx(makeRng(7))), s = standIn(inst.object, inst.h && inst.h.face.mesh), was = renderer.getRenderTarget();
-    try { renderer.setRenderTarget(rt); for (const o of [s.group, you, hang]) renderer.compile(o, camera, scene); } catch (e) { console.warn('mirror: warm up', e); } finally { renderer.setRenderTarget(was); }
+    try { renderer.setRenderTarget(rt); for (const o of [s.group, hang]) renderer.compile(o, camera, scene); } catch (e) { console.warn('mirror: warm up', e); } finally { renderer.setRenderTarget(was); }
     for (const m of s.group.children) { kept.push(m.material); m.material = m.material.clone(); } unstand(s); dispose(inst.object);
   }
   let seenAt = -9;
@@ -329,7 +330,7 @@ export function create(ctx) {
     if (ev.v === 'extra') extra.on = !!extra.o; else if (ev.v === 'hand') { hand.on = true; hand.x = 48 + Math.floor(rng() * 44); hand.y = -99; hand.drift = (rng() - 0.5) * 26; hand.mirror = rng() < 0.5; } else if (ev.v === 'you') { you2.on = true; you2.at = you.position.clone(); you2.yaw = me.yaw; you2.k = 0; }
   }
   /** Everything supernatural out of the glass (in the dark of a stutter). */
-  function gone() { extra.on = false; you2.on = false; ev.turn = 0; you.userData.eyes.visible = false; you.rotation.z = 0; if (hand.on) { hand.on = false; upload(); } }
+  function gone() { extra.on = false; you2.on = false; ev.turn = 0; you.rotation.z = 0; if (hand.on) { hand.on = false; upload(); } }
   function breath() { // it breathed on the glass first: something for the hand to wipe
     const cx = hand.x + PW / 2 + hand.drift * 0.4, cy = 50; for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) { const d = Math.hypot((x - cx) / 46, (y - cy) / 40), n = ((x * 73 + y * 151 + (x * y) % 31 * 17) % 97) / 97, a = Math.floor((1.15 - d) * 1.6 * 6 + n) / 6; if (a > 0) { bg.fillStyle = `rgba(112,116,96,${Math.min(0.11, a * 0.11)})`; bg.fillRect(x, y, 1, 1); } }
   }
@@ -355,11 +356,10 @@ export function create(ctx) {
   }
   function placeYou(dt) {
     camera.getWorldPosition(v); camera.getWorldDirection(v2);
-    if (!you2.on) { const want = Math.atan2(v2.x, v2.z); if (Math.hypot(v2.x, v2.z) > 0.2) me.yaw += angle(want - me.yaw) * Math.min(1, dt * 9); you.position.copy(v); you.rotation.y = me.yaw; you.userData.eyes.visible = false; return; }
+    if (!you2.on) { const want = Math.atan2(v2.x, v2.z); if (Math.hypot(v2.x, v2.z) > 0.2) me.yaw += angle(want - me.yaw) * Math.min(1, dt * 9); you.position.copy(v); you.rotation.y = me.yaw; me.look = want; me.pitch = -Math.asin(Math.max(-1, Math.min(1, v2.y))); return; }
     // on its own now: turns to the glass, walks up to it, leans in
     const k = you2.k, step = Math.sin(ev.t * 6) * 0.012 * Math.sin(Math.PI * k); aim(); you.position.set(you2.at.x * (1 - k), you2.at.y + (1.77 - you2.at.y) * k + step, you2.at.z + (0.7 - you2.at.z) * k);
     const to = Math.atan2(cam.position.x - you.position.x, cam.position.z - you.position.z); you.rotation.y = you2.yaw + angle(to - you2.yaw) * smooth(0, 0.35, k); you.rotation.z = 0.2 * smooth(0.5, 1, k);
-    const e = you.userData.eyes, a = smooth(0.62, 0.9, k); e.visible = a > 0; e.material.opacity = a;
   }
 
   // ---------------------------------------------------------------- a bullet
@@ -376,6 +376,11 @@ export function create(ctx) {
   }
 
   const K = {
+    /** Somebody drawn as two or three skinned meshes, kept by whoever asks (ev/ghosts.js). o: posed by its owner, hidden, in the scene. */
+    double(o, face) { const s = standIn(o, face); stand.delete(o); for (let i = 0; i < s.L.length; i++) { let vis = s.R[i] > 0.02; for (let n = s.L[i]; vis && n && n !== o; n = n.parent) vis = n.visible; s.skeleton.bones[i] = vis ? s.L[i] : NIL; } return { group: s.group, dispose() { unstand(s); } }; },
+    /** The smile that is too wide, on a real face. */
+    grin(face) { const t = paint(face, 'still'); face.draw((g, w, h) => g.drawImage(t.image, 0, 0, w, h)); t.dispose(); },
+    get player() { return player(); }, poseYou,
     when: 'ride', stats, clueOf, ev, extra, you2, glass, rt, CLUES, VARIANTS, uniforms: U, get hits() { return nHits; }, force: null, // force: tests, a VARIANT
     /** Somebody must be able to be aboard; when there are impostors tonight, within a few rides of one getting in. */
     ok(e, i) {
@@ -411,7 +416,7 @@ export function create(ctx) {
       on = !!yes; hang.visible = on; for (const q of hits) q.set(0, 0, 0); nHits = 0; if (on) { const r = makeRng((game.seed ^ 0x5d17) >>> 0); for (let i = 0; i < 4; i++) r(); filth(r); upload(); }
     },
     frame(dt) {
-      if (!on) return; t += dt; shown = t - seenAt < 0.1 ? shown + dt : 0; people(dt); placeYou(dt);
+      if (!on) return; t += dt; shown = t - seenAt < 0.1 ? shown + dt : 0; people(dt); placeYou(dt); player().live(dt);
       U.t.value = t; U.wink.value = ev.stage === 'gone' && ev.t < 0.12 ? 0.05 : wink; U.wave.value = 1 + (ev.stage === 'scare' ? 0.7 : 0); U.light.value = 0.16 + 0.84 * Math.min(1.3, elev.light.intensity / 2.3);
     },
     /** A bullet that hit a wall: ours? */

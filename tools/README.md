@@ -67,3 +67,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py`; `steal.py` for taking things; `dark.py` for the noises in a power cut (and how loud they are). All end in `ALL PASS`.
 
 `hall.py`: rooms, who comes out of them, the furniture and the small events of a floor.
+
+`ghosts.py`: the main character (mirror, arms) and the apparitions.

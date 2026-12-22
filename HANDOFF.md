@@ -54,6 +54,10 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - `comeFrom()` puts about 60 % of the visitors in a room (never with an event other than the jammed door, nor when somebody gets off). `v.room` / `v.wrap` / `leaveRoom()`: the wrap bends "straight down the hall" into the way out of the room, so visitors need no code for it. Not for butcher, twins, crawler, spider-arms, stare (too wide / too long).
    - `DBG.setup({ near: true })` = arrive as in the real game. Test: tools/hall.py.
    - Known: tools/steal.py now and then reports a stolen thing jumping while its owner tugs it (it did before this too).
+14. [DONE, untested on devices] The main character and three apparitions.
+   - `src/player.js`: the night operator (olive shirt, wine vest and cap). `pose()` puts his head, body and arms where yours are; two-bone IK `reachArm()`. NOTE armL of a humanoid is on ITS RIGHT when it faces +Z. The mirror draws him (`poseYou()` in ev/mirror.js); on PC he holds a simple revolver prop.
+   - `src/ev/ghosts.js`: `peek` (half a face at a room door), `line` (five backs), `self` (another elevator with you in it). They never attack. `features.ghosts` in progress.js, `events.ghosts()`; also in DEV > EVENTS. `line` and `self` need an empty floor and make one if the night has none. Drawn through `KINDS.mirror.double()`.
+   - Test: tools/ghosts.py. Agreed as ideas, NOT started: the bride, the one on the ceiling, the child of the party, the gurney, the mimic.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

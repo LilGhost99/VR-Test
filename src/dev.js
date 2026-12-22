@@ -37,6 +37,7 @@ export function devSchedule(schedule, d, rng) {
       if (e.kind !== 'human') e.impostor = false;
     }
     if (d.events === 'copy' && !d.visitor && e.kind !== 'human' && i !== 1) { e.def = pick(HUMANS); e.kind = 'human'; }
+    if ((d.events === 'line' || d.events === 'self') && !d.visitor && i % 2 === 0) { e.def = null; e.kind = 'empty'; e.impostor = false; } // (they need nobody there)
     if (i === 0 && d.impostor === 'first') {
       if (e.kind !== 'human') { e.def = pick(HUMANS); e.kind = 'human'; }
       e.impostor = true;

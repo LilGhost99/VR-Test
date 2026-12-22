@@ -17,7 +17,7 @@ const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), V = new THREE.Vector3()
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), CYL = new THREE.CylinderGeometry(1, 1, 1, 7).toNonIndexed(), CONE = new THREE.CylinderGeometry(0.72, 1, 1, 7).toNonIndexed(), BALL = new THREE.IcosahedronGeometry(1, 1);
 
 /** Everything painted into one mesh. light(x, y, z, nx, ny, nz) -> 0..n: baked light (rooms); none: lit by the scene. */
-class Paint {
+export class Paint {
   constructor(light = null) { this.p = []; this.n = []; this.c = []; this.light = light; this.frame = new THREE.Matrix4(); }
   /** Stand at a wall: u along it, y up, v out into the hall. */
   wall(s, z, x = R.wall) { this.frame.makeBasis(V.set(0, 0, s), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s, 0, 0)).setPosition(s * x, 0, z); return this; }

@@ -750,12 +750,15 @@ const game = {
     if (off) { z = -12.5; k = 1.1; } else if (this.night === 1 && i < 2) { z = -9.5; k = 1.1; } else if (entry.dark) { z = -(7.5 + a * 2); k = 1.1; }
     // ...and more often than not they come out of a room: its door opens, the light falls across the hall, and then they are there
     const L = this.corridor.life, fits = !['butcher', 'twins', 'crawler', 'spider-arms', 'stare'].includes(v.def.id); // (too wide or too long for the bend)
-    if (L && L.rooms.length && fits && !off && (!entry.event || entry.event === 'door') && !(this.night === 1 && i < 1) && r() < 0.7) {
-      const o = L.rooms.slice().sort((p, q) => Math.abs(p.zm - PATH - z) - Math.abs(q.zm - PATH - z))[0]; z = o.zm - PATH;
+    if (L && L.rooms.length && fits && !off && (!entry.event || entry.event === 'door' || entry.event === 'peek') && !(this.night === 1 && i < 1) && r() < 0.7) {
+      let o = L.rooms.slice().sort((p, q) => Math.abs(p.zm - PATH - z) - Math.abs(q.zm - PATH - z))[0]; if (entry.event === 'peek') o = L.rooms[1]; z = o.zm - PATH;
       v.room = o; v.life = L; v.wrap = new THREE.Group(); v.wrap.name = 'way out'; this.corridor.group.add(v.wrap); v.wrap.add(v.inst.object); v.wrap.visible = false; hallPath(o, z, v.x, v.wrap);
     }
     v.pace = k; v.z = z; v.inst.object.position.z = z; v.shown.copy(v.inst.object.position);
   },
+
+  /** The revolver is in your hand (not in the box, not on your belt). */
+  get armed() { return gear.has('gun') && !gear.worn.gun; },
 
   /** Out of the room and into the hall (hall.js): the door, the bend, the shadow. Every frame, whatever else moves them. */
   leaveRoom() {

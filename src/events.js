@@ -27,8 +27,9 @@ import { create as evCopy } from './ev/copy.js';
 import { create as evBehind } from './ev/behind.js';
 import { create as evMirror } from './ev/mirror.js';
 import { create as evCable } from './ev/cable.js';
+import { create as evGhosts } from './ev/ghosts.js';
 
-export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable'];
+export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'peek', 'line', 'self'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -349,6 +350,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   };
   const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable };
   for (const k in OWN) KINDS[k] = OWN[k](ctx);
+  { const G = evGhosts(ctx, KINDS); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
 
   let tipT = 0;
   const events = {
@@ -359,7 +361,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     plan(schedule, features, seed, forced = null) {
       for (const e of schedule) e.event = null;
       const kinds = forced === 'none' ? [] : forced && forced !== 'normal' ? [forced] : (features.events || []).filter((k) => KINDS[k]);
-      if (!kinds.length) { if (forced !== 'none') events.jams(schedule, features, seed); return; }
+      if (!kinds.length) { if (forced !== 'none') { events.ghosts(schedule, features, seed); events.jams(schedule, features, seed); } return; }
       const rng = makeRng((seed ^ 0x3e7a11) >>> 0); for (let i = 0; i < 5; i++) rng();
       if (forced && forced !== 'normal') { schedule.forEach((e, i) => { if (i < schedule.length - 1 || KINDS[forced].when === 'stop') if (KINDS[forced].ok(e, 99)) e.event = forced; }); return; }
       const n = Math.max(1, features.eventCount || 1), taken = [];
@@ -372,7 +374,14 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
         if (!pool.length) continue;
         const i = pool[Math.floor(rng() * pool.length)]; schedule[i].event = k; taken.push(i);
       }
-      events.jams(schedule, features, seed);
+      events.ghosts(schedule, features, seed); events.jams(schedule, features, seed);
+    },
+    /** Tonight's apparitions (features.ghosts, ev/ghosts.js), each once, besides the events. */
+    ghosts(schedule, features, seed) {
+      const r = makeRng((seed ^ 0x6a05) >>> 0); for (let i = 0; i < 5; i++) r();
+      for (const k of features.ghosts || []) { const c = schedule.filter((e, i) => KINDS[k].ok(e, i) && !e.event);
+        if (!c.length && k !== 'peek' && schedule.filter((e) => e.kind === 'monster').length > 3) { const m = schedule.filter((e, i) => i >= 2 && i < schedule.length - 1 && e.kind === 'monster' && !e.event && !e.dark), e = m[Math.floor(r() * m.length)]; if (e) { e.kind = 'empty'; e.def = null; e.impostor = false; c.push(e); } } // (they need nobody there)
+        if (c.length) { const e = c[Math.floor(r() * c.length)]; e.event = k; e.extra = true; } }
     },
     /** Besides tonight's events the doors may jam on any monster (features.jam: how often). It is just an old elevator. */
     jams(schedule, features, seed) {
