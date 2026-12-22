@@ -7,7 +7,14 @@ Live site: https://lilghost99.github.io/VR-Test/ (GitHub Pages from `main` / roo
 ## STATUS / where we are (update this with every push)
 Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-12-21):
 1. [DONE] Shorter nights: 9 / 11 / 13 / 15 stops (`stops` in progress.js), always from floor 20, skipping 0-2 storeys at random (`entry.to`, `game.shaft`). About 4-6.5 min per night. Test: `tools/pace.py`.
-2. [IN PROGRESS] Events inside the cabin, random floors, one new kind per night, module `src/events.js` (+ `src/sfx_events.js`, `tools/events.py`; per night: `features.events` / `eventCount`; DEV page row EVENTS; tests run without events unless `game.eventsOn = true`). **Door: DONE** (night 1+). Still to do: phone (night 2), roof hatch (night 3), fuse (night 4). Original ideas: stuck door (push the panels shut with your hands while something comes), blown fuse (dark until you swap it from the supply box), something on the roof (hatch opens; shut it or shoot), phone (a voice hints at the next floor, sometimes lies). Later: emergency brake, wipe the glass, odd floors.
+2. [DONE, untested on a headset] Events inside the cabin: `src/events.js` (+ `src/sfx_events.js`, `tools/events.py`). Per night: `features.events` (last one = the new one, always happens) and `eventCount`. Night 1 door, 2 +phone, 3 +roof, 4 +fuse.
+   - door: the panels jam half shut on a rejected monster; push them together (PC: hold SPACE / mouse on the doors).
+   - phone: rings on the ride, tells you about the next stop; "1408" tells the truth, "1480" lies (a third of the calls).
+   - roof: the cabin stops, the hatch behind you opens; pull the chain (3 or so times) or shoot what looks in.
+   - fuse: dark and stopped until you pull the burnt fuse and put a spare in (box on the back wall).
+   Rides are held through `events.rate`. DEV page row EVENTS forces one kind everywhere. Tests run without events unless `game.eventsOn = true`; `events.robot()` solves the current one.
+3. [IDEAS] Emergency brake, wiping the glass, passengers that fight or panic, odd floors (nobody, a crowd standing still, your own cabin across the hall), an ending for night 5.
+   To tune after Josh tests: `JAM` in events.js (door force / time), roof 13 s, fuse 37 s, chain height 1.7 m.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"
@@ -50,7 +57,7 @@ See `tools/README.md`. Minimum after changes: `full.py` (win, no errors), `slam.
 ## Ideas backlog (in priority order)
 1. Impostor tells: Josh says they're fine (noticed ~floor 3). Next: tune the pistol/ragdoll/drag feel after he tests on the Quest (grip pose is crude; bodies slide out once pushed past the doors).
 2. (Intercom: Josh said NO, don't build it.) Done: bigger door windows, controller haptics, flashlight + power cuts on night 4.
-3. Events between floors: elevator stalls, footsteps on the roof, display shows "-6".
+3. (Events between floors: done, see STATUS.)
 4. Meta Store prep: PWA manifest + service worker, package with Bubblewrap, sideload to the Quest; Josh creates the Meta developer account himself.
 
 ## Known nits (not fixed)

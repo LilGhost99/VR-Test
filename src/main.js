@@ -126,6 +126,7 @@ function onSelect(src) {
   if (hitsClose()) { game.pressClose(handOf(src)); return; }
   const hand = src && src.userData.input && src.userData.input.handedness;
   if (gear.select(raycaster, hand)) return; // the supply box
+  if (!(hand === 'right' && hands.holding('right')) && events.select(raycaster, hand)) return;
   // right trigger with the revolver in hand: fire along the barrel
   if (hand === 'left' && src.userData.input.hand) { game.toggleFlash(); return; } // bare tracked hand: pinch = switch
   if (hand === 'right' && hands.holding('right')) game.shoot(gun.ray(raycaster));
@@ -169,6 +170,7 @@ window.addEventListener('pointerup', (e) => {
     if (menu.visible) menu.select(raycaster);
     else if (hitsClose()) game.pressClose();
     else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
+    else if (events.select(raycaster)) { /* phone, chain, fuses */ }
     else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // touch screens: tap the torch
     else game.shoot(raycaster); // the shot goes from the camera through where you clicked
   }
@@ -1204,6 +1206,7 @@ const game = {
     // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
     if (this.state !== 'descending') { this.cabin(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') this.cabin(1); }, 60); }
     this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
+    if (events.shoot(ray)) return 'roof';
     return this.tryKick(ray);
   },
 
@@ -1434,6 +1437,14 @@ const game = {
    *  VR comfort: the camera is never moved or rotated; the monster (and a few mm of cabin rattle) move.
    *  Visitors get onPhase('jumpscare') at the start and can read s.scareT / s.scareStage
    *  ('cut' | 'lunge' | 'freeze' | 'shake' | 'black') in update() to add their own beat. */
+  /** Something that was never a visitor gets you: def = { name, hint }, body = the monster it looks like, from = world position. */
+  attackFrom(def, body, from) {
+    if (this.visitor && !this.visitor.entered) this.clearVisitor();
+    const rng = makeRng((this.seed ^ 0x99) >>> 0), inst = MONSTERS.find((m) => m.id === body).build(makeCtx(rng));
+    inst.object.position.copy(from); scene.add(inst.object);
+    this.visitor = { def, inst, rng, phase: 'inside', phaseT: 0, t: 0, z: from.z, x: from.x, walkPhase: 0, entered: true };
+    this.jumpscare();
+  },
   jumpscare() {
     const v = this.visitor, prev = { state: this.state, stateT: this.stateT };
     this.setState('jumpscare');
@@ -1580,7 +1591,7 @@ const game = {
     this.dtLast = dt;
     touch.before();
     audio.tickLater(dt); // game-time sound timers (not called while paused)
-    this.t += dt; this.stateT += dt;
+    this.t += dt; this.stateT += this.state === 'descending' ? dt * events.rate : dt; // (an event can hold the cabin between floors)
     // doors
     const ds = dt / 1.3;
     if (this.doorT < this.doorTarget) this.doorT = Math.min(this.doorTarget, this.doorT + ds);
@@ -1805,7 +1816,8 @@ function updateInput(dt) {
       // squeeze at the supply box: its lid / an item. Near a body: grab it; it follows the hand until you let go
       const id = 'c' + controllers.indexOf(c), pm = hands.palm && hands.palm(hand, _palm);
       if (!pm) c.localToWorld(_palm.set(0, -0.04, 0.05));
-      if (gear.grip(hand, _palm, !!c.userData.squeeze && !game.paused)) { if (game.grabs.has(id)) game.grabEnd(id); } else if (c.userData.squeeze && !game.paused) {
+      const sq = !!c.userData.squeeze && !game.paused, mine = events.grip(hand, _palm, sq);
+      if (gear.grip(hand, _palm, sq && !mine) || mine) { if (game.grabs.has(id)) game.grabEnd(id); } else if (c.userData.squeeze && !game.paused) {
         if (game.grabs.has(id)) game.grabMove(id, _palm); else game.grabStart(id, _palm);
       } else if (game.grabs.has(id)) game.grabEnd(id);
     }

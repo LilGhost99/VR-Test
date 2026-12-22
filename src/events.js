@@ -3,17 +3,24 @@
 //
 //   door   the doors jam half shut on a monster. Push the panels together with your hands (PC: hold SPACE, or hold the mouse
 //          on the doors). Every blow from outside opens them a little; too slow and it gets in.
+//   phone  it rings on the ride: somebody tells you about the next stop. Whoever says "1408" tells the truth; the other one,
+//          "1480", lies. Pick it up (grip, point + trigger, PC: click) or let it ring out.
+//   roof   the cabin stops, something walks on the roof and slides the hatch open. Pull the chain (PC: click it) until the
+//          hatch is shut, or shoot what looks in.
+//   fuse   a fuse blows between floors: dark, and nothing moves until it is swapped (fuse box on the back wall: pull the
+//          burnt one, put a spare in). Take too long and it finds you.
 //
+// Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
 // The debug page (tools) plays without events unless it asks: game.eventsOn = true (see tools/events.py).
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
 import { pixelText, pixelTextWidth } from './cabin/panel.js';
-import { block, merge, toGeometry, regions } from './lowpoly.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { audio } from './audio.js';
 import { sfx } from './sfx_events.js';
 
-export const KIND_NAMES = ['door'];
+export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse'];
 export const JAM = { at: 0.34, push: 0.5, hold: 0.06, back: 0.012, pc: 0.12, blow: 0.03, reach: 9, limit: 15 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -23,10 +30,11 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const panelTravel = elev.doorR.userData.openX - elev.doorR.userData.closedX;
 
   // ---- a small plate that says what to do ----
-  const PW = 132, PH = 24, ptex = canvasTex(PW, PH, () => {});
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  const PW = 172, PH = 24, ptex = canvasTex(PW, PH, () => {});
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.29, 0.18), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   plate.renderOrder = 1400; plate.visible = false; plate.userData.keep = true; scene.add(plate);
-  function say(text, at, rotY = 0) {
+  function say(text, at, rotY = 0, k = 1) {
+    plate.scale.setScalar(k);
     const g = ptex.image.getContext('2d'); g.clearRect(0, 0, PW, PH);
     const w = Math.min(PW, pixelTextWidth(text) + 14), x0 = Math.round((PW - w) / 2);
     g.fillStyle = 'rgba(11,12,8,0.86)'; g.fillRect(x0, 2, w, PH - 4); g.fillStyle = '#6a3c12'; g.fillRect(x0, 2, w, 1); g.fillRect(x0, PH - 3, w, 1);
@@ -97,9 +105,212 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     end() { door.jam = null; fingers.visible = false; fingers.removeFromParent(); },
   };
 
-  const KINDS = { door };
+  // ================================================================ props (in the cabin from the night that uses them)
+  const propM = mat({ vertexColors: true });
+  /** [hex, w, h, d, x, y, z, rx, rz] boxes -> one vertex-coloured mesh. */
+  const build = (parts, m = propM) => new THREE.Mesh(mergeGeometries(parts.map(([hex, w, h, d, x, y, z, rx = 0, rz = 0]) => {
+    const b = new THREE.BoxGeometry(w, h, d), c = new THREE.Color(hex), n = b.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const k = 0.92 + 0.16 * (b.attributes.position.getY(i) > 0 ? 1 : 0); col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k; }
+    b.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (rx) b.rotateX(rx); if (rz) b.rotateZ(rz); return b.translate(x, y, z);
+  })), m);
+  const root = new THREE.Group(); root.userData.keep = true; elev.group.add(root);
+  const world = (o, x = 0, y = 0, z = 0, out = new THREE.Vector3()) => o.localToWorld(out.set(x, y, z));
+  /** In front of the eyes, a bit low: where a line of text is read whatever way the player looks. */
+  function ahead(text) {
+    camera.getWorldPosition(v); camera.getWorldDirection(v2); v2.y = 0; if (v2.lengthSq() < 1e-4) v2.set(0, 0, -1); v2.normalize();
+    say(text, new THREE.Vector3(v.x + v2.x * 0.95, v.y - 0.34, v.z + v2.z * 0.95), Math.atan2(-v2.x, -v2.z));
+  }
+
+  // ---- phone: right wall, by the doors ----
+  const phoneAt = new THREE.Group(); phoneAt.position.set(1.0, 1.36, -0.6); phoneAt.rotation.y = -Math.PI / 2; phoneAt.scale.setScalar(1.2); root.add(phoneAt); // local +Z = into the cabin
+  const phoneBody = build([['#5a5f52', 0.15, 0.24, 0.05, 0, 0, 0.026], ['#6d7364', 0.13, 0.22, 0.012, 0, 0, 0.056], ['#14150f', 0.075, 0.075, 0.008, 0.018, -0.045, 0.065], ['#c4bc9c', 0.03, 0.03, 0.006, 0.018, -0.045, 0.071],
+    ['#767c74', 0.02, 0.025, 0.05, -0.045, 0.085, 0.075], ['#767c74', 0.02, 0.025, 0.05, 0.045, 0.085, 0.075], ['#7a2a20', 0.05, 0.014, 0.004, 0.018, 0.022, 0.064], ['#1a1b16', 0.012, 0.16, 0.012, -0.066, -0.17, 0.03], ['#1a1b16', 0.05, 0.012, 0.012, -0.046, -0.25, 0.03]]);
+  const handset = build([['#1c1e18', 0.19, 0.028, 0.03, 0, 0.012, 0], ['#26281f', 0.05, 0.045, 0.045, -0.078, -0.012, 0], ['#26281f', 0.05, 0.045, 0.045, 0.078, -0.012, 0], ['#5a5f52', 0.034, 0.006, 0.034, -0.078, -0.036, 0], ['#5a5f52', 0.034, 0.006, 0.034, 0.078, -0.036, 0]]);
+  phoneAt.add(phoneBody, handset);
+  const HOOK = new THREE.Vector3(0, 0.12, 0.085);
+  const cradle = () => { if (handset.parent !== phoneAt) phoneAt.add(handset); handset.position.copy(HOOK); handset.rotation.set(0, 0, 0); };
+  cradle();
+
+  // ---- hatch in the ceiling, behind the player ----
+  const hatchAt = new THREE.Group(); hatchAt.position.set(0, 2.4, 0.6); root.add(hatchAt);
+  const hatchFrame = build([['#3a3e36', 0.62, 0.03, 0.05, 0, -0.012, -0.235], ['#3a3e36', 0.62, 0.03, 0.05, 0, -0.012, 0.235], ['#3a3e36', 0.05, 0.03, 0.42, -0.285, -0.012, 0], ['#3a3e36', 0.05, 0.03, 0.42, 0.285, -0.012, 0], ['#010101', 0.53, 0.004, 0.43, 0, -0.004, 0]]);
+  const hatchLid = build([['#565b4f', 0.535, 0.014, 0.425, 0, -0.016, 0], ['#6d7364', 0.42, 0.006, 0.03, 0, -0.025, -0.1], ['#6d7364', 0.42, 0.006, 0.03, 0, -0.025, 0.1], ['#8a5a1e', 0.2, 0.005, 0.05, 0, -0.026, 0]]);
+  const chain = build([...Array.from({ length: 18 }, (_, i) => [i % 2 ? '#8b9184' : '#6d7364', i % 2 ? 0.014 : 0.006, 0.034, i % 2 ? 0.006 : 0.014, 0, -0.03 - i * 0.036, 0]), ['#7a2a20', 0.12, 0.03, 0.03, 0, -0.695, 0], ['#93392c', 0.12, 0.008, 0.034, 0, -0.68, 0]]);
+  chain.position.set(0.3, 0, 0); hatchAt.add(hatchFrame, hatchLid, chain);
+  const PULL = new THREE.Vector3(0.3, -0.695, 0);
+  // what looks in: a head hanging upside down and an arm that is too long
+  const lurker = (() => {
+    const g = new THREE.Group(), face = canvasTex(32, 32, (x) => {
+      const p = (c, ...r) => { x.fillStyle = c; x.fillRect(...r); };
+      p('#a39c80', 0, 0, 32, 32); p('#b7b093', 5, 2, 22, 10); p('#7d755d', 0, 0, 3, 32); p('#7d755d', 29, 0, 3, 32); p('#7d755d', 6, 20, 3, 6); p('#7d755d', 23, 20, 3, 6);
+      p('#070605', 5, 9, 8, 7); p('#070605', 19, 9, 8, 7); p('#3a1a14', 6, 16, 2, 8); p('#3a1a14', 24, 16, 1, 6); p('#f2ecd0', 9, 12, 2, 2); p('#f2ecd0', 21, 12, 2, 2);
+      p('#5d543f', 15, 13, 2, 6); p('#0a0504', 7, 21, 18, 9); p('#6d1a14', 7, 20, 18, 1); for (let i = 0; i < 9; i++) { p('#d8d0ac', 7 + i * 2, 21, 1, 2 + (i % 2)); p('#c4bc98', 8 + i * 2, 27 + (i % 2), 1, 3 - (i % 2)); }
+    });
+    const fm = mat({ map: face, emissive: 0x6a6450, emissiveMap: face }), skin = mat({ color: 0x9a9378 });
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), [skin, skin, skin, skin, fm, skin]); // +Z = the face
+    const taper = head.geometry.attributes.position; for (let i = 0; i < taper.count; i++) if (taper.getY(i) < 0) taper.setX(i, taper.getX(i) * 0.7);
+    const hang = new THREE.Group(); hang.rotation.order = 'YXZ'; hang.rotation.z = Math.PI; hang.add(head);
+    const hair = build(Array.from({ length: 11 }, (_, i) => ['#15120d', 0.018, 0.2 + (i * 37 % 11) * 0.012, 0.016, -0.1 + i * 0.02, 0.2, i % 3 === 0 ? 0.09 : -0.09])); hang.add(hair);
+    const arm = build([['#9a9378', 0.05, 0.42, 0.05, 0, -0.21, 0], ['#a39c80', 0.044, 0.4, 0.044, 0, -0.6, 0.01], ['#8a836a', 0.075, 0.09, 0.03, 0, -0.83, 0.01], ...[-1.5, -0.5, 0.5, 1.5].map((q) => ['#a39c80', 0.014, 0.17, 0.014, q * 0.021, -0.95, 0.012, 0.12, q * 0.05]), ...[-1.5, -0.5, 0.5, 1.5].map((q) => ['#1a1510', 0.012, 0.03, 0.012, q * 0.027, -1.045, 0.025])]);
+    arm.position.set(-0.17, 0, -0.04); g.add(hang, arm); g.visible = false; g.userData = { hang, arm }; return g;
+  })();
+  hatchAt.add(lurker);
+
+  // ---- fuse box: back wall ----
+  const fuseAt = new THREE.Group(); fuseAt.position.set(0, 1.42, 1.0); fuseAt.rotation.y = Math.PI; root.add(fuseAt); // local +Z = into the cabin
+  const glowM = mat({ vertexColors: true, emissive: 0x000000 });
+  const fuseBox = build([['#3f4539', 0.34, 0.26, 0.03, 0, 0, 0.016], ['#565b4f', 0.36, 0.02, 0.07, 0, 0.13, 0.035], ['#565b4f', 0.36, 0.02, 0.07, 0, -0.13, 0.035], ['#565b4f', 0.02, 0.26, 0.07, -0.17, 0, 0.035], ['#565b4f', 0.02, 0.26, 0.07, 0.17, 0, 0.035],
+    ['#1a1b16', 0.29, 0.075, 0.012, 0, 0.055, 0.034], ...[-0.09, 0, 0.09].flatMap((x) => [['#9a7a3a', 0.05, 0.012, 0.03, x, 0.087, 0.045], ['#9a7a3a', 0.05, 0.012, 0.03, x, 0.023, 0.045]]), ['#8a5a1e', 0.2, 0.05, 0.004, 0, -0.03, 0.034], ['#26281f', 0.2, 0.02, 0.03, 0, -0.105, 0.045]], glowM);
+  const lampM = new THREE.MeshBasicMaterial({ color: 0x2a0a06 }), lamp = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.016), lampM); lamp.position.set(0.14, 0.1, 0.05);
+  fuseAt.add(fuseBox, lamp);
+  const mkFuse = (burnt) => build([[burnt ? '#1c1712' : '#b9ad86', 0.03, 0.045, 0.03, 0, 0, 0], ['#a08040', 0.034, 0.012, 0.034, 0, 0.026, 0], ['#a08040', 0.034, 0.012, 0.034, 0, -0.026, 0], [burnt ? '#0c0a08' : '#7a2a20', 0.031, 0.008, 0.031, 0, 0, 0]], glowM);
+  const FX = [-0.09, 0, 0.09], slotAt = (i) => new THREE.Vector3(FX[i], 0.055, 0.056), clipAt = (i) => new THREE.Vector3(-0.045 + i * 0.09, -0.07, 0.052);
+  const good = [0, 1, 2].map(() => mkFuse(false)), burnt = mkFuse(true), spare = [0, 1].map(() => mkFuse(false));
+  for (const m of [...good, burnt, ...spare]) fuseAt.add(m);
+
+  // ---------------------------------------------------------------- the ride stops
+  const lerpRate = (dt, to, k = 2.2) => { events.rate += (to - events.rate) * Math.min(1, dt * k); if (Math.abs(to - events.rate) < 0.004) events.rate = to; };
+  function attack(name, hint, pos) { hush(); game.attackFrom({ name, hint }, 'crawler', pos); }
+  const riding = (from) => game.state === 'descending' && game.stateT > from && !game.gearHold && !game.outage;
+
+  // ================================================================ the phone
+  const LINES = {
+    human: [['THE NEXT ONE IS SCARED', 'LET THEM IN'], ['SOMEBODY IS WAITING', 'THEY NEED YOU'], ['THIS ONE STILL BREATHES', 'OPEN FOR THEM']],
+    monster: [['THE NEXT ONE IS NOT ALIVE', 'SHUT THE DOORS'], ['IT IS WEARING SOMEBODY', 'DO NOT WAIT'], ['DO NOT LET THAT ONE IN', 'BE QUICK']],
+    empty: [['NOBODY IS THERE', 'KEEP GOING'], ['THAT FLOOR IS EMPTY', 'SHUT IT ANYWAY']],
+    impostor: [["I CAN'T MAKE THIS ONE OUT", 'WATCH IT CLOSELY']],
+  };
+  const phone = {
+    when: 'ride', ok: (e, i) => i >= 2 && e.to > 1, ready: () => riding(0.7),
+    /** What is said about the next stop. lie: one in three. */
+    call(rng) {
+      const n = game.schedule.find((e) => e.floor === game.toFloor) || {}, truth = n.impostor ? 'impostor' : n.def ? n.kind : 'empty';
+      const lie = truth !== 'impostor' && rng() < 0.34, about = !lie ? truth : truth === 'monster' ? 'human' : 'monster';
+      const l = LINES[about]; return { truth, lie, lines: [lie ? '1480 HERE' : '1408 HERE', ...l[Math.floor(rng() * l.length)]] };
+    },
+    begin(e) { phone.t = 0; phone.stage = 'ring'; phone.ringT = 0; phone.msg = phone.call(makeRng((e.seed ^ 0x77e1) >>> 0)); phone.side = null; phone.line = -1; },
+    targets: () => (phone.stage === 'ring' ? [{ id: 'handset', p: world(phoneAt, 0, 0.06, 0.09), r: 0.17 }] : phone.stage === 'talk' ? [{ id: 'hangup', p: world(phoneAt, 0, 0.06, 0.09), r: 0.17 }] : []),
+    act(id, side) {
+      if (id === 'handset') { phone.stage = 'talk'; phone.t = 0; phone.side = side || null; sfx.hook(world(phoneAt), true); sfx.line(world(phoneAt), 6.5); haptics.play('pick', side || 'both'); if (vr() && side) scene.add(handset); else { camera.add(handset); handset.position.set(-0.27, -0.13, -0.32); handset.rotation.set(0.2, 0.4, 1.1); } hush(); }
+      else phone.stage = 'over';
+    },
+    update(dt) {
+      if (game.state !== 'descending') return true;
+      phone.t += dt; lerpRate(dt, phone.stage === 'over' ? 1 : 0.08);
+      if (phone.stage === 'ring') {
+        phone.ringT -= dt; if (phone.ringT <= 0) { phone.ringT = 1.9; sfx.ring(world(phoneAt)); if (phone.t < 0.1) ahead('PHONE, RIGHT OF THE DOORS'); }
+        const k = phone.ringT > 0.95 ? Math.sin(phone.t * 90) * 0.0025 : 0; handset.position.set(HOOK.x + k, HOOK.y + Math.abs(k), HOOK.z);
+        if (phone.t > 2.6) hush();
+        if (phone.t > 9) { phone.stage = 'over'; phone.missed = true; }
+      } else if (phone.stage === 'talk') {
+        if (vr() && phone.side) { const p = hands.palm(phone.side, v); if (p) { handset.position.copy(p); camera.getWorldQuaternion(handset.quaternion); handset.rotateZ(1.2); } }
+        const i = Math.floor((phone.t - 0.5) / 1.75);
+        if (i !== phone.line && i >= 0) { phone.line = i; if (i < phone.msg.lines.length) { const s = phone.msg.lines[i]; ahead(s); sfx.voice(world(phoneAt), Math.round(s.length / 3.2), phone.msg.lie); } else phone.stage = 'over'; }
+      }
+      if (phone.stage === 'over') { if (handset.parent !== phoneAt) { cradle(); sfx.hook(world(phoneAt), false); } hush(); return events.rate > 0.97; }
+      return false;
+    },
+    end() { cradle(); phone.stage = null; },
+  };
+
+  // ================================================================ something on the roof
+  const roof = {
+    when: 'ride', ok: (e, i) => i >= 2, ready: () => riding(1.1),
+    begin() { roof.t = 0; roof.stage = 'steps'; roof.open = 0; roof.n = 0; roof.openT = 0; roof.held = null; roof.pull = 0; sfx.stop(); audio.setMoving(false); game.flicker(0.6, 0.9); haptics.play('jam'); },
+    targets: () => (roof.stage === 'open' ? [{ id: 'chain', p: world(hatchAt, PULL.x, PULL.y, PULL.z), r: 0.2, tall: 0.35 }] : []),
+    /** PC click / trigger: one pull. In VR the grip holds the handle and the arm does the pulling. */
+    act(id, side, held) { if (held) { roof.held = side; roof.from = null; sfx.chain(world(hatchAt)); haptics.play('latch', side); } else { roof.yank(0.36); roof.pull = 0.16; } },
+    release(side) { if (roof.held === side) roof.held = null; },
+    yank(k) { roof.open -= k; sfx.chain(world(hatchAt)); sfx.slide(world(hatchAt)); haptics.play('strain', roof.held || 'both'); },
+    shut(shot) {
+      roof.stage = 'done'; roof.t = 0; roof.open = 0; hush(); sfx.hatch(world(hatchAt), 1.2); game.doorShake = 0.3; haptics.play('shutHard'); game.fearPulse = 0.5;
+      if (shot) audio.shriek(world(hatchAt)); else { sfx.crunch(world(hatchAt)); sfx.rattle(world(hatchAt)); }
+      for (let i = 1; i < 4; i++) audio.later(() => sfx.roofStep(new THREE.Vector3(i * 0.5, 2.7, 0.6 + i * 0.3), 0.8 - i * 0.15), 500 + i * 230);
+    },
+    head: (out) => world(lurker.userData.hang, 0, 0, 0, out),
+    /** A bullet. true: it hit what is looking in. */
+    shoot(ray) { if (roof.stage !== 'open' || roof.open < 0.35) return false; if (ray.distanceToPoint(world(lurker.userData.hang, 0, 0, 0, v)) > 0.24) return false; roof.shut(true); return true; },
+    update(dt) {
+      if (game.state !== 'descending') return true;
+      roof.t += dt; lerpRate(dt, roof.stage === 'done' && roof.t > 0.9 ? 1 : 0, 3);
+      if (roof.stage === 'steps') {
+        const at = [0.7, 1.35, 1.95, 2.5, 3.0]; // from over the doors to right above you
+        if (roof.n < at.length && roof.t > at[roof.n]) { sfx.roofStep(new THREE.Vector3(0.5 - roof.n * 0.12, 2.6, -0.8 + roof.n * 0.33)); game.doorShake = Math.max(game.doorShake || 0, 0.12); haptics.play('touch', 'both'); if (roof.n === 2) game.flicker(0.3, 0.6); roof.n++; }
+        if (roof.t > 3.8) { roof.stage = 'open'; roof.t = 0; sfx.hatch(world(hatchAt)); ahead(vr() ? 'ABOVE YOU! PULL THE CHAIN' : 'ABOVE YOU! CLICK THE CHAIN'); }
+      } else if (roof.stage === 'open') {
+        const was = roof.open; roof.openT += dt;
+        if (roof.held) {
+          const p = hands.palm(roof.held, v); const y = p ? p.y : null;
+          if (y != null) { if (roof.from == null || y > roof.from) roof.from = y; const d = roof.from - y; roof.pull = Math.min(0.2, d); if (d > 0.17) { roof.yank(0.36); roof.from = y - 0.02; roof.held = null; } }
+        } else roof.pull = Math.max(0, roof.pull - dt * 0.5);
+        roof.open = Math.min(1, roof.open + dt * (roof.openT < 2 ? 0.45 : 0.13)); // it pushes back
+        if (was < 0.3 && roof.open >= 0.3) { sfx.slide(world(hatchAt)); sfx.rattle(world(hatchAt)); }
+        if (Math.random() < dt * 0.35) sfx.rattle(world(hatchAt));
+        if (roof.t > 3.4) hush();
+        if (roof.open <= 0) { roof.shut(false); }
+        else if (roof.openT > 13) { roof.stage = 'done'; attack('The one on the roof', 'You heard it up there. The hatch was open far too long.', new THREE.Vector3(0, 0.4, 0.75)); return true; }
+      } else if (events.rate > 0.97) return true;
+      roof.pose();
+      return false;
+    },
+    pose() {
+      const o = roof.open; hatchLid.position.x = -o * 0.5; hatchLid.visible = o < 0.98; chain.position.y = -(roof.pull || 0); chain.rotation.z = Math.sin((roof.t || 0) * 2.1) * 0.03 * (o > 0 ? 1 : 0);
+      lurker.visible = roof.stage === 'open' && o > 0.25; if (!lurker.visible) return;
+      const k = Math.min(1, roof.openT / 8) * Math.min(1, (o - 0.25) / 0.4), { hang, arm } = lurker.userData;
+      hang.position.set(0.05 + Math.sin(roof.t * 0.9) * 0.02, 0.16 - 0.66 * k, 0); hang.rotation.z = Math.PI + Math.sin(roof.t * 1.3) * 0.12 + (Math.sin(roof.t * 5.3) > 0.93 ? 0.35 : 0);
+      camera.getWorldPosition(v); hatchAt.worldToLocal(v); hang.rotation.y = Math.atan2(v.x - hang.position.x, v.z - hang.position.z); // the whole of it turns to you
+      arm.position.y = 0.72 - 0.55 * k; arm.rotation.x = Math.sin(roof.t * 1.7) * 0.1 - 0.15; arm.rotation.z = Math.sin(roof.t * 1.1) * 0.12;
+    },
+    end() { roof.open = 0; roof.pull = 0; roof.stage = null; roof.held = null; roof.pose(); },
+  };
+
+  // ================================================================ the fuse
+  const dieAt = [[0, 0.3], [0.08, 1], [0.2, 0.1], [0.3, 0.6], [0.42, 0]];
+  const fuse = {
+    when: 'ride', ok: (e, i) => i >= 2, ready: () => riding(1.3), slot: 1,
+    begin(e) {
+      fuse.t = 0; fuse.stage = 'burnt'; fuse.slot = e.floor % 3; fuse.side = null; fuse.knock = 0; fuse.fall = 0; fuse.on = null; sfx.stop(); sfx.blow(world(fuseAt)); audio.setMoving(false); haptics.play('jam'); game.fearPulse = 0.45; fuse.pose();
+    },
+    targets() {
+      if (fuse.stage === 'burnt') return [{ id: 'pull', p: world(fuseAt, ...slotAt(fuse.slot).toArray()), r: 0.13 }];
+      if (fuse.stage === 'empty') return spare.map((_, i) => ({ id: 'spare' + i, p: world(fuseAt, ...clipAt(i).toArray()), r: 0.11 }));
+      return [];
+    },
+    act(id, side, held) {
+      if (id === 'pull') { fuse.stage = 'empty'; fuse.fall = 0.001; sfx.clip(world(fuseAt), false); sfx.glass(world(fuseAt)); haptics.play('latch', side || 'both'); say('NOW PUT A SPARE IN', world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5); }
+      else { fuse.on = +id.slice(5); sfx.clip(world(fuseAt), false); haptics.play('pick', side || 'both'); if (vr() && side && held) { fuse.stage = 'carry'; fuse.side = side; } else { fuse.stage = 'fly'; fuse.flyT = 0; } }
+    },
+    release(side) { if (fuse.stage === 'carry' && fuse.side === side) { fuse.stage = 'empty'; fuse.on = null; sfx.clip(world(fuseAt), false); } }, // let go: it is back in its clip
+    fit() { fuse.stage = 'done'; fuse.back = 0; hush(); sfx.clip(world(fuseAt), true); sfx.go(); haptics.play('shutHard'); },
+    update(dt) {
+      if (game.state !== 'descending') return true;
+      fuse.t += dt; lerpRate(dt, fuse.stage === 'done' && fuse.back > 0.7 ? 1 : 0, 3.5);
+      if (fuse.stage !== 'done') {
+        let p = 0; for (const [t0, k] of dieAt) if (fuse.t >= t0) p = k; game.setPower(p);
+        if (fuse.t > 0.9 && fuse.t - dt <= 0.9) ahead('A FUSE BLEW. BEHIND YOU');
+        if (fuse.t > 5 && fuse.t - dt <= 5 && fuse.stage === 'burnt') say('PULL THE BURNT ONE OUT', world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5);
+        const knocks = [9, 16, 22, 27, 31, 34]; if (fuse.knock < knocks.length && fuse.t > knocks[fuse.knock]) { fuse.knock++; const q = new THREE.Vector3(Math.random() - 0.5, 1.4, -1.15); audio.bang(q); game.doorShake = 0.25 + fuse.knock * 0.05; haptics.play('touch', 'both'); if (fuse.knock > 3) sfx.rattle(q); if (fuse.knock > 4) audio.heartbeat(0.8); }
+        if (fuse.t > 37) { fuse.stage = 'late'; attack('Whatever lives in the shaft', 'You sat in the dark too long. Pull the burnt fuse, push a spare in.', new THREE.Vector3(0, 0, -0.8)); return true; }
+        if (fuse.stage === 'carry') { const q = hands.palm(fuse.side, v); if (q) { spare[fuse.on].position.copy(fuseAt.worldToLocal(q)); spare[fuse.on].position.z += 0.04; if (spare[fuse.on].position.distanceTo(slotAt(fuse.slot)) < 0.1) fuse.fit(); } }
+        else if (fuse.stage === 'fly') { fuse.flyT += dt / 0.35; const u = Math.min(1, fuse.flyT); spare[fuse.on].position.lerpVectors(clipAt(fuse.on), slotAt(fuse.slot), u); spare[fuse.on].position.z += Math.sin(u * Math.PI) * 0.06; if (u >= 1) fuse.fit(); }
+        if (fuse.fall > 0) fuse.fall += dt;
+      } else { fuse.back += dt; game.setPower(fuse.back < 0.15 ? 0.5 : fuse.back < 0.25 ? 0.1 : fuse.back < 0.5 ? 0.7 : fuse.back < 0.58 ? 0.3 : 1); if (fuse.back > 0.7 && fuse.back - dt <= 0.7) audio.setMoving(true); if (fuse.back > 0.7 && events.rate > 0.97) return true; }
+      fuse.pose(); return false;
+    },
+    pose() {
+      const on = !!fuse.stage, s = fuse.slot; for (let i = 0; i < 3; i++) { good[i].position.copy(slotAt(i)); good[i].visible = !(on && i === s); }
+      burnt.visible = on && (fuse.stage === 'burnt' || (fuse.fall > 0 && fuse.fall < 0.6)); burnt.position.copy(slotAt(s)); if (fuse.fall > 0) { burnt.position.z += fuse.fall * 0.25; burnt.position.y -= 4.9 * fuse.fall * fuse.fall; burnt.rotation.x = fuse.fall * 7; } else burnt.rotation.x = 0;
+      for (let i = 0; i < 2; i++) { if (!(on && fuse.on === i)) spare[i].position.copy(clipAt(i)); else if (fuse.stage === 'done') spare[i].position.copy(slotAt(s)); }
+      const lit = on && fuse.stage !== 'done', b = lit && Math.sin(fuse.t * 9) > -0.2; lampM.color.setHex(b ? 0xff5a30 : lit ? 0x5a1a10 : 0x1d3a16); glowM.emissive.setHex(lit ? 0x4a2418 : 0x000000);
+    },
+    end() { if (game.power < 1 && !game.outage) game.setPower(1); fuse.stage = null; fuse.on = null; fuse.fall = 0; fuse.pose(); },
+  };
+  fuse.pose(); roof.pose();
+
+  const KINDS = { door, phone, roof, fuse };
 
   const events = {
+    rate: 1, fakeVR: false,
     hold: false,                     // PC: SPACE or the mouse held on the doors
     get active() { return curK; }, KINDS,
     /** Spread tonight's kinds over the run. Own random stream: the visitors of a seed stay the same. */
@@ -119,8 +330,31 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
         const i = pool[Math.floor(rng() * pool.length)]; schedule[i].event = k; taken.push(i);
       }
     },
-    reset() { events.stop(); },
-    stop() { if (cur) { const c = cur; cur = null; curK = null; c.end(); } hush(); },
+    reset(features = game.features) {
+      events.stop(); const f = (features && features.events) || [], d = game.devRun && game.devRun.events, has = (k) => f.includes(k) || d === k;
+      phoneAt.visible = has('phone'); hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); // from the night they matter
+    },
+    stop() { events.rate = 1; if (cur) { const c = cur; cur = null; curK = null; c.end(); } hush(); },
+
+    // ---- things to touch: { id, p (world), r } ----
+    /** PC click, or a ray + trigger. True when an event took it. */
+    select(raycaster, side) {
+      if (!cur || !cur.targets) return false; let best = null;
+      for (const q of cur.targets()) { const d = raycaster.ray.distanceToPoint(q.tall ? v2.copy(q.p).setY(q.p.y + Math.max(0, Math.min(q.tall, raycaster.ray.closestPointToPoint(q.p, v).y - q.p.y))) : q.p); if (d < q.r * 0.8 && (!best || d < best.d)) best = { d, q }; }
+      if (!best) return false; cur.act(best.q.id, side, false); return true;
+    },
+    grips: {},
+    /** Every frame per controller. True while this squeeze belongs to an event. */
+    grip(side, palm, down) {
+      const was = events.grips[side];
+      if (down && !was) { events.grips[side] = 'other'; if (cur && cur.targets) { let best = null; for (const q of cur.targets()) { const d = palm.distanceTo(q.p); if (d < q.r && (!best || d < best.d)) best = { d, q }; } if (best) { events.grips[side] = 'mine'; cur.act(best.q.id, side, true); } } }
+      else if (!down && was) { if (was === 'mine' && cur && cur.release) cur.release(side); events.grips[side] = null; }
+      return events.grips[side] === 'mine';
+    },
+    /** A shot: true when it hit something that belongs to an event. */
+    shoot(raycaster) { return !!(cur && cur.shoot && cur.shoot(raycaster.ray)); },
+    /** Tests: do what a player would do about the current event, a little every frame. */
+    robot() { const c = cur; if (!c || !c.targets) return; const q = c.targets()[0]; if (!q || q.id === 'hangup' || (events.botT = (events.botT || 0) + 1) % 30) return; c.act(q.id, undefined, false); },
     /** The doors can't get past this while they are jammed. */
     clampDoor(t) { return door.jam != null ? door.jam : t; },
     update(dt) {

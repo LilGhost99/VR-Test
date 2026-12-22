@@ -20,14 +20,14 @@ export const NIGHTS = [
     features: { stops: 9, impostors: 0, gun: false, monsterBias: 0, events: ['door'], eventCount: 1 } },
   { n: 2, sub: '12:00 AM', line: 'They learned to look like us.',
     intro: ['Some of them are not human.', 'Gun and rounds in the wall box.', 'Load it. Drag the bodies out.'],
-    features: { stops: 11, impostors: 1, gun: true, monsterBias: 0, events: ['door'], eventCount: 1 } },
+    features: { stops: 11, impostors: 1, gun: true, monsterBias: 0, events: ['door', 'phone'], eventCount: 2 } },
   { n: 3, sub: '12:00 AM', line: 'There are more of them tonight.',
-    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, events: ['door'], eventCount: 2 } },
+    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, events: ['door', 'phone', 'roof'], eventCount: 3 } },
   { n: 4, sub: '12:00 AM', line: "It knows which floor you're on.",
     intro: ['The power fails on some floors.', 'Flashlight in the box. X / PC F', 'Light their faces. Then decide.'],
     features: {
       stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true,
-      events: ['door'], eventCount: 2,
+      events: ['door', 'phone', 'roof', 'fuse'], eventCount: 4,
     } },
 ];
 
