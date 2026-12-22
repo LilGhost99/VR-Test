@@ -289,19 +289,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 1.0;
     addBackground(h);
     addTitle('HOW TO PLAY', 0.39, 0.085, '#d23a1a');
-    if (TOUCH) addText(spanish() ? [
-      { text: 'Si es humano, déjalo entrar.', size: 0.036, color: '#fff' },
-      { text: 'Si no es humano, toca CERRAR.', size: 0.036, color: '#ff9a3c', gap: 0.02 },
-      { text: 'Pulgar izquierdo: caminas.', size: 0.03 }, { text: 'Pulgar derecho: volteas a ver.', size: 0.03 }, { text: 'Toca las cosas para usarlas.', size: 0.03, gap: 0.02 },
-      { text: 'Aciertos seguidos: x2, x3... más puntos.', size: 0.03, color: '#ffb060' }, { text: 'Si fallas, regresas a x1.', size: 0.03, color: '#ffb060', gap: 0.02 },
-      { text: 'Lo demás te lo va explicando cada noche.', size: 0.025 },
-    ] : [
-      { text: 'If it is human, let them in.', size: 0.036, color: '#fff' },
-      { text: 'If it is not, tap CLOSE.', size: 0.036, color: '#ff9a3c', gap: 0.02 },
-      { text: 'Left thumb: walk.', size: 0.03 }, { text: 'Right thumb: look round.', size: 0.03 }, { text: 'Tap things to use them.', size: 0.03, gap: 0.02 },
-      { text: 'Right calls in a row: x2, x3... more points.', size: 0.03, color: '#ffb060' }, { text: 'One mistake and it is back to x1.', size: 0.03, color: '#ffb060', gap: 0.02 },
-      { text: 'Each night explains the rest.', size: 0.025 },
-    ], 0.01, 0.66);
+    if (dom) dom.how();
     else addText([
       { text: 'Someone walks up to the doors. Let HUMANS in.', size: 0.034, color: '#e8e0c8' },
       { text: 'If it is NOT human, press CLOSE.', size: 0.034, color: '#ff8a1e', glow: '#802000', gap: 0.015 },
@@ -327,17 +315,18 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   let from = 'title';
   /** In front of the mirror of the changing room (arrival.js shows you there). */
   function buildLook() {
-    addBackground(1.0); addTitle(dom ? 'YOUR CHARACTER' : 'YOUR CHARACTER', 0.4, 0.075, '#e8e0c8'); const T = (a) => a[spanish() ? 1 : 0], now = look.now, go = (fn) => () => nav(() => { fn(); render('look'); });
-    ROWS.filter((r) => r.n(now) > 1).forEach((r, i) => addButton(r.name[0], 0.282 - Math.floor(i / 2) * 0.1, go(() => look.step(r.k)), { w: 0.53, h: 0.088, x: i % 2 ? 0.285 : -0.285, sub: `< ${r.of ? T(r.of(now[r.k])) : `${now[r.k] + 1} / ${r.n(now)}`} >${locked(r.k, now[r.k]) ? `  $${locked(r.k, now[r.k]).price}` : ''}` }));
+    addBackground(1.0); addTitle(dom ? 'YOUR CHARACTER' : 'YOUR CHARACTER', 0.4, 0.075, '#e8e0c8'); const T = (a) => a[spanish() ? 1 : 0], now = look.now, go = (fn) => (d) => nav(() => { fn(d); render('look'); });
+    ROWS.filter((r) => r.n(now) > 1).forEach((r, i) => addButton(r.name[0], 0.282 - Math.floor(i / 2) * 0.1, go((d) => look.step(r.k, d || 1)), { w: 0.53, h: 0.088, x: i % 2 ? 0.285 : -0.285, sub: `< ${r.of ? T(r.of(now[r.k])) : `${now[r.k] + 1} / ${r.n(now)}`} >${locked(r.k, now[r.k]) ? `  $${locked(r.k, now[r.k]).price}` : ''}` }));
     const trying = look.trying, cost = trying.reduce((a, q) => a + q.price, 0);
-    if (cost) addButton(wallet.cash >= cost ? `${spanish() ? 'COMPRAR' : 'BUY'} $${cost}` : `${spanish() ? 'FALTAN' : 'YOU NEED'} $${cost - wallet.cash}`, -0.33, go(() => { if (!look.buy() && audio && audio.buzz) audio.buzz(); }), { w: 0.36, h: 0.12, x: -0.37, sub: `${spanish() ? 'TIENES' : 'YOU HAVE'} $${wallet.cash}` }); else addButton('RANDOM', -0.33, go(() => look.random()), { w: 0.36, h: 0.12, x: -0.37, sub: `$${wallet.cash}` }); addButton('DONE', -0.33, act('ready'), { w: 0.7, h: 0.12, x: 0.2 });
+    if (cost) addButton(wallet.cash >= cost ? `${spanish() ? 'COMPRAR' : 'BUY'} $${cost}` : `${spanish() ? 'FALTAN' : 'YOU NEED'} $${cost - wallet.cash}`, -0.33, go(() => { if (!look.buy() && audio && audio.buzz) audio.buzz(); }), { w: 0.36, h: 0.12, x: -0.37, sub: `${spanish() ? 'TIENES' : 'YOU HAVE'} $${wallet.cash}` }); else addButton('RANDOM', -0.33, go(() => look.random()), { w: 0.36, h: 0.12, x: -0.37, sub: wallet.cash ? `$${wallet.cash}` : null }); addButton('DONE', -0.33, act('ready'), { w: 0.7, h: 0.12, x: 0.2 });
   }
   /** The best nights, wherever you are (the same list hangs in the courtyard, board.js). */
   function buildRecords() {
     const T = (a, b) => (spanish() ? b : a), L = records.list(), mine = records.last, at = mine ? L.findIndex((e) => e.id === mine.id) : -1, top = L.slice(0, 8).map((e, i) => [e, i]); if (at >= 8) top[7] = [L[at], at];
     addBackground(1.0); addTitle('RECORDS', 0.39, 0.085, '#f0b84a');
+    if (dom) dom.table(top.map(([e, i]) => ({ i: i + 1, w: e.w, n: e.n, g: e.g, p: e.p, me: mine && e.id === mine.id, friend: e.r })), T('Nobody yet. Survive a night.', 'Aún no hay nadie. Sobrevive una noche.'));
     const line = ([e, i]) => `${String(i + 1).padStart(2)}.  ${e.w}   ${e.r ? T('FRIEND ', 'AMIGO  ') : T('NIGHT', 'NOCHE') + ' ' + String(e.n).padEnd(1)}   ${e.g === '-' ? '  ' : e.g.padEnd(2)}   ${String(e.p).padStart(6)}`;
-    addText(L.length ? top.map((q) => ({ text: line(q), size: 0.036, cls: 'mono', color: mine && q[0].id === mine.id ? '#ffe08a' : q[0].r ? '#7fc6d6' : q[1] === 0 ? '#f3c95a' : '#d8d2c4' })) : [{ text: T('Nobody yet. Survive a night.', 'Aún no hay nadie. Sobrevive una noche.'), size: 0.036 }], 0.03, 0.56);
+    if (!dom) addText(L.length ? top.map((q) => ({ text: line(q), size: 0.036, cls: 'mono', color: mine && q[0].id === mine.id ? '#ffe08a' : q[0].r ? '#7fc6d6' : q[1] === 0 ? '#f3c95a' : '#d8d2c4' })) : [{ text: T('Nobody yet. Survive a night.', 'Aún no hay nadie. Sobrevive una noche.'), size: 0.036 }], 0.03, 0.56);
     const xr = renderer && renderer.xr && renderer.xr.isPresenting;
     if (!xr) addButton('YOUR NAME', -0.3, () => nav(() => { const s = window.prompt(T('Three letters or numbers:', 'Tres letras o números:'), records.name); if (s != null) records.sign(s); render('records'); }), { w: 0.5, h: 0.09, sub: `< ${records.name} >` });
     addButton('BACK', -0.41, () => nav(() => render(from)), { w: 0.4, h: 0.09 });
@@ -363,7 +352,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('VIBRATION', y, () => nav(() => {
       settings.vibration = settings.vibration === 'full' ? 'off' : settings.vibration === 'off' ? 'low' : 'full'; saveSettings(); render('settings');
     }), { w: 0.7, h: 0.105, sub: `< ${settings.vibration.toUpperCase()} >` });
-    if (dom) addButton('LANGUAGE', y, () => nav(() => { setLang(spanish() ? 'en' : 'es'); render('settings'); }), { sub: spanish() ? 'ESPAÑOL' : 'ENGLISH' });
+    if (dom) addButton('LANGUAGE', y, () => nav(() => { setLang(spanish() ? 'en' : 'es'); render('settings'); }), { sub: `< ${spanish() ? 'ESPAÑOL' : 'ENGLISH'} >` });
     else addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.225, 0.05);
     addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4 });
   }
@@ -372,10 +361,10 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 0.78;
     addBackground(h);
     addTitle('PAUSED', 0.27, 0.1, '#c21b1b');
-    addText([{ text: `NIGHT ${data.night || 1}`, size: 0.03, color: '#9a8f86' }], 0.168, 0.045);
+    if (!dom) addText([{ text: `NIGHT ${data.night || 1}`, size: 0.03, color: '#9a8f86' }], 0.168, 0.045);
     let y = 0.08;
-    addButton('RESUME', y, act('resume')); y -= 0.13;
-    addButton('RESTART', y, act('restart')); y -= 0.13;
+    addButton('RESUME', y, act('resume'), dom ? { sub: `NIGHT ${data.night || 1}` } : {}); y -= 0.13;
+    addButton('RESTART', y, act('restart')); if (!dom) y -= 0.13;
     addButton('MAIN MENU', y, act('title'));
     if (DEV) addButton('DEV', -0.3, () => nav(() => render('dev')), { w: 0.3, h: 0.075 });
   }
@@ -423,11 +412,10 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 1.02;
     addBackground(h);
     addTitle(data.title || 'YOU LET IT IN', 0.37, 0.12, '#d01010');
-    addText([
+    if (dom) dom.result(data, false); else addText([
       { text: `${spanish() ? 'Piso' : 'Floor'} ${data.floor ?? '?'}   —   ${data.name || 'It'}`, size: 0.036, color: '#e8e0c8' },
     ], 0.235, 0.07);
     // hint box
-    if (dom) dom.box(data.why || 'WHAT GAVE IT AWAY', data.hint || 'It was not human.');
     const hint = dom ? null : canvasPlane(W - 0.14, 0.13, (g, cw, ch) => {
       g.fillStyle = 'rgba(80,10,0,0.55)'; g.fillRect(0, 0, cw, ch);
       g.strokeStyle = '#ff8a1e'; g.lineWidth = 3; g.strokeRect(2, 2, cw - 4, ch - 4);
@@ -440,8 +428,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       g.fillText(t, cw / 2, ch * 0.66); g.shadowBlur = 0;
     });
     if (hint) { hint.position.set(0, 0.11, 0.002); hint.renderOrder = ORDER + 2; content.add(hint); }
-    addText([...statsLines(data.stats), ...envelope()], -0.07, 0.22);
-    addButton('TRY AGAIN', -0.255, act('restart'), { w: 0.5, x: -0.28, sub: `NIGHT ${data.night || 1}` });
+    if (!dom) addText([...statsLines(data.stats), ...envelope()], -0.07, 0.22);
+    addButton('TRY AGAIN', dom ? -0.2 : -0.255, act('restart'), { w: 0.5, x: -0.28, sub: `NIGHT ${data.night || 1}` });
     share(-0.25);
     addButton('MAIN MENU', -0.255, act('title'), { w: 0.5, x: 0.28 });
     if (dom) return;
@@ -453,14 +441,14 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const h = 1.0;
     addBackground(h);
     addTitle(`NIGHT ${data.night || 1} COMPLETE`, 0.38, 0.1, '#e8e0c8', true);
-    addText([{ text: spanish() ? '6:00 AM. Saliste vivo.' : '6:00 AM.  You made it out.', size: 0.032, color: '#b8ada0' }], 0.285, 0.06);
+    if (!dom) addText([{ text: spanish() ? '6:00 AM. Saliste vivo.' : '6:00 AM.  You made it out.', size: 0.032, color: '#b8ada0' }], 0.285, 0.06);
     const s = data.stats || {};
     let ending;
     if ((s.leftBehind ?? 0) === 0 && !s.lost) ending = { text: 'Nobody was left behind. The night air has never felt so good.', color: '#9fd39f' };
     else if (s.leftBehind >= 3) ending = { text: 'You can still hear them knocking. Was it worth it?', color: '#d01010' };
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
     if (spanish()) ending.text = { '#9fd39f': 'No dejaste a nadie atrás.', '#d01010': 'Todavía los oyes tocar. ¿Valió la pena?', '#d8b890': 'Tú saliste. No todos pudieron.' }[ending.color];
-    addText([...statsLines(s), ...envelope(), { text: ' ', size: 0.012 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
+    if (dom) dom.result(data, true, ending); else addText([...statsLines(s), ...envelope(), { text: ' ', size: 0.012 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
     addButton('NEXT NIGHT', -0.165, act('nextnight'), { w: 0.62, h: 0.12, sub: `NIGHT ${(data.night || 1) + 1}` });
     share(-0.25);
     addButton('WALK OUTSIDE', -0.32, act('explore'), { w: 0.38, x: -0.39 });
