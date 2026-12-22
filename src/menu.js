@@ -210,7 +210,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
 
   function addButton(label, y, onClick, { w = 0.62, h = 0.105, x = 0, sub = null } = {}) {
-    if (dom) { const main = ['START', 'CONTINUE', 'RESUME', 'TRY AGAIN', 'NEXT NIGHT', 'START TEST', 'TAKE THE CHALLENGE', 'DONE'].includes(label); dom.button(label, y, onClick, { sub, w, cls: main ? 'main' : label === 'DEV' || (label === 'BACK' && h < 0.08) ? 'small' : '' }); return null; }
+    if (dom) { const main = ['START', 'CONTINUE', 'RESUME', 'TRY AGAIN', 'NEXT NIGHT', 'GET YOUR PAY', 'START TEST', 'TAKE THE CHALLENGE', 'DONE'].includes(label); dom.button(label, y, onClick, { sub, w, cls: main ? 'main' : label === 'DEV' || (label === 'BACK' && h < 0.08) ? 'small' : '' }); return null; }
     const texN = buttonTexture(w, h, label, false, sub), texH = buttonTexture(w, h, label, true, sub);
     const plate = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: 0x000000, depthTest: false, depthWrite: false, fog: false, transparent: true, opacity: 0.85 }));
     plate.scale.set(w + 0.014, h + 0.014, 0.018); plate.renderOrder = ORDER + 2;
@@ -408,7 +408,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     ];
   }
   /** The envelope. */
-  const envelope = () => { const p = data.pay; if (!p || (!p.total && !data.score)) return []; const T = (x, y) => (spanish() ? y : x); return p.total ? [{ text: `${T('PAY', 'PAGA')} $${p.total}   ${T('YOU HAVE', 'TIENES')} $${data.cash ?? 0}`, size: 0.034, color: '#f0d070' }] : []; };
+  const envelope = () => { const p = data.pay; if (!p || (!p.total && !data.score)) return []; const T = (x, y) => (spanish() ? y : x); return p.total ? [{ text: `${T('PAY', 'PAGA')} $${p.total}   ${data.owed ? T('WAITING OUTSIDE', 'TE ESPERA AFUERA') : `${T('YOU HAVE', 'TIENES')} $${data.cash ?? 0}`}`, size: 0.034, color: '#f0d070' }] : []; };
   const share = (y) => { if (dom && data.link && data.score && data.score.points > 0) addButton('CHALLENGE A FRIEND', y, act('share', { link: data.link, points: data.score.points, night: data.night })); };
 
   function buildGameOver() {
@@ -452,6 +452,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     else ending = { text: 'You made it. Not everyone did.', color: '#d8b890' };
     if (spanish()) ending.text = { '#9fd39f': 'No dejaste a nadie atrás.', '#d01010': 'Todavía los oyes tocar. ¿Valió la pena?', '#d8b890': 'Tú saliste. No todos pudieron.' }[ending.color];
     if (dom) dom.result(data, true, ending); else addText([...statsLines(s), ...envelope(), { text: ' ', size: 0.012 }, { text: ending.text, size: 0.026, color: ending.color, bold: false }], 0.07, 0.32);
+    if (data.owed) { addButton('GET YOUR PAY', -0.165, act('explore'), { w: 0.62, h: 0.12, sub: 'IN THE COURTYARD' }); share(-0.25); return; }
     addButton('NEXT NIGHT', -0.165, act('nextnight'), { w: 0.62, h: 0.12, sub: `NIGHT ${(data.night || 1) + 1}` });
     share(-0.25);
     addButton('WALK OUTSIDE', -0.32, act('explore'), { w: 0.6, x: -0.27 });

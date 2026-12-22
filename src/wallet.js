@@ -8,11 +8,13 @@ export const PAY = {
   refused: -15, shot: -40,         // a person left behind; an innocent shot
   least: 30, tip: 5,               // never less than this; what people give you themselves (yours even if you do not make it)
 };
-const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return { cash: Math.max(0, Math.min(99999, Math.floor(Number(s && s.cash) || 0))), own: Array.isArray(s && s.own) ? s.own.filter((x) => typeof x === 'string') : [] }; } catch (e) { return { cash: 0, own: [] }; } };
+const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return { cash: Math.max(0, Math.min(99999, Math.floor(Number(s && s.cash) || 0))), own: Array.isArray(s && s.own) ? s.own.filter((x) => typeof x === 'string') : [], due: Math.max(0, Math.min(99999, Math.floor(Number(s && s.due) || 0))), paid: !!(s && s.paid) }; } catch (e) { return { cash: 0, own: [], due: 0, paid: false }; } };
 let W = load(); const save = () => { try { localStorage.setItem(KEY, JSON.stringify(W)); } catch (e) { /* storage unavailable */ } };
 export const wallet = {
   get cash() { return W.cash; }, owns: (id) => W.own.includes(id), get own() { return W.own.slice(); },
   reload() { W = load(); },
+  /** The first pay is handed over in the courtyard (hub.js): until you take it, it is owed. paid: that has happened. */
+  get due() { return W.due; }, get paid() { return W.paid; }, owe(n) { W.due += Math.round(n); save(); }, collect() { const n = W.due; W.due = 0; W.paid = true; this.add(n); return n; },
   add(n) { W.cash = Math.max(0, Math.min(99999, W.cash + Math.round(n))); save(); },
   /** false: not enough money, or already yours. */
   buy(id, price) { if (W.own.includes(id) || W.cash < price) return false; W.cash -= price; W.own.push(id); save(); return true; },

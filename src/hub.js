@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { canvasTex, makeRng } from './psx.js';
 import { pixelText } from './cabin/panel.js';
-import { idlePose } from './humanoid.js';
+import { idlePose, makeHumanoid } from './humanoid.js';
+import { reachArm } from './player.js';
 import { HUMANS } from './visitors/index.js';
 import { makeCtx } from './visitors/kit.js';
 import { loadProgress, NIGHTS } from './progress.js';
@@ -17,11 +18,13 @@ import { audio } from './audio.js';
 import { tr, how, spanish } from './platform.js';
 
 const Z = -4.32; // the wall you come out of (its outer face)
-export const HUB = { clock: [-1.86, 1.5, Z - 0.07], mirror: [2.45, 1.22, Z - 0.06], start: [0.2, -9.0] };
+export const HUB = { clock: [-1.98, 1.5, Z - 0.07], mirror: [2.5, 1.22, Z - 0.06], start: [0.2, -9.0] };
 const CW = 144, CH = 112, WIDE = 0.9, HIGH = WIDE * CH / CW, INK = '#2c241a', RED = '#a8281a', GREEN = '#35573a';
 /** How many of the saved wait round the fountain, by nights unlocked. From STARE on they only look at the elevator. */
 const COMPANY = [0, 1, 2, 3, 3, 2, 0], STARE = 5;
 const PLACES = [[-1.95, -9.7, 0.5], [1.75, -9.45, -0.4], [2.15, -12.35, -1.2]];
+/** Who runs the hotel: behind the desk when you arrive (arrival.js), and here. */
+export const MANAGER = { seed: 903, female: false, height: 1.07, width: 0.96, skin: 0xc9b49a, hair: 0x15130f, hairStyle: 'slick', top: 'dress-shirt', shirt: 0xb8b4a4, collar: true, tie: 0x5a1814, print: 'none', jacket: 0x1e1c20, jacketStyle: 'blazer', skirt: false, pantsStyle: 'slacks', pants: 0x1c1a1e, shoeStyle: 'dress', faceOpts: { age: 0.45, beard: 'moustache', brow: 'flat', tired: false, curl: 1 } };
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Vector3();
 const basic = (o) => new THREE.MeshBasicMaterial({ fog: false, ...o });
 const slab = (to, c, x, y, z, a, b, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), basic({ color: c })); m.position.set(a, b, d); to.add(m); return m; };
@@ -47,7 +50,7 @@ export function createHints({ camera, inVR }) {
 
 // ------------------------------------------------------------------------------------------------ the place
 /** patio: what buildPatio() returned. go(night), dress(): what the clock and the mirror do. hints: createHints(). */
-export function createHub({ patio, company = true, go, dress, hints, lift, inVR }) {
+export function createHub({ patio, company = true, due = 0, onPay = () => {}, go, dress, hints, lift, inVR }) {
   const root = new THREE.Group(); root.name = 'hub'; patio.group.add(root);
   // ---- the time clock
   const box = new THREE.Group(); box.position.set(...HUB.clock); box.rotation.y = Math.PI; root.add(box);
@@ -82,6 +85,25 @@ export function createHub({ patio, company = true, go, dress, hints, lift, inVR 
   const n = !company ? 0 : COMPANY[Math.min(p.unlocked, COMPANY.length) - 1], stare = p.unlocked >= STARE, folk = [];
   for (let i = 0; i < n; i++) { try { const def = HUMANS[(p.unlocked * 5 + i * 7) % HUMANS.length], inst = def.build(makeCtx(makeRng(900 + p.unlocked * 31 + i))), o = inst.object, [x, z, ry] = PLACES[i]; if (!inst.h) continue; o.position.set(x, 0, z); o.rotation.y = stare ? Math.atan2(-x, -1 - z) : ry; root.add(o); patio.solids.push([x, z, 0.42]); folk.push({ o, h: inst.h, yaw: 0, t: i * 7 }); } catch (e) { console.warn(e); } }
 
+  // ---- the manager of the hotel with your first pay (only then): he holds out a cheque and it stays there until you take it
+  let man = null;
+  if (due) {
+    const h = makeHumanoid(MANAGER), hold = new THREE.Group(), T = canvasTex(92, 42, (g) => { const R = (c, ...a) => { g.fillStyle = c; g.fillRect(...a); }; R('#b9c8a4', 0, 0, 92, 42); for (let i = 0; i < 92; i += 4) R(i % 8 ? '#aebf98' : '#c4d2b0', i, 14, 2, 14); g.strokeStyle = '#3f6a4c'; g.strokeRect(1.5, 1.5, 89, 39); pixelText(g, 'HOTEL UMBRAL', 5, 5, '#2f5140'); pixelText(g, `$${due}`, 46, 15, '#1c1812', { align: 'center', scale: 2 }); R('#3a4a5a', 58, 35, 26, 1); for (let i = 0; i < 9; i++) R('#20345a', 60 + i * 2.4, 33 - (i * 7) % 4, 2, 1); pixelText(g, tr('CHECK', 'CHEQUE'), 5, 33, '#7a2a22', { font: '3x5' }); });
+    h.root.position.set(0, 0, -6.95); root.add(h.root); hold.add(new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.2), basic({ map: T, side: THREE.DoubleSide }))); const hit = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), basic({})); hit.visible = false; hold.add(hit); hold.name = 'cheque'; root.add(hold);
+    const solid = [0, -6.95, 0.5]; patio.solids.push(solid); man = { h, hold, hit, solid, taken: 0, yaw: 0, at: new THREE.Vector3(), t: 0, near: false };
+  }
+  /** Yours: it goes to your pocket, he says how many are left. */
+  function take() { if (!man || man.taken) return false; man.taken = 0.001; man.from = man.hold.position.clone(); onPay(due); if (audio.ready) { const o = audio.at(man.from, 1.4, 2), m = audio.now; audio._noise(o, m, 0.16, { type: 'highpass', f: 2600, a: 0.01, vol: 0.5 }); [0.2, 0.27, 0.36].forEach((d, k) => audio._tone(o, m + d, 0.25, { f: 2400 + k * 520, f2: 2300 + k * 500, a: 0.001, vol: 0.16 })); } const left = Math.max(1, 8 - p.unlocked); if (hints) hints.say(tr(`${left} ${left > 1 ? 'nights' : 'night'} to go. Not one less`, left > 1 ? `Le faltan ${left} noches. Ni una menos` : 'Le falta una noche. Ni una menos'), { secs: 4 }); return true; }
+  const onCheque = (ray, far = 3.4) => { if (!man || man.taken) return false; man.hit.updateWorldMatrix(true, false); const c = ray.intersectObject(man.hit, false)[0]; return !!c && c.distance < far; };
+  function updateMan(dt, eye, gaze) {
+    const m = man, o = m.h.root; m.t += dt; if (!o.visible) return; idlePose(m.h, m.t * 0.8); const dx = eye.x - o.position.x, dz = eye.z - o.position.z, d = Math.hypot(dx, dz), want = Math.atan2(dx, dz); let a = (want - o.rotation.y) % 6.2832; if (a > Math.PI) a -= 6.2832; if (a < -Math.PI) a += 6.2832; o.rotation.y += a * Math.min(1, dt * 1.8);
+    if (m.taken) { m.taken += dt; const u = Math.min(1, m.taken / 0.5); m.hold.visible = u < 1; m.hold.position.lerpVectors(m.from, w.copy(eye).setY(eye.y - 0.45), u * u); m.hold.scale.setScalar(1 - u * 0.6);
+      if (m.taken > 4.6 && !m.told) { m.told = true; hints.say(tr('Spend it at the stall, or go up again', 'Gástalo en el puesto, o vuelve a subir'), { secs: 5 }); }
+      if (m.taken > 5 && (dx * gaze.x + dz * gaze.z) / d > -0.35) { o.visible = false; m.solid[2] = 0; } return; } // (you look away; he is gone)
+    const s = Math.sin(o.rotation.y), c = Math.cos(o.rotation.y); m.at.set(o.position.x + s * 0.5 - c * 0.12, 1.24 + Math.sin(m.t * 1.6) * 0.012, o.position.z + c * 0.5 + s * 0.12); o.updateMatrixWorld(true); reachArm(m.h, 'L', w.copy(m.at).addScaledVector(q.set(s, 0, c), -0.03).setY(m.at.y - 0.09)); m.hold.position.copy(m.at); m.hold.rotation.set(-0.35, o.rotation.y, 0, 'YXZ');
+    if (d < 3 && !m.near) { m.near = true; hints.say(inVR() ? 'Take the check' : how('Click the check to take it', 'Tap the check to take it', 'Toca el cheque para recogerlo'), { secs: 5 }); }
+  }
+
   // ---- small things that happen. Nothing touches you.
   const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), basic({ color: 0x7a2a22, fog: true })); ball.visible = false; root.add(ball); let roll = null;
   const who = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.9), basic({ map: me.material.map, transparent: true, opacity: 0.94, depthWrite: false })); who.visible = false; root.add(who); let dip = 0, look = 0;
@@ -90,7 +112,7 @@ export function createHub({ patio, company = true, go, dress, hints, lift, inVR 
     /** The bulbs go down for a breath; afterwards somebody stands under the arches. */
     dip() { dip = 0.75; audio.lightPop && audio.lightPop(); },
     /** A ball comes out from behind the fountain, on its own. */
-    ball(at) { const s = at.x < 0 ? 1 : -1; roll = { t: 0, x0: s * 2.7, z0: -12.6, x1: Math.max(-2.4, Math.min(2.4, at.x + s * 0.9)), z1: Math.max(-9.3, Math.min(-6.2, at.z - 0.9)), b: 0 }; if (at.z < -10) roll.z1 = -9.2; ball.visible = true; },
+    ball(at) { const s = at.x < 0 ? 1 : -1; roll = { t: 0, x0: s * 2.7, z0: -12.6, x1: Math.max(-3, Math.min(3, at.x + s * 0.9)), z1: Math.max(-9.3, Math.min(-6.2, at.z - 0.9)), b: 0 }; if (at.z < -10) roll.z1 = -9.2; ball.visible = true; },
     /** A horn in the street: the taxi has not left. */
     horn() { sound(0.1, 0.8, -21, 2.2, (o, m) => { for (const d of [0, 0.34]) for (const f of [392, 466]) audio._tone(o, m + d, 0.22, { type: 'sawtooth', f, a: 0.01, vol: 0.1 }); }); },
     /** The elevator is waiting for somebody: a bell, and its light blinks. */
@@ -100,12 +122,13 @@ export function createHub({ patio, company = true, go, dress, hints, lift, inVR 
 
   const SPOTS = [ // where a hint is worth something: [id, x, z, words]
     ['clock', HUB.clock[0], Z, () => how('Click a night on the card', 'Tap a night on the card', 'Toca una noche en la tarjeta')], ['mirror', HUB.mirror[0], Z, () => how('Click the mirror to change', 'Tap the mirror to change', 'Toca el espejo para cambiarte')],
-    ['stall', -2.4, -5.5, () => how('Click a thing to try it on', 'Tap a thing to try it on', 'Toca una prenda para probártela')], ['board', 2.1, -7.7, () => how('Click the arrows to sign', 'Tap the arrows to sign', 'Toca las flechas para firmar')]];
+    ['stall', -3.1, -5.5, () => how('Click a thing to try it on', 'Tap a thing to try it on', 'Toca una prenda para probártela')], ['board', 3.1, -7.7, () => how('Click the arrows to sign', 'Tap the arrows to sign', 'Toca las flechas para firmar')]];
   const S = {
+    take, get man() { return man; }, /** The first pay is still in his hand: nobody goes up before that. */ get owed() { return !!man && !man.taken; },
     root, card, glass, folk, ball, who, DOINGS, press, get sel() { return sel; }, get hot() { return hot; },
-    select(ray) { const z = under(ray); if (z) return press(z.id); if (inGlass(ray)) { dress(); return true; } return false; },
-    hover(ray) { const z = ray && under(ray), id = z ? z.id : null; if (id !== over) { over = id; draw(); } const m = !z && ray && inGlass(ray); glass.material.color.setScalar(m ? 1.5 : 1); return !!z || !!m; },
-    poke(a) { if (cool > 0) return false; card.worldToLocal(q.copy(a)); if (Math.abs(q.z) < 0.035) { const z = zone((q.x / WIDE + 0.5) * CW, (0.5 - q.y / HIGH) * CH); if (z) { cool = 0.35; return press(z.id); } } glass.worldToLocal(q.copy(a)); if (Math.abs(q.z) < 0.04 && Math.abs(q.x) < 0.4 && Math.abs(q.y) < 0.9) { cool = 1; dress(); return true; } return false; },
+    select(ray) { if (onCheque(ray)) return take(); const z = under(ray); if (z) return press(z.id); if (inGlass(ray)) { dress(); return true; } return false; },
+    hover(ray) { const z = ray && under(ray), id = z ? z.id : null; if (id !== over) { over = id; draw(); } if (man && !man.taken) man.hold.children[0].material.color.setScalar(ray && onCheque(ray) ? 1.35 : 1); const m = !z && ray && inGlass(ray); glass.material.color.setScalar(m ? 1.5 : 1); return !!z || !!m; },
+    poke(a) { if (cool > 0) return false; if (man && !man.taken && a.distanceTo(man.hold.position) < 0.16) { cool = 0.5; return take(); } card.worldToLocal(q.copy(a)); if (Math.abs(q.z) < 0.035) { const z = zone((q.x / WIDE + 0.5) * CW, (0.5 - q.y / HIGH) * CH); if (z) { cool = 0.35; return press(z.id); } } glass.worldToLocal(q.copy(a)); if (Math.abs(q.z) < 0.04 && Math.abs(q.x) < 0.4 && Math.abs(q.y) < 0.9) { cool = 1; dress(); return true; } return false; },
     at(id) { if (id === 'mirror') return glass.getWorldPosition(new THREE.Vector3()); const a = hot.find((x) => x.id === id); return a && card.localToWorld(new THREE.Vector3(((a.x + a.w / 2) / CW - 0.5) * WIDE, (0.5 - (a.y + a.h / 2) / CH) * HIGH, 0)); },
     refresh() { draw(); },
     /** eye, gaze: world; busy: a page is open. */
@@ -114,16 +137,17 @@ export function createHub({ patio, company = true, go, dress, hints, lift, inVR 
       { const d = Math.hypot(eye.x - HUB.mirror[0], eye.z - Z), k = d < 3.4 ? Math.min(0.8, (3.4 - d) * 0.7) : 0; me.material.opacity += (k - me.material.opacity) * Math.min(1, dt * 1.4); me.position.x = Math.max(-0.12, Math.min(0.12, (HUB.mirror[0] - eye.x) * 0.12)); }
       for (const f of folk) { f.t += dt; idlePose(f.h, f.t); let y = 0; if (!stare) { f.h.root.worldToLocal(w.copy(eye)); y = Math.hypot(w.x, w.z) < 4.5 ? Math.max(-1.05, Math.min(1.05, Math.atan2(w.x, w.z))) : Math.sin(f.t * 0.23) * 0.4; } f.yaw += (y - f.yaw) * Math.min(1, dt * 1.7); f.h.head.rotation.y = f.yaw; }
       // the lights going down, and what they leave behind
-      if (dip > 0) { const a = dip; dip -= dt; const off = dip > 0 && Math.sin(dip * 47) < 0.75; patio.dim(off ? 0.16 : 1); if (a > 0.4 && dip <= 0.4) { who.visible = !who.visible; look = 0; if (who.visible) { const s = eye.x < 0 ? 1 : -1; who.position.set(s * 3.75, 0.95, Math.max(-16, Math.min(-7, eye.z + (gaze.z > 0 ? 3.4 : -3.8)))); } } if (dip <= 0) patio.dim(1); }
+      if (dip > 0) { const a = dip; dip -= dt; const off = dip > 0 && Math.sin(dip * 47) < 0.75; patio.dim(off ? 0.16 : 1); if (a > 0.4 && dip <= 0.4) { who.visible = !who.visible; look = 0; if (who.visible) { const s = eye.x < 0 ? 1 : -1; who.position.set(s * (patio.side + 0.45), 0.95, Math.max(-16, Math.min(-7, eye.z + (gaze.z > 0 ? 3.4 : -3.8)))); } } if (dip <= 0) patio.dim(1); }
       if (who.visible) { who.rotation.y = Math.atan2(eye.x - who.position.x, eye.z - who.position.z); w.copy(who.position).sub(eye); const d = w.length(); if (d < 2.6 || (look += w.dot(gaze) / d > 0.95 ? dt : 0) > 1.6) { if (dip <= 0) dip = 0.75; } }
       if (roll) { const r = roll, T = 4.6; r.t += dt; const u = Math.min(1, r.t / T), k = 1 - (1 - u) ** 2, hop = Math.abs(Math.sin(u * 13)) * 0.35 * (1 - u) ** 2; const a = u < 0.5 ? 1 : 0; ball.position.set(r.x0 + (r.x1 - r.x0) * k, 0.11 + hop, r.z0 + (r.z1 - r.z0) * k); ball.rotation.x += dt * 6 * (1 - u); const b = Math.floor(u * 13 / Math.PI); if (b !== r.b && a + (1 - u)) { r.b = b; sound(ball.position.x, 0.1, ball.position.z, 1.6 * (1 - u) + 0.2, (o, m) => audio._tone(o, m, 0.09, { f: 190, f2: 90, a: 0.002, vol: 0.6 })); } if (r.t > 26) { roll = null; ball.visible = false; } }
-      if (busy) return;
+      if (man) updateMan(dt, eye, gaze); if (busy) return;
+      if (man && !man.taken) return; // (first things first)
       still = eye.distanceTo(was) > 0.6 ? 0 : still + dt; if (!still) was.copy(eye);
       next -= dt; if (next <= 0) { DOINGS[ORDER[i++ % ORDER.length]](eye); next = 17 + Math.random() * 12; }
       if (hints) for (const [id, x, z, words] of SPOTS) { const dx = x - eye.x, dz = z - eye.z, d = Math.hypot(dx, dz); if (d < 2.3 && !hints.text && !S['h' + id] && (dx * gaze.x + dz * gaze.z) / d > 0.78) { S['h' + id] = true; hints.say(inVR() ? words().replace('Click', 'Touch') : words(), { id }); } }
       if (still > 40) { still = 0; DOINGS.lift(); }
     },
-    dispose() { patio.dim(1); for (const f of folk) f.o.traverse((m) => { if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); for (const a of [].concat(m.material || [])) { for (const k of ['map', 'emissiveMap', 'alphaMap']) if (a[k] && !a[k].userData.shared) a[k].dispose(); a.dispose(); } }); for (const f of folk) f.o.removeFromParent(); root.traverse((m) => { if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); for (const a of [].concat(m.material || [])) { if (a.map) a.map.dispose(); a.dispose(); } }); root.removeFromParent(); },
+    dispose() { patio.dim(1); if (man) folk.push({ o: man.h.root }); for (const f of folk) f.o.traverse((m) => { if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); for (const a of [].concat(m.material || [])) { for (const k of ['map', 'emissiveMap', 'alphaMap']) if (a[k] && !a[k].userData.shared) a[k].dispose(); a.dispose(); } }); for (const f of folk) f.o.removeFromParent(); root.traverse((m) => { if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); for (const a of [].concat(m.material || [])) { if (a.map) a.map.dispose(); a.dispose(); } }); root.removeFromParent(); },
   };
   draw(); return S;
 }

@@ -54,7 +54,7 @@ const CSS = () => `
 // label -> Spanish. Whatever isn't here (names, numbers) stays as it is.
 const ES = {
   'YOUR CHARACTER': 'TU PERSONAJE', CHARACTER: 'PERSONAJE', DONE: 'LISTO', RANDOM: 'AL AZAR', 'WATCH THE ARRIVAL': 'VER LA LLEGADA', 'START FROM ZERO': 'EMPEZAR DE CERO', 'YES, ERASE IT ALL': 'SÍ, BORRAR TODO', 'NIGHTS, RECORDS, MONEY': 'NOCHES, RÉCORDS Y DINERO', BODY: 'CUERPO', SKIN: 'PIEL', FACE: 'CARA', HAIR: 'PELO', 'HAIR COLOR': 'COLOR DE PELO', BEARD: 'BARBA', GLASSES: 'LENTES', HAT: 'GORRA', UNIFORM: 'UNIFORME', GLOVES: 'GUANTES', MASK: 'MÁSCARA', RECORDS: 'RÉCORDS', 'YOUR NAME': 'TU NOMBRE', START: 'JUGAR', CONTINUE: 'CONTINUAR', 'NEW GAME': 'JUEGO NUEVO', 'HOW TO PLAY': 'CÓMO SE JUEGA', SETTINGS: 'AJUSTES', BACK: 'REGRESAR', RESUME: 'SEGUIR', RESTART: 'EMPEZAR DE NUEVO', 'MAIN MENU': 'MENÚ PRINCIPAL', PAUSED: 'PAUSA',
-  'TRY AGAIN': 'OTRA VEZ', 'NEXT NIGHT': 'SIGUIENTE NOCHE', 'WALK OUTSIDE': 'SALIR AL PATIO', COURTYARD: 'IR AL PATIO', 'YOU LET IT IN': 'LO DEJASTE ENTRAR', 'WHAT GAVE IT AWAY': 'QUÉ LO DELATABA', 'NIGHT LENGTH': 'DURACIÓN', 'WALK SPEED': 'VELOCIDAD AL CAMINAR', VIBRATION: 'VIBRACIÓN', 'LOOK SPEED': 'VELOCIDAD DE LA CÁMARA', LANGUAGE: 'IDIOMA',
+  'TRY AGAIN': 'OTRA VEZ', 'NEXT NIGHT': 'SIGUIENTE NOCHE', 'WALK OUTSIDE': 'SALIR AL PATIO', 'GET YOUR PAY': 'SAL POR TU PAGA', 'IN THE COURTYARD': 'TE ESPERAN EN EL PATIO', COURTYARD: 'IR AL PATIO', 'YOU LET IT IN': 'LO DEJASTE ENTRAR', 'WHAT GAVE IT AWAY': 'QUÉ LO DELATABA', 'NIGHT LENGTH': 'DURACIÓN', 'WALK SPEED': 'VELOCIDAD AL CAMINAR', VIBRATION: 'VIBRACIÓN', 'LOOK SPEED': 'VELOCIDAD DE LA CÁMARA', LANGUAGE: 'IDIOMA',
   'CHALLENGE A FRIEND': 'RETA A UN AMIGO', 'TAKE THE CHALLENGE': 'ACEPTAR EL RETO', SHORT: 'CORTA', NORMAL: 'NORMAL', LONG: 'LARGA', SLOW: 'LENTA', FAST: 'RÁPIDA', OFF: 'NO', LOW: 'POCA', FULL: 'TODA', NIGHT: 'NOCHE',
 };
 const HINTS = { // the death screen, monster by monster
@@ -116,7 +116,7 @@ export function createPhoneMenu() {
       }
       const g = el('div', 'tiles', '', L), tile = (n, label, good) => { const e = el('div', 'tile' + (n && !good ? ' no' : ''), '', g); el('span', '', label, e); el('b', '', String(n || 0), e); };
       tile(s.saved, t('Saved', 'Salvados'), true); tile(s.blocked, t('Monsters', 'Monstruos'), true); tile(s.impostors, t('Impostors', 'Impostores'), true); tile((s.leftBehind || 0) + (s.lost || 0) + (s.kicked || 0), t('Lost', 'Perdidos'), false);
-      if (d.pay && d.pay.total) put(el('div', 'pay', '', L), ink(`${t('PAY', 'PAGA')} $${d.pay.total}`), ink(`${t('YOU HAVE', 'TIENES')} $${d.cash ?? 0}`, 2, '#4a2f12', '3x5'));
+      if (d.pay && d.pay.total) put(el('div', 'pay', '', L), ink(`${t('PAY', 'PAGA')} $${d.pay.total}`), ink(d.owed ? t('OUTSIDE', 'AFUERA') : `${t('YOU HAVE', 'TIENES')} $${d.cash ?? 0}`, 2, '#4a2f12', '3x5'));
       if (ending) el('p', 'dim', ending.text, L);
     },
     /** How to play, in pictures. */

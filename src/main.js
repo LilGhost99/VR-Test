@@ -229,7 +229,7 @@ function mobileState() {
   shiftView();
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
-  mobile.update({ hub: !busy && game.outside ? game.corridor.hub.sel : 0, menu: busy || !!game.boarding, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
+  mobile.update({ hub: !busy && game.outside ? (game.owed ? -1 : game.corridor.hub.sel) : 0, menu: busy || !!game.boarding, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
     body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
@@ -346,7 +346,7 @@ const game = {
   },
 
   pause() {
-    if (this.state === 'win' && this.exploring && !menu.visible) { this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final }); return; }
+    if (this.state === 'win' && this.exploring && !menu.visible) { this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final, owed: this.owed }); return; }
     if (this.state === 'hub') { if (!this.boarding && !menu.visible) { hints.hush(); this.openMenu('title', { hub: true, seen: true }); } return; }
     if (this.paused || ['intro', 'gameover', 'win', 'jumpscare'].includes(this.state)) return;
     this.paused = true; audio.setMoving(false); this.openMenu('pause');
@@ -671,13 +671,16 @@ const game = {
   /** The stall, the clock, the mirror. company: those you saved, a night later (not when tonight's are here). */
   furnish(company, pay = 0) {
     const c = this.corridor; if (!c || !c.solids) return; if (!c.stall) c.stall = createStall({ parent: c.group, pay });
-    if (!c.hub) c.hub = createHub({ patio: c, company, hints, inVR: () => renderer.xr.isPresenting, go: (n) => this.goUp(n), dress: () => menu.onAction('look'), lift: () => { this.blink = 0.7; } });
+    if (!c.hub) c.hub = createHub({ patio: c, company, hints, due: wallet.due, onPay: () => { wallet.collect(); if (this.board) this.board.refresh(); }, inVR: () => renderer.xr.isPresenting, go: (n) => this.goUp(n), dress: () => menu.onAction('look'), lift: () => { this.blink = 0.7; } });
     const L = this.shared; c.board.share = L && !renderer.xr.isPresenting ? () => share(L) : null;
   },
   /** Out in the courtyard, whichever way you got there. */
   get outside() { return (this.state === 'hub' || this.state === 'win') && !!this.exploring && !this.boarding && !!(this.corridor && this.corridor.hub); },
+  /** The first pay ever is waiting in the courtyard: you go and get it, so that you know the place. Afterwards all of it can be skipped. */
+  get owed() { return !!(this.corridor && this.corridor.hub && this.corridor.hub.owed); },
+  payFirst() { if (!hints.text) hints.say(tr('Your pay first', 'Primero recoge tu paga'), { secs: 3 }); },
   /** Straight into the night chosen on the clock. */
-  goUp(night) { if (!this.outside) return; this.boarding = { t: 0, night: night || this.corridor.hub.sel, fast: true }; hints.hush(); audio.ding(); },
+  goUp(night) { if (!this.outside) return; if (this.owed) { this.payFirst(); return; } this.boarding = { t: 0, night: night || this.corridor.hub.sel, fast: true }; hints.hush(); audio.ding(); },
   updateOutside(dt) {
     const b = this.boarding;
     if (b) { // the doors shut behind you, black for a breath, twentieth floor
@@ -686,8 +689,8 @@ const game = {
     }
     if (this.blink > 0) { this.blink -= dt; elev.setLight(this.blink <= 0 || Math.sin(this.blink * 31) > 0 ? 1 : 0.15); }
     if (!this.outside) return; const hub = this.corridor.hub; camera.getWorldPosition(camWorld); camera.getWorldDirection(gazeW); hub.update(dt, camWorld, gazeW, menu.visible); if (!this.outside || menu.visible) return;
-    if (this.told >= 0 && (this.told += dt) > 1.6) { this.told = -1; hints.say(renderer.xr.isPresenting ? 'Walk into the elevator to begin' : how('Walk into the elevator, or press ENTER', 'Walk into the elevator, or tap PLAY', 'Entra al elevador, o toca JUGAR'), { id: 'walk', max: 3, secs: 5 }); }
-    if (camWorld.z < -1.7) this.left = true; else if (this.left && camWorld.z > -0.3) { this.exploring = false; this.boarding = { t: 0, night: hub.sel }; this.doorTarget = 0; audio.door(); hints.hush(); }
+    if (this.told >= 0 && (this.told += dt) > (this.owed ? 0.3 : 1.6)) { this.told = -1; if (this.owed && this.state === 'hub') this.payFirst(); else if (this.owed) hints.say(tr('Somebody outside has your pay', 'Afuera te esperan con tu paga'), { secs: 5 }); else hints.say(renderer.xr.isPresenting ? 'Walk into the elevator to begin' : how('Walk into the elevator, or press ENTER', 'Walk into the elevator, or tap PLAY', 'Entra al elevador, o toca JUGAR'), { id: 'walk', max: 3, secs: 5 }); }
+    if (camWorld.z < -1.7) this.left = true; else if (this.left && camWorld.z > -0.3 && this.owed) this.payFirst(); else if (this.left && camWorld.z > -0.3) { this.exploring = false; this.boarding = { t: 0, night: hub.sel }; this.doorTarget = 0; audio.door(); hints.hush(); }
   },
 
   // ---- behind the first screen of a phone: a lit hall, the shut doors, and somebody who is closer every time the light fails ----
@@ -1887,7 +1890,7 @@ const game = {
     // everyone who rode down with you walks out into the night first
     for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; if (!p.impostor) this.score.home(p.floors); steal.home(p); this.passengerLeave(p); }
     this.final = this.result(true);
-    this.furnish(false, this.final.pay.total);
+    this.furnish(false, this.final.owed ? 0 : this.final.pay.total);
     if (this.corridor && this.corridor.board) { this.corridor.live = true; this.corridor.board.refresh(); }
     this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final });
   },
@@ -1903,8 +1906,8 @@ const game = {
     records.list(); // (first: it takes over the old bests once)
     const r = this.score.finish(won, this.night, !this.devRun), c = this.challenge; records.forget(); if (!this.devRun) records.add({ points: r.points, grade: r.grade, night: this.night }); if (c && c.beat) records.rival(c);
     const link = this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }); this.shared = link && r.points > 0 ? { link, points: r.points, night: this.night } : null;
-    const pay = wallet.count({ won, night: this.night, stats: this.stats, grade: r.grade }); if (!this.devRun) wallet.add(pay.total);
-    return { pay, cash: wallet.cash, score: r, beat: c && c.beat, link };
+    const pay = wallet.count({ won, night: this.night, stats: this.stats, grade: r.grade }); const first = won && !this.devRun && !c && !wallet.paid && (!DEBUG || params.has('hub')); if (first) wallet.owe(pay.total); else if (!this.devRun) wallet.add(pay.total);
+    return { owed: first, pay, cash: wallet.cash, score: r, beat: c && c.beat, link };
   },
 
   /** Night 1, first time ever: two floors with a line that says what to do, and one more to let go of the hand. */
@@ -2083,7 +2086,7 @@ function standAt(x, z, w) {
 }
 /** PC, in the courtyard: the two keys worth knowing, small, in a corner. */
 const foot = document.createElement('div'); foot.style.cssText = 'position:fixed;right:18px;bottom:14px;z-index:4;pointer-events:none;display:none;font:700 14px/1.2 "Courier New",monospace;color:#b8ac88;text-shadow:0 1px 3px #000'; document.body.appendChild(foot); let footWas = '';
-function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside ? `ENTER  play night ${game.corridor.hub.sel}     ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
+function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside ? `${game.owed ? '' : `ENTER  play night ${game.corridor.hub.sel}     `}ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
 let tilted = false; // (somebody turned the view by hand: leave it alone)
 /** Input during the film: look round, press to skip, use the page in front of the mirror. */
 function arrivalInput(dt) {
@@ -2098,6 +2101,7 @@ menu.onAction = (action, value) => {
     try { Object.keys(localStorage).filter((k) => k.startsWith('dlii-')).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* storage unavailable */ }
     location.reload(); return;
   }
+  if ((action === 'start' || action === 'nextnight') && !(value && value.dev) && game.owed) { if (!game.exploring) { menu.onAction('explore'); return; } menu.hide(); game.payFirst(); return; }
   if (action === 'arrival') { arrival.play(() => game.toTitle()); return; }
   if (action === 'start' && value && value.night === 1 && !value.dev && arrival.due && (!DEBUG || /[?&]arrival/.test(location.search))) { if (mobile) mobile.full(); arrival.play(() => game.start(value)); return; }
   if (action === 'challenge') game.start({ night: challenge.night, challenge });
@@ -2166,13 +2170,14 @@ function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
     const inPassage = headW.z > -4.4;
-    let wallZ = 0, lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : 4.15;
+    let wallZ = 0, lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : PATIO.side + 0.85;
     if (!inPassage || Math.abs(headW.x) < 1.15) wallZ = 0; else if (headW.z < -3.4) wallZ = -4.72; // (against the wall beside the passage: stay in the courtyard)
-    if (wallZ) { player.position.z += wallZ - headW.z; headW.z = wallZ; lim = 4.15; }
+    if (wallZ) { player.position.z += wallZ - headW.z; headW.z = wallZ; lim = PATIO.side + 0.85; }
     let x = Math.max(-lim, Math.min(lim, headW.x)), z = Math.max(-17.6, Math.min(0.82, headW.z));
     for (const [sx, sz, r] of (game.corridor && game.corridor.solids) || []) { const ex = x - sx, ez = z - sz, d = Math.hypot(ex, ez); if (d < r && d > 1e-4) { x = sx + ex / d * r; z = sz + ez / d * r; } }
     player.position.x += x - headW.x; player.position.z += z - headW.z;
     if (z < PATIO.gate && game.state === 'hub' && !menu.visible) { const n = Math.max(0, 7 - loadProgress().unlocked + 1); player.position.z += PATIO.gate + 0.15 - z; if (!hints.text) hints.say(n ? tr(`${n} ${n > 1 ? 'nights' : 'night'} to go. Not one less`, `${n > 1 ? `Te faltan ${n} noches` : 'Te falta una noche'}. Ni una menos`) : tr('The taxi does not look at you', 'El taxi no te voltea a ver')); }
+    if (z < PATIO.gate && game.state === 'win' && game.owed) { player.position.z += PATIO.gate + 0.15 - z; game.payFirst(); return; }
     if (z < PATIO.gate && game.state === 'win' && !menu.visible) { player.position.z += PATIO.gate + 0.9 - z; game.pause(); } // through the gate: what now? (the same page as before)
     return;
   }
@@ -2185,7 +2190,7 @@ function movePlayer(ax, ay, dt) { // ax/ay: -1..1 stick (y forward = -1)
   camera.getWorldQuaternion(_fq);
   const fwd = _mvF.set(0, 0, -1).applyQuaternion(_fq); fwd.y = 0; fwd.normalize();
   const right = _mvR.set(-fwd.z, 0, fwd.x);
-  const sp = (menu.settings.moveSpeed || 1.2) * dt;
+  const sp = (menu.settings.moveSpeed || 1.2) * dt * (game.exploring ? 1.6 : 1); // (the courtyard: nobody wants to cross it slowly)
   player.position.addScaledVector(fwd, -ay * sp).addScaledVector(right, ax * sp);
 }
 function turnPlayer(angle) { // rotate the dolly around the head so the view pivots in place

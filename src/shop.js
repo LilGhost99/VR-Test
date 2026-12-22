@@ -12,7 +12,7 @@ import { makeHumanoid, idlePose } from './humanoid.js';
 import { audio } from './audio.js';
 import { tr } from './platform.js';
 
-export const STALL = { x: -2.45, z: -5.6, ry: 1.3, slate: [-0.3, 1.32, 0.02], her: [0.62, 0, -0.52], dummy: [1.12, 0.16, 0.16] };
+export const STALL = { x: -3.15, z: -5.6, ry: 1.3, slate: [-0.3, 1.32, 0.02], her: [0.62, 0, -0.52], dummy: [1.12, 0.16, 0.16] };
 export const SW = 208, SH = 150, WIDE = 1.12, HIGH = WIDE * SH / SW; // pixels, metres
 const PER = 6, C = { bg: '#231d18', edge: '#3a2f26', text: '#d9cfae', dim: '#8d8068', head: '#f0b84a', on: '#ffe08a', got: '#8fb08a', btn: '#4a3a2a', hot: '#8a5a24', no: '#a0523c' };
 const SAY = { hello: [['EVERYTHING HERE WAS SOMEBODY\'S', 'TODO ESTO ERA DE ALGUIEN'], ['YOU CAME DOWN. WELL, WELL', 'BAJASTE. MIRA NADA MAS'], ['THEY LEAVE. THE CLOTHES STAY', 'ELLOS SE VAN. LA ROPA NO']], bought: [['IT LOOKS BETTER ON YOU', 'A TI TE QUEDA MEJOR'], ['HE WILL NOT ASK FOR IT BACK', 'YA NO LO VA A PEDIR'], ['NOW IT IS YOURS. FOR NOW', 'YA ES TUYO. POR AHORA']], poor: [['COME DOWN AGAIN TOMORROW', 'BAJA OTRA VEZ MANANA'], ['I DO NOT GIVE CREDIT', 'NO FIO. NADIE REGRESA A PAGAR']] };

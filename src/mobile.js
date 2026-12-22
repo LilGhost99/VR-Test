@@ -121,9 +121,9 @@ export function createMobile({ canvas, look, tap, act, turned }) {
       if (s.menu !== menuUp) { menuUp = s.menu; drop(); }
       const key = [s.menu, s.gun, s.open, s.torch, Math.round(s.charge * 20), s.lit, s.body, s.held, s.person, s.take, s.jam, s.mult, s.es, s.hub].join(); if (key === last) return; last = key;
       const on = !s.menu; stick.style.display = on ? '' : 'none';
-      show(B.close, on && !s.hub); show(B.go, on && s.hub); show(B.pause, on); show(B.fire, on && s.gun); show(B.load, on && s.gun); show(B.light, on && s.torch); show(B.push, on && s.person && !s.body); show(B.grab, on && (s.body || s.held)); show(B.take, on && s.take); show(dot, on && s.gun);
-      show(mult, on && s.mult > 1); if (s.mult > 1) led.write('x' + s.mult); const T = (a, b) => (s.es ? b : a);
-      if (s.hub && B.go.night !== s.hub + s.es) { B.go.night = s.hub + s.es; B.go.name.innerHTML = T('PLAY', 'JUGAR'); }
+      show(B.close, on && !s.hub); show(B.go, on && s.hub > 0); show(B.pause, on); show(B.fire, on && s.gun); show(B.load, on && s.gun); show(B.light, on && s.torch); show(B.push, on && s.person && !s.body); show(B.grab, on && (s.body || s.held)); show(B.take, on && s.take); show(dot, on && s.gun);
+      show(mult, on && !s.hub && s.mult > 1); if (s.mult > 1) led.write('x' + s.mult); const T = (a, b) => (s.es ? b : a);
+      if (s.hub > 0 && B.go.night !== s.hub + s.es) { B.go.night = s.hub + s.es; B.go.name.innerHTML = T('PLAY', 'JUGAR'); }
       if (es !== s.es) { es = s.es; B.fire.name.textContent = T('FIRE', 'TIRAR'); B.push.name.textContent = T('PUSH', 'EMPUJA'); B.light.name.textContent = T('LIGHT', 'LUZ'); turn.lastChild.nodeValue = T('SIDEWAYS', 'DE LADO'); turn.childNodes[1].nodeValue = T('TURN YOUR PHONE', 'PON TU CEL'); }
       if (s.take) { B.take.name.innerHTML = { take: T('TAKE', 'QUITAR'), give: T('GIVE<br>BACK', 'DEVOLVER'), wear: T('WEAR IT', 'PONER-<br>MELA'), hat: T('HAT OFF', 'QUITAR-<br>MELA'), drop: T('THROW', 'AVENTAR') }[s.take]; B.take.classList.toggle('amber', s.take === 'give'); }
       B.close.name.innerHTML = s.jam ? T('HOLD!', 'EMPUJA') : T('CLOSE', 'CERRAR'); B.close.classList.toggle('pulse', !!s.jam); B.load.name.textContent = s.open ? T('SHUT', 'LISTA') : T('LOAD', 'CARGAR'); B.load.classList.toggle('amber', !!s.open);
