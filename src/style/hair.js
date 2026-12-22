@@ -45,8 +45,10 @@ function hairAtlas() {
 // ---------------------------------------------------------------- mesh builder
 /** Collects triangles with colours; every face is turned outward from a reference point / direction. */
 class Build {
-  constructor() { this.p = []; this.u = []; this.c = []; this.col = new THREE.Color(1, 1, 1); this.tile = 'flat'; }
+  constructor() { this.p = []; this.u = []; this.c = []; this.marks = []; this.col = new THREE.Color(1, 1, 1); this.tile = 'flat'; }
   color(hex) { this.col.set(hex); return this; }
+  /** What follows is a thing that can be taken off (steal.js finds its triangles again); null: the end of it. */
+  mark(kind) { const n = this.p.length / 3, l = this.marks[this.marks.length - 1]; if (l && l.b == null) l.b = n; if (kind) this.marks.push({ kind, a: n, b: null }); }
   tri(a, b, c, ua, ub, uc, sa, sb, sc, ref) {
     _a.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); _b.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); _n.crossVectors(_a, _b);
     if (_n.lengthSq() < 1e-14) return;
@@ -78,8 +80,8 @@ class Build {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.computeVertexNormals();
-    return new THREE.Mesh(g, material);
+    g.computeVertexNormals(); this.mark(null);
+    const m = new THREE.Mesh(g, material); m.userData.items = this.marks.filter((q) => q.b > q.a); return m;
   }
 }
 
@@ -303,17 +305,17 @@ const STYLES = {
   // --- headwear
   helmet(c) {
     const h = c.o.helmetColor ?? 0xb08f2a;
-    band(c, 0.3, 0.007);
+    c.B.mark('under'); band(c, 0.3, 0.007); c.B.mark('hat');
     c.B.tile = 'flat'; c.B.color(h);
     shell(c.B, c.S, c.rng, { line: [[0, 0.52], [180, 0.4]], cols: 16, rows: 5, clump: 0, zig: 0, edge: 0.024, light: 1.02, vol: (az, t) => 0.024 + 0.006 * (1 - t) });
     const brim = (r0, r1, y0, y1) => ringPlate(c.B, 16, (a) => { const f = Math.max(0, Math.cos(a)); return [[Math.sin(a) * r0, y0, Math.cos(a) * r0 * 1.03], [Math.sin(a) * (r1 + 0.002), y1 - 0.006 * f, Math.cos(a) * (r1 + 0.03 * f * f)]]; }, 0.007);
-    brim(0.105, 0.142, 0.187, 0.178);
+    brim(0.102, 0.142, 0.199, 0.178);
     for (const x of [-0.034, 0, 0.034]) ridge(c, x, 0.031, x ? 0.012 : 0.02, 1.08);
     c.B.color(0x2e2c26); for (const s of [-1, 1]) lock(c.B, c.S, [[s * 70, 0.35, 0.006], [s * 72, 0, 0.004], [s * 62, -0.45, 0.004], [s * 40, -0.8, 0.004], [s * 5, -0.96, 0.006]], [0.011, 0.011, 0.011, 0.011, 0.011], 0.003); // chin strap
   },
   cap(c) {
     const col = c.o.capColor ?? 0x33372c, dark = new THREE.Color(col).multiplyScalar(0.72);
-    band(c, 0.36, 0.009);
+    c.B.mark('under'); band(c, 0.36, 0.009); c.B.mark('hat');
     c.B.tile = 'flat'; c.B.color(col);
     shell(c.B, c.S, c.rng, { line: [[0, 0.62], [60, 0.55], [180, 0.36]], cols: 18, rows: 5, clump: 0, zig: 0, edge: 0.012, vol: (az, t) => 0.013 + (Math.abs(az) < 70 ? 0.01 * Math.sin(Math.PI * t) : 0.004), tint: (p, az) => (Math.round((az + 180) / 20) % 3 ? 1 : 0.86) });
     c.B.color(dark); // curved peak following the forehead
@@ -324,7 +326,7 @@ const STYLES = {
   },
   beanie(c) {
     const col = c.o.capColor ?? 0x4a3a34;
-    band(c, 0.3, 0.012); if (c.fem) { top(c, 0, 0.45); hang(c, { len: c.len ?? 0.12, r: 1.06 }); } else c.fringe(0.55, 0.64);
+    c.B.mark('under'); band(c, 0.3, 0.012); if (c.fem) { top(c, 0, 0.45); hang(c, { len: c.len ?? 0.12, r: 1.06 }); } else c.fringe(0.55, 0.64); c.B.mark('hat');
     c.B.tile = 'knit'; c.B.color(col);
     shell(c.B, c.S, c.rng, { line: [[0, 0.62], [90, 0.4], [180, 0.12]], cols: 18, rows: 5, clump: 0.002, zig: 0, edge: 0.013, vol: (az, t) => 0.016 + 0.012 * (1 - t) });
     shell(c.B, c.S, c.rng, { line: [[0, 0.6], [90, 0.38], [180, 0.1]], cols: 18, rows: 5, clump: 0, zig: 0, edge: 0.019, light: 0.86, vol: (az, t) => (t < 0.7 ? 0.004 : 0.021) }); // turned-up cuff
@@ -442,21 +444,32 @@ export function buildHair(head, S, M, opts, traits) {
     parted: pr() < 0.6, band: opts.hairBand ?? 0x5a3a34,
     /** Fringe locks hugging the forehead down to height `to` (0 = swept aside, off the face). */
     fringe(to, from = 0.92) {
-      const d = this.dir;
+      const d = this.dir, B = this.B;
       if (!to) { for (const s of [-1, 1]) lock(B, S, [[s * 8 + d * 11, 0.93, 0.012], [s * 26 + d * 6, 0.84, 0.02], [s * 44, 0.62, 0.018], [s * 58, 0.25, 0.014], [s * 64, -0.12, 0.012]], [0.03, 0.04, 0.04, 0.032, 0.02], 0.008, { u: 0.15 + 0.2 * (s + 1), shade: 1.05 }); return; }
       for (const a of [-46, -28, -10, 9, 27, 45]) { const j = this.rng() * 0.08; lock(B, S, [[a * 0.6 + d * 14, from, 0.012], [a * 0.8 + d * 8, Math.min(0.84, from - 0.02), 0.019], [a + d * 3, Math.min(0.7, from - 0.05), 0.014], [a * 1.06, to + j + 0.05, 0.007], [a * 1.08 - d * 2, to + j - 0.03, 0.003]], [0.034, 0.042, 0.04, 0.034, 0.014], 0.007, { u: this.rng() * 0.7, shade: 1 + this.rng() * 0.12 }); }
     } };
   B.tile = H.tile = 'hair'; B.color(hex); H.color(hex);
   if (style !== 'bald') STYLES[style](c);
+  B.mark(null);
   B.tile = 'hair'; B.color(opts.beardColor != null ? opts.beardColor : hex);
   if (opts.beard3d === 'full' || opts.beard3d === 'long') BEARDS.full(c, opts.beard3d === 'long' ? 0.03 : 0.01);
   if (opts.beard3d) BEARDS.moustache(c, opts.beard3d === 'moustache' ? 1.12 : 1);
-  if (opts.glasses) glasses(c, opts.glasses === true ? 0x2a2622 : opts.glasses, opts.glassesShape || 'square');
+  if (opts.glasses) { B.mark('glasses'); glasses(c, opts.glasses === true ? 0x2a2622 : opts.glasses, opts.glassesShape || 'square'); B.mark(null); }
   if (opts.headExtra) opts.headExtra(c);
   let mesh = null, swing = null;
   if (B.empty && H.empty) return { mesh, swing, style };
   const m = mat({ map: hairAtlas(), vertexColors: true });
   if (!B.empty) { mesh = B.mesh(m); head.add(mesh); }
+  // without the hat (steal.js, only built when somebody takes it): flattened hair, or a scalp that was never grown
+  if (mesh && B.marks.some((q) => q.kind === 'hat')) mesh.userData.bare = (scalp) => {
+    const n = new Build(), k = { ...c, B: n, H: new Build(), rng: makeRng(seed + 78), parted: true }; n.tile = 'hair'; n.color(hex);
+    if (!scalp) { if (c.fem) { top(k, 0, 0.8); k.fringe(0); } else STYLES[seed % 3 ? 'crop' : 'messy'](k); } else {
+      n.tile = 'flat'; n.color(0x5e1c14); const R = 22, at0 = (i, off, dy = 0) => { const a = i / R * 360 - 180; return [a, 0.44 + 0.03 * Math.sin(i * 1.7) + dy, off]; };
+      for (let i = 0; i < R; i++) lock(n, S, [at0(i, 0.001), at0(i + 0.5, 0.002), at0(i + 1, 0.001)], [0.006, 0.008, 0.006], 0.002); // cut all the way round, and sewn up again
+      n.color(0x1c1712); for (let i = 0; i < R; i++) lock(n, S, [at0(i, 0.003, 0.1), at0(i + 0.12, 0.005), at0(i + 0.2, 0.003, -0.11)], [0.0035, 0.0035, 0.0035], 0.003);
+    }
+    const o = n.mesh(m); return o.geometry;
+  };
   if (!H.empty) {
     swing = new THREE.Group(); swing.position.copy(c.pivot);
     const hm = H.mesh(m); hm.geometry.translate(-c.pivot.x, -c.pivot.y, -c.pivot.z); swing.add(hm); head.add(swing);

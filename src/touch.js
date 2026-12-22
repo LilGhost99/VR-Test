@@ -145,7 +145,7 @@ export function createTouch({ game, hands, gear, player, camera, haptics, closeH
       const slot = hands.slots.findIndex((s) => s.source && s.source.handedness === side);
       // a hand with a job never pushes or hits: hauling a body, on its way to CLOSE, at the supply box, loading the revolver
       const atBox = !!gear.near(now[0]) || gear.root.worldToLocal(a.copy(now[0])).distanceTo(BOX_MID) < 0.27;
-      const job = game.grabs.has('c' + slot) || now[1].distanceTo(btn) < 0.17 || atBox || gear.loading() || (side === 'left' && gear.holdingRound);
+      const job = game.grabs.has('c' + slot) || now[1].distanceTo(btn) < 0.17 || atBox || gear.loading() || (side === 'left' && gear.holdingRound) || !!(game.stealApi && game.stealApi.busy(side));
       tr.box = atBox && gear.lidOpen; tr.offT = job ? 0.35 : Math.max(0, (tr.offT || 0) - dt); tr.off = tr.offT > 0; // (and for a moment after)
     }
   }
@@ -343,6 +343,10 @@ export function createTouch({ game, hands, gear, player, camera, haptics, closeH
   return {
     TOUCH, states, stateOf: (inst) => states.get(inst) || null, track,
     reset() { states.clear(); for (const s of SIDES) { track[s].n = 0; track[s].hist.length = 0; hands.setReach(s, 0); } if (jab) jab.g.removeFromParent(); },
+    /** One person in four takes everything calmly (steal.js: the same ones). */
+    stoic: (p) => stateOf({ p, inst: p.inst, human: !p.impostor, monster: false }).stoic,
+    /** Flat screen: the hand jabs out. */
+    reachOut() { flatHand(false); },
     /** Being pushed about, or on the way back: the game must not walk this one to their spot. */
     holds(p) { const st = states.get(p.inst); return !!st && st.away && p.state === 'standing'; },
     /** Where this passenger wants to face (you, after a tap or a blow), or null for the usual. */

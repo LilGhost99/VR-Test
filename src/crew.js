@@ -237,7 +237,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
   function comeBack(p, wasTaken) {
     const r = rng(), r2 = rng(); if (planned || p.impostor || !p.crew.def || p.crew.again || (wasTaken && !game.features.impostors)) return;
     if (!busy() && r > (wasTaken ? CREW.backTaken : CREW.back)) return;
-    const later = game.schedule.filter((e) => e.floor < game.floor && e.floor !== game.toFloor && !e.impostor && !e.event);
+    const later = game.schedule.filter((e) => e.floor < game.floor && e.floor !== game.toFloor && !e.impostor && !e.event && !e.noted);
     const last = wasTaken ? game.schedule.length - 4 : game.schedule.length; // what is behind the face needs stops left to give itself away
     const c = later.slice(1).filter((e) => game.schedule.indexOf(e) <= last); if (!c.length) return;
     const e = c[Math.floor(r2 * c.length)]; planned = true; Object.assign(e, { def: p.crew.def, seed: p.crew.seed, kind: 'human', impostor: wasTaken, back: true });
@@ -288,7 +288,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     /** CLOSE while somebody is on the way out: whoever is still inside stays. */
     keep() { for (const p of game.passengers) if (p.crew && p.crew.off && p.state === 'leaving' && p.z > CREW.stay && !p.caught) stay(p, pick(L.missed)); },
     /** Out of sight, or the cabin left. */
-    gone(p) { if (!p.crew || p.caught) return; if (p.crew.lost) { lose(p); return; } game.stats.home++; if (!p.impostor) game.score.home(p.floors); if (!calm()) comeBack(p, false); },
+    gone(p) { if (!p.crew || p.caught) return; if (p.crew.lost) { lose(p); return; } game.stats.home++; if (!p.impostor) game.score.home(p.floors); if (game.stealApi) game.stealApi.home(p); if (!calm()) comeBack(p, false); },
     /** What a helper adds to the push on jammed doors, in door widths per second. */
     push() { return jam && jam.p && jam.p.crew.helpK > 0.8 ? 0.016 : 0; },
     helping: (p) => !!(p.crew && p.crew.helpK > 0.05),
@@ -354,7 +354,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
 
     /** Once a frame, before the passengers move. */
     update(dt) {
-      if (off()) return;
+      if (off()) { if (['intro', 'gameover', 'jumpscare', 'win'].includes(game.state)) crew.hush(); else updatePlates(dt); return; } // (somebody can still shout at you: steal.js)
       t += dt; quiet += dt;
       for (const p of game.passengers) if (p.crew && p.crew.tellIn > 0 && p.state === 'standing') { p.crew.tellIn -= dt; if (p.crew.tellIn <= 0 && !game.dark()) { say(p.inst, floorLine(p)); p.crew.eye = 'you'; p.crew.eyeT = 1.8; p.crew.eyeIn = 0; } }
       if (['intro', 'gameover', 'jumpscare', 'win'].includes(game.state)) { crew.hush(); if (kill) endKill(); return; }
