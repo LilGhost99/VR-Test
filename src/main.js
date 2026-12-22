@@ -660,6 +660,7 @@ const game = {
 
   /** Returns the corridor whose lights/fog should be active right now. */
   activeCorridor() {
+    if (this.falling) return this.falling; // (ev/cable.js)
     if (this.state === 'descending' && this.nextCorridor && this.travel > COR.storey * 0.5) {
       const k = Math.round(this.travel / COR.storey), p = this.shaft.find((q) => Math.round(q.at / COR.storey) === k);
       return p ? p.c : this.nextCorridor;
@@ -1723,6 +1724,19 @@ const game = {
     }
   },
 
+  /** The black sphere round the head: 0 gone .. 1 nothing to be seen. */
+  veil(k) { blackout.material.opacity = k; blackout.visible = k > 0.001; },
+  /** The run ends without a monster in your face (it is already black). def: { name, hint, title, why }. False: dev mode "can't die". */
+  die(def) {
+    if (this.devRun && this.devRun.immortal) return false;
+    if (this.visitor && !this.visitor.entered) this.clearVisitor();
+    this.setState('gameover'); this.endOutage(); flash.set(false, true); this.fearPulse = 0;
+    for (const p of this.passengers) p.inst.object.visible = false; // nobody left standing
+    elev.setLight(0.05); audio.setMoving(false); audio.setDread(0.3); audio.setPresence(0);
+    this.openMenu('gameover', { floor: this.floor, ...def, stats: { ...this.stats }, ...this.result(false) });
+    return true;
+  },
+
   /** Dev mode "can't die": the scare plays, then the ride goes on from where it was. */
   surviveScare(sc) {
     if (this.visitor === sc.v) this.visitor = null;
@@ -1783,7 +1797,7 @@ const game = {
 
   update(dt) {
     this.dtLast = dt;
-    touch.before();
+    events.before(); touch.before();
     audio.tickLater(dt); // game-time sound timers (not called while paused)
     this.t += dt; this.stateT += this.state === 'descending' ? dt * events.rate : dt; // (an event can hold the cabin between floors)
     // doors
@@ -2076,7 +2090,7 @@ function updateInput(dt) {
     const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
     movePlayer(kx, ky, dt); if (mobile) movePlayer(mobile.move.x, mobile.move.y, dt);
   }
-  events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (mobile && mobile.hold) || (dragging && moved < 40 && mouseOnDoors()));
+  events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (mobile && mobile.hold) || (dragging && moved < 40 && (mouseOnDoors() || events.holds(raycaster))));
   clampPlayer();
   flash.update(dt, torchShown);
   menu.update(dt);
