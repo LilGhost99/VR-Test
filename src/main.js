@@ -286,7 +286,7 @@ const game = {
   tipped: {}, challenge: null,
   score: createScore({ onStreak(m, up) { elev.setStreak(m); if (up === null) return; audio.streak(up ? m : 0); haptics.play(up ? 'touch' : 'dry', 'both'); } }),
   state: 'intro', floor: START_FLOOR, t: 0, stateT: 0,
-  corridor: null, visitor: null, schedule: [], passengers: [],
+  corridor: null, visitor: null, second: null, schedule: [], passengers: [],
   stats: { saved: 0, leftBehind: 0, blocked: 0, humans: 0, home: 0, lost: 0 },
   doorT: 0, doorTarget: 0, seed: (Date.now() & 0xffff) || 1,
   night: 1, features: featuresForNight(1), // set by start(); see progress.js
@@ -792,7 +792,8 @@ const game = {
     if (canClose) crew.keep();
     if (!canClose || this.leaverInDoorway()) { audio.buzz(); return; }
     const vv = this.visitor;
-    if (vv && vv.phase === 'enter' && vv.z > -1.5) { // too late: it's already in the doorway, the sensor keeps the door open
+    if (vv && ((vv.phase === 'enter' && vv.z > -1.5) || vv.z > vv.sure)) { // too late: it's already in the doorway, the sensor keeps the door open
+      vv.pressed = true;
       audio.buzz(); this.doorShake = 0.25; return;
     }
     audio.click();
@@ -823,7 +824,8 @@ const game = {
     }
     v.t += dt; v.phaseT += dt;
     if (v.holdT > 0) v.holdT -= dt; // busy with somebody in the hall (crew.js)
-    const speed = (inst.speed ?? 1.1) * (v.rush || 1) * (v.weak || 1);
+    const speed = v.run || (inst.speed ?? 1.1) * (v.rush || 1) * (v.weak || 1); // (v.run, cad, rig: somebody running, ev/two.js)
+    if (v.rig) v.rig.undo();
     v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
       if ((this.doorT > 0.5 || v.z > -12) && !(v.holdT > 0)) { // starts walking once the doors open
@@ -833,7 +835,7 @@ const game = {
     } else if (v.phase === 'wait') {
       if (v.phaseT > (inst.waitTime ?? 2.5) + (v.react ? this.darkWait(v) : 0) + (v.flinchT || 0) && this.state === 'open') this.callPhase(v, 'enter');
     } else if (v.phase === 'enter') {
-      v.z = Math.min(ENTER_Z, v.z + 1.0 * dt); v.moving = true;
+      v.z = Math.min(ENTER_Z, v.z + (v.run || 1.0) * dt); v.moving = true;
       if (v.z > -1.15 && this.state === 'open') {
         if (v.def.kind === 'monster') { this.jumpscare(); return; }
         if (v.z >= ENTER_Z) this.boardPassenger(v);
@@ -842,7 +844,7 @@ const game = {
     if (v.phase === 'rejected') this.updateRejected(v, dt); // moves v.z before the root is placed (no one-frame lag)
     if (!inst.ownsTransform) { o.position.z = v.z; o.position.x = v.x; }
     if (v.moving) {
-      v.walkPhase += dt * Math.max(0.3, Math.abs(v.moveSpeed)) * 5.2; // legs keep up with a rush, slow down for a creep
+      v.walkPhase += dt * Math.max(0.3, Math.abs(v.moveSpeed)) * (v.cad || 5.2); // legs keep up with a rush, slow down for a creep
       const stepIdx = Math.floor(v.walkPhase / Math.PI);
       if (stepIdx !== v.lastStep) {
         v.lastStep = stepIdx;
@@ -854,6 +856,7 @@ const game = {
     }
     if (v.phase === 'rejected') this.rejectedPose(v, dt);
     try { inst.update && inst.update(dt, this.sInfo(v)); } catch (e) { console.error(e); }
+    if (v.rig) v.rig.pose(dt, v.walkPhase);
     this.keepContinuous(v, dt);
     this.doorCollide(v);
     v.shown.copy(o.position); v.shownRy = o.rotation.y;
@@ -1095,7 +1098,7 @@ const game = {
     if (this.passengers.filter((q) => q.state !== 'leaving').length >= PASSENGER_SPOTS.length) crew.makeRoom(); // the impostor never volunteers to get off
     const used = new Set(this.passengers.filter((p) => p.state !== 'leaving').map((p) => p.spot));
     const spot = Math.max(0, PASSENGER_SPOTS.findIndex((_, i) => !used.has(i)));
-    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0, react: v.react });
+    this.passengers.push({ inst: v.inst, spot, t: 0, x: v.inst.object.position.x, z: v.inst.object.position.z, state: 'walking', wp: 0, impostor: v.impostor, floors: 0, react: v.react, rig: v.rig, run: v.run, ...(v.rig && { wp: v.walkPhase }) });
     crew.board(this.passengers[this.passengers.length - 1], v);
     this.callPhase(v, 'inside');
     this.visitor = null;
@@ -1105,7 +1108,7 @@ const game = {
 
   /** Little signs of life + fear reactions for people riding with you. */
   passengerLife(p, h, o, dt) {
-    const f = p.fear || 0;
+    const f = (p.fear || 0) * (p.stood = Math.min(1, (p.stood || 0) + dt * 2)); // (somebody who came in scared: the arms go up, they don't jump there)
     camera.getWorldPosition(camWorld);
     // where to look: the threat when scared, otherwise now and then at the player
     p.lookT = (p.lookT || 0) - dt;
@@ -1158,7 +1161,7 @@ const game = {
     for (const p of this.passengers.slice()) {
       const o = p.inst.object, h = p.inst.h;
       if (p.react) { undoReact(p.react); p.react.lit = this.litOf(p.inst); }
-      crew.undo(p);
+      crew.undo(p); if (p.rig) p.rig.undo();
       p.t += dt;
       let tx, tz;
       // ---- fear: ONLY once the door has shut (it must not give the answer away while you're still deciding).
@@ -1189,13 +1192,13 @@ const game = {
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       const canMove = p.state !== 'leaving' || this.doorT > 0.8;
       if (d > 0.04 && canMove) {
-        const sp = (at ? 0.6 : 0.9) * dt;
+        const sp = (at ? 0.6 : p.run || 0.9) * dt;
         p.x += (dx / d) * Math.min(sp, d); p.z += (dz / d) * Math.min(sp, d);
         if (!p.inst.ownsTransform) {
           const targetYaw = at && at[2] ? Math.PI : Math.atan2(dx, dz); // (backs away from the doors without turning)
           o.rotation.y += angDiff(o.rotation.y, targetYaw) * Math.min(1, dt * 6);
         }
-        p.wp += dt * (at ? (at[2] ? -3.2 : 3.4) : 4.5);
+        p.wp += dt * (at ? (at[2] ? -3.2 : 3.4) : (p.run || 0.9) * 5);
         if (h && p.inst.gait !== 'custom') walkCycle(h, p.wp, 1);
       } else {
         if (p.state === 'walking') p.state = 'standing';
@@ -1243,7 +1246,8 @@ const game = {
         if (p.z < -16) disposeObject(o); else this.riding.push(o); // otherwise it rides away with its storey and is freed with it
       }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera, lit: p.react ? p.react.lit : 0, dark: this.dark() }); } catch (e) { /* ignore */ }
-      if (h && p.state === 'standing') this.passengerLife(p, h, o, dt);
+      if (h && p.state === 'standing') this.passengerLife(p, h, o, dt); else p.stood = 0;
+      if (p.rig) p.rig.pose(dt, p.wp);
       if (h) crew.pose(p, h, dt);
       if (p.impostor) this.impostorTick(p, h, o, dt);
       if (p.unmasked) o.rotation.y = Math.atan2(camWorld.x - o.position.x, camWorld.z - o.position.z); // backs out, eyes on you
@@ -1338,9 +1342,9 @@ const game = {
         return this.shotVisitor(this.visitor, m, vh ? vh.point : new THREE.Vector3(x, y, -1.3), q.direction.clone());
       }
     }
-    if (eh && this.visitor && !this.visitor.entered) { // somebody out there, through the open doors
-      let o = eh.object; while (o && o !== this.visitor.inst.object) o = o.parent;
-      if (o) return this.shotVisitor(this.visitor, eh.object, eh.point, ray.ray.direction.clone());
+    if (eh) for (const w of [this.visitor, this.second]) { // somebody out there, through the open doors (second: the one behind, ev/two.js)
+      if (!w || w.entered) continue; let o = eh.object; while (o && o !== w.inst.object) o = o.parent;
+      if (o) return this.shotVisitor(w, eh.object, eh.point, ray.ray.direction.clone());
     }
     // a wall, the steel, the wired glass (it only cracks): the bullet is wasted
     if (eh) {
@@ -1367,7 +1371,7 @@ const game = {
       return 'visitor';
     }
     // a body in the hall: it stays there and rides away with the storey
-    this.visitor = null; this.stateT = Math.min(this.stateT, 4); /* (a moment to see what you did) */ if (v.react) undoReact(v.react); if (v.inst.h) v.inst.h.face.frozen = true;
+    if (v === this.second) this.second = null; else this.visitor = null; this.stateT = Math.min(this.stateT, 4); /* (a moment to see what you did) */ if (v.react) undoReact(v.react); if (v.inst.h) v.inst.h.face.frozen = true;
     attachUpright(scene, v.inst.object);
     const b = { inst: v.inst, h: v.inst.h, impostor: false, floors: 0, out: true, far: true, t: 0, hit: { point: point.clone(), dir: dir.clone() }, pending: 0, rd: null };
     if (v.impostor) { this.stats.impostors++; this.score.caught(); if (v.inst.h) { v.inst.h.face.locked = true; v.inst.h.face.draw((g, w) => this.wrongFace(g, w, true)); } audio.sting(); audio.shriek(hp); }
