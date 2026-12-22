@@ -283,9 +283,9 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
   function updateGive(st, dt) {
     const G = st.give, it = G.it; if (it.t.item !== it || (G.stage === 'grab' && it.state !== 'hand')) { st.give = null; return; } G.t += dt;
     if (G.stage === 'grab' && G.t > G.dur) { // their hand is on it: yours lets go
-      G.stage = 'put'; G.t = 0; G.p.copy(it.p); G.q.copy(it.q); letGo(it); it.state = 'give'; it.v.set(0, 0, 0); sfx.back(it.p.clone()); haptics.play('pick', it.side || 'both'); it.side = null;
+      G.stage = 'put'; G.t = 0; G.p.copy(it.p); home(it.t, a, q); G.q.copy(q).invert().multiply(it.q); letGo(it); it.state = 'give'; it.v.set(0, 0, 0); sfx.back(it.p.clone()); haptics.play('pick', it.side || 'both'); it.side = null;
     } else if (G.stage === 'put') {
-      const u = G.t / 0.62, k = ease(u); home(it.t, a, q); it.p.lerpVectors(G.p, a, k); const arc = Math.sin(Math.min(1, u) * Math.PI) * 0.07; it.p.y += it.k.at && it.k.at[0] === 'head' ? arc * 1.4 : arc; it.q.copy(G.q).slerp(q, k); it.limp = Math.min(it.limp, 1 - ease((u - 0.25) / 0.6)); it.root.scale.setScalar(1);
+      const u = G.t / 0.62, k = ease(u); home(it.t, a, q); it.p.lerpVectors(G.p, a, k); const arc = Math.sin(Math.min(1, u) * Math.PI) * 0.07; it.p.y += it.k.at && it.k.at[0] === 'head' ? arc * 1.4 : arc; it.q.copy(q).multiply(q2.identity().slerp(G.q, 1 - k)); it.limp = Math.min(it.limp, 1 - ease((u - 0.25) / 0.6)); it.root.scale.setScalar(1);
       if (u >= 1) {
         const kind = it.kind; restore(it); st.give = null; st.robbed = Math.max(0, st.robbed - 1); st.it = null; st.t = null; const more = K_more(st); gone.delete(key(st.p) + kind);
         if (st.human && !st.stoic) { say(st, st.hits > 1 && st.r() < 0.6 ? tr(SAY.ok[1], SAY.okEs[1]) : line('ok', st.r)); if (st.p.crew) st.p.crew.nod = 0.9; } if (more) { st.it = more; st.t = 9; st.plan = { reach: null }; }
@@ -521,7 +521,7 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
     robbed: (p) => { const K = kits.get(p.inst); return K ? K.things.filter((t) => t.item).map((t) => t.kind) : []; },
     show(on) { if (on === shown) return; shown = on; for (const it of loose) if (it.state === 'hand' || it.state === 'head') it.root.visible = on; if (drop) drop.g.visible = on && drop.t > 0; },
     reset() {
-      for (const it of loose.slice()) { forget(it); it.t.item = null; } for (const s of states.values()) s.saved = null; states.clear(); gone.clear(); grips.left = grips.right = null; pcItem = null; if (drop) { dispose(drop.g); drop = null; } finds = 0; steal.taken = 0; tips = {}; tipT = 0; T = 0;
+      for (const it of loose.slice()) { forget(it); it.t.item = null; } for (const s of states.values()) s.saved = null; states.clear(); gone.clear(); grips.left = grips.right = null; pcItem = null; if (drop) { dispose(drop.g); drop = null; } finds = 0; steal.taken = 0; tips = {}; tipT = 0; T = 0; hands.full.left = hands.full.right = false;
     },
     /** First thing in a frame: yesterday's gestures come off again. */
     before() {
@@ -544,6 +544,7 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
       for (const st of [...states.values()]) if (game.passengers.includes(st.p)) { updateOwner(st, dt); pose(st, dt); }
       for (const it of loose) place(it, dt);
       for (const p of game.passengers) { const K = kits.get(p.inst); if (K) for (const t of K.things) if (t.mouth) { t.mouth.t += dt; const o = Math.max(0, Math.sin(t.mouth.t * 1.9)) ** 2 * ease(t.mouth.t / 1.5); t.mouth.low.position.y = -0.006 - 0.011 * o; t.mouth.low.rotation.x = 0.2 * o; } }
+      for (const s of ['left', 'right']) hands.full[s] = !!(grips[s] && grips[s].it);
       updateDrop(dt); help(dt); thin();
     },
   };

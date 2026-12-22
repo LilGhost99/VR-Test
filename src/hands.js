@@ -502,6 +502,8 @@ export function createHands(renderer, parent) {
     heldObject(side) { return this.holding(side) ? held[side].obj : null; },
     /** 0..1: an empty hand opens up to push / touch somebody (touch.js). */
     setReach(side, k) { reach[side] = k; },
+    /** A hand with a loose thing in its fist (steal.js): the index finger closes round it too. */
+    full: { left: false, right: false },
     /** World position of the button the index finger should straighten for (or null). */
     pointAt: null,
     update(dt = 1 / 72) {
@@ -530,7 +532,7 @@ export function createHands(renderer, parent) {
           const thumb = [3, 4, 5].some((k) => b[k] && b[k].touched);
           if (mine) carry();
           const near = !!this.pointAt && model.rig.palm.getWorldPosition(_p).distanceTo(this.pointAt) < 0.28;
-          model.drive(model.want({ trigger: trig, squeeze: sq, thumb, touch: !!(b[0] && b[0].touched), hold: mine && mine.obj.visible ? mine.pose : null, at: mine && mine.pos, point: near, reach: reach[side] || 0 }), dt);
+          model.drive(model.want({ trigger: trig, squeeze: sq, thumb, touch: !!(b[0] && b[0].touched) || this.full[side], hold: mine && mine.obj.visible ? mine.pose : null, at: mine && mine.pos, point: near, reach: reach[side] || 0 }), dt);
           contain(this, side, slot, mine);
           model.indexTip.getWorldPosition(tipPos[i]); this.tips[i] = tipPos[i];
         }
