@@ -15,7 +15,7 @@ import { stand, STALL } from './shop.js';
 
 const S = COR.start, Z0 = S - 3.2, L = 14, Z1 = Z0 - L, VH = 2.8, AX = 3.3, WX = 4.5, FZ = -11.2; // passage; court; arcade plane; back walls; the fountain
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
-export const PATIO = { gate: Z1 + 1.1, board: [2.1, 1.62, -7.7, -0.55] }; // where walking on means leaving; x, y, z, turn
+export const PATIO = { gate: Z1 + 1.1, board: [2.3, 1.62, -7.7, -1.35] }; // where walking on means leaving; x, y, z, turn
 
 // ------------------------------------------------------------------------------------------------ light, painted in
 const LAMPS = []; const lamp = (x, y, z, c, k, r = 1) => LAMPS.push({ x, y, z, c: new THREE.Color(c), k, r });
@@ -166,7 +166,7 @@ function make() {
   glow(k, (q) => { q.cyl(0x141f18, 0.56, 0.01, 0, 1.2, 0); q.cyl(0x18241c, 0.29, 0.01, 0, 1.752, 0); });
   // ---- trees, pots, creepers
   const fruit = [0x6a4020, 0x3a2818]; for (const [x, z, f] of [[-2.35, -7.4, fruit], [-2.3, -15.4, [0x3a2818, 0x4a3420]], [2.35, -15.1, fruit]]) tree(k, r, x, z, f);
-  for (const s of [-1, 1]) for (let i = 1; i < ARCH; i++) { if (s > 0 && i === 1) continue; pot(k, r, s * (AX - 0.42), Z0 - i * pitch, r.range(0.85, 1.15), i % 3); } pot(k, r, 1.75, Z0 - 0.45, 1.35, 1); for (const s of [-1, 1]) pot(k, r, s * 1.95, Z1 + 0.5, 1.3, 2);
+  for (const s of [-1, 1]) for (let i = 1; i < ARCH; i++) { if (s > 0 && i === 1) continue; pot(k, r, s * (AX - 0.42), Z0 - i * pitch, r.range(0.85, 1.15), i % 3); } pot(k, r, 3.55, Z0 - 0.5, 1.2, 1); for (const s of [-1, 1]) pot(k, r, s * 1.95, Z1 + 0.5, 1.3, 2);
   k.free(0, 0); const creeper = (x, y, z, dx, dz, n) => { bush(k, r, x, y, z, dx, 0.32, dz, n, LEAF, 0.15); bush(k, r, x, y + 0.02, z, dx * 1.05, 0.36, dz * 1.15, n * 1.5 | 0, BUGA, 0.095); for (let i = 0; i < n / 5; i++) bush(k, r, x + (r() - 0.5) * 2 * dx, y - 0.65 - r() * 0.45, z + (r() - 0.5) * 2 * dz, 0.12, 0.22, 0.12, 7, i % 3 ? BUGA : LEAF, 0.07); };
   creeper(-AX + 0.12, 3.05, -9.2, 0.16, 1.5, 46); creeper(AX - 0.12, 3.05, -13.3, 0.16, 1.6, 48); creeper(-1.9, 4.0, Z1 + 0.15, 0.9, 0.14, 34); creeper(2.7, 4.7, Z0 - 0.2, 1.0, 0.14, 34);
   // ---- benches, a table with candles and bread, a guitar somebody left
@@ -217,7 +217,7 @@ function make() {
   // ---- the board
   const board = createBoard({ onPress: () => audio.click && audio.click() }); board.mesh.position.set(bx, by, bz); board.mesh.rotation.y = ry; board.mesh.translateZ(0.005); court.add(board.mesh);
   root.traverse((n) => { if (n.geometry) n.geometry.userData.shared = true; });
-  return { root, court, papel, cloth, shade, watch, beams, halos, flies, fly, FLY, bulbs, wt, pool, dp, da, DROP, dg, cat, tail, eyes, board };
+  return { M, root, court, papel, cloth, shade, watch, beams, halos, flies, fly, FLY, bulbs, wt, pool, dp, da, DROP, dg, cat, tail, eyes, board };
 }
 
 // ------------------------------------------------------------------------------------------------ what you hear: drops, a cricket that stops, a music box with a tired spring, the whistle of the sweet potato cart
@@ -242,10 +242,12 @@ export function buildPatio(rng, opts = {}) {
   const P = {
     group: g, theme, lightSpecs, height: VH, board: k.board, cat: k.cat, live: false, inWay: [],
     /** Things you can't walk through: [x, z, radius]. */
-    stall: null, solids: [[STALL.x + 0.1, STALL.z + 0.1, 0.62], [STALL.x - 0.3, STALL.z + 0.65, 0.5], [STALL.x + 0.5, STALL.z - 0.85, 0.42], [0, FZ, 1.62], [-2.35, -7.4, 0.75], [-2.3, -15.4, 0.75], [2.35, -15.1, 0.75], [2.55, -13.2, 0.55], [-2.75, -10.6, 0.7], [2.75, -11.6, 0.7], [-2.75, -12.9, 0.7], ...[-0.95, -0.45, 0, 0.45, 0.95].map((u) => [PATIO.board[0] + Math.cos(PATIO.board[3]) * u, PATIO.board[2] - Math.sin(PATIO.board[3]) * u, 0.36]), ...[1, 2, 3, 4, 5].flatMap((i) => [[-AX, Z0 - i * L / 6, 0.5], [AX, Z0 - i * L / 6, 0.5]])],
+    stall: null, hub: null, solids: [[STALL.x + 0.1, STALL.z + 0.1, 0.62], [STALL.x - 0.3, STALL.z + 0.65, 0.5], [STALL.x + 0.5, STALL.z - 0.85, 0.42], [0, FZ, 1.62], [-2.35, -7.4, 0.75], [-2.3, -15.4, 0.75], [2.35, -15.1, 0.75], [2.55, -13.2, 0.55], [-2.75, -10.6, 0.7], [2.75, -11.6, 0.7], [-2.75, -12.9, 0.7], ...[-0.95, -0.45, 0, 0.45, 0.95].map((u) => [PATIO.board[0] + Math.cos(PATIO.board[3]) * u, PATIO.board[2] - Math.sin(PATIO.board[3]) * u, 0.36]), ...[1, 2, 3, 4, 5].flatMap((i) => [[-AX, Z0 - i * L / 6, 0.5], [AX, Z0 - i * L / 6, 0.5]])],
     /** Where those who came down with you stop, by side: round the fountain. */
     spots: { '-1': [[-1.6, -8.7], [-2.0, -9.5], [-2.0, -12.0], [-1.35, -9.0]], 1: [[1.35, -9.1], [2.0, -9.9], [2.05, -10.8], [1.0, -8.6]] },
     setTall(on) { mine(); k.court.visible = on; },
+    /** Every bulb at once: 1 as painted .. 0. */
+    dim(q) { k.M.color.setScalar(q); k.halos.material.opacity = q; k.shade.material.color.setScalar(q); k.dimmed = q; for (const [i, b] of [2.6, 8, 7].entries()) lightSpecs[i].base = b * q; },
     /** who: where your head is (world), only once you are down here. */
     update(dt, who = null, gaze = null) {
       mine(); t += dt; if (!k.court.visible) return;
@@ -264,7 +266,7 @@ export function buildPatio(rng, opts = {}) {
       if (P.stall) P.stall.update(dt, who, gaze);
       if (P.live) { k.board.update(dt); if (Math.abs(g.position.y) < 0.01) listen(snd, dt); }
     },
-    dispose() { if (P.stall) { P.stall.dispose(); P.stall = null; } if (k.root.parent === g) g.remove(k.root); g.removeFromParent(); },
+    dispose() { if (P.hub) { P.hub.dispose(); P.hub = null; } if (P.stall) { P.stall.dispose(); P.stall = null; } if (k.root.parent === g) g.remove(k.root); g.removeFromParent(); },
   };
   return P;
 }

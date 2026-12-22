@@ -36,13 +36,15 @@ export function createBoard({ onPress = () => {} } = {}) {
     // ---- sign it
     R(C.line, 8, 126, BW - 16, 1); T(mine ? tr('SIGN IT', 'FIRMA AQUI') : tr('YOUR NAME', 'TU NOMBRE'), 14, 141, mine ? C.head : C.dim); if (mine) T(`${mine.p} ${tr('POINTS', 'PUNTOS')}`, 14, 153, C.text);
     records.name.split('').forEach((l, i) => { const x = 104 + i * 32; key('u' + i, x, 129, 24, 11, tri('u')); R('#11160f', x, 141, 24, 19); T(l, x + 7, 144, C.mine, { scale: 2 }); key('d' + i, x, 161, 24, 11, tri('d')); });
+    if (B.share && records.last) key('share', 12, 162, 84, 11, (x, y) => T(tr('CHALLENGE A FRIEND', 'RETAR A UN AMIGO'), x, y - 2, C.friend, { font: '3x5', align: 'center' }));
     tex.needsUpdate = true;
   }
   const v = new THREE.Vector3(), zone = (px, py) => hot.find((h) => px >= h.x && px < h.x + h.w && py >= h.y && py < h.y + h.h) || null;
-  function press(id) { if (id === 'prev' || id === 'next') { const l = tabs(); tab = l[(Math.max(0, l.indexOf(tab)) + (id === 'next' ? 1 : l.length - 1)) % l.length]; } else records.turn(Number(id[1]), id[0] === 'u' ? 1 : -1); onPress(id, mesh.getWorldPosition(v)); draw(); return true; }
+  function press(id) { if (id === 'share') { onPress(id, mesh.getWorldPosition(v)); if (B.share) B.share(); return true; } if (id === 'prev' || id === 'next') { const l = tabs(); tab = l[(Math.max(0, l.indexOf(tab)) + (id === 'next' ? 1 : l.length - 1)) % l.length]; } else records.turn(Number(id[1]), id[0] === 'u' ? 1 : -1); onPress(id, mesh.getWorldPosition(v)); draw(); return true; }
   const under = (ray, far = 5) => { const h = ray.intersectObject(mesh, false)[0]; return h && h.distance < far && h.uv ? zone(h.uv.x * BW, (1 - h.uv.y) * BH) : null; };
   const B = {
-    mesh, draw, press, get hot() { return hot; }, get tab() { return tab; },
+    /** Set by the game: sends the link of the last night (or null). */
+    share: null, mesh, draw, press, get hot() { return hot; }, get tab() { return tab; },
     /** The end of a night: this run is on it. */
     refresh() { const m = records.last; tab = 0; if (m && records.list(0).findIndex((e) => e.id === m.id) >= ROWS) tab = m.n; draw(); },
     select(ray) { const z = under(ray); return z ? press(z.id) : false; },

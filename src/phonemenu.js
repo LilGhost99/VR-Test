@@ -54,7 +54,7 @@ const CSS = () => `
 // label -> Spanish. Whatever isn't here (names, numbers) stays as it is.
 const ES = {
   'YOUR CHARACTER': 'TU PERSONAJE', CHARACTER: 'PERSONAJE', DONE: 'LISTO', RANDOM: 'AL AZAR', 'WATCH THE ARRIVAL': 'VER LA LLEGADA', 'START FROM ZERO': 'EMPEZAR DE CERO', 'YES, ERASE IT ALL': 'SÍ, BORRAR TODO', 'NIGHTS, RECORDS, MONEY': 'NOCHES, RÉCORDS Y DINERO', BODY: 'CUERPO', SKIN: 'PIEL', FACE: 'CARA', HAIR: 'PELO', 'HAIR COLOR': 'COLOR DE PELO', BEARD: 'BARBA', GLASSES: 'LENTES', HAT: 'GORRA', UNIFORM: 'UNIFORME', GLOVES: 'GUANTES', MASK: 'MÁSCARA', RECORDS: 'RÉCORDS', 'YOUR NAME': 'TU NOMBRE', START: 'JUGAR', CONTINUE: 'CONTINUAR', 'NEW GAME': 'JUEGO NUEVO', 'HOW TO PLAY': 'CÓMO SE JUEGA', SETTINGS: 'AJUSTES', BACK: 'REGRESAR', RESUME: 'SEGUIR', RESTART: 'EMPEZAR DE NUEVO', 'MAIN MENU': 'MENÚ PRINCIPAL', PAUSED: 'PAUSA',
-  'TRY AGAIN': 'OTRA VEZ', 'NEXT NIGHT': 'SIGUIENTE NOCHE', 'WALK OUTSIDE': 'SALIR A CAMINAR', 'YOU LET IT IN': 'LO DEJASTE ENTRAR', 'WHAT GAVE IT AWAY': 'QUÉ LO DELATABA', 'NIGHT LENGTH': 'DURACIÓN', 'WALK SPEED': 'VELOCIDAD AL CAMINAR', VIBRATION: 'VIBRACIÓN', 'LOOK SPEED': 'VELOCIDAD DE LA CÁMARA', LANGUAGE: 'IDIOMA',
+  'TRY AGAIN': 'OTRA VEZ', 'NEXT NIGHT': 'SIGUIENTE NOCHE', 'WALK OUTSIDE': 'SALIR AL PATIO', COURTYARD: 'IR AL PATIO', 'YOU LET IT IN': 'LO DEJASTE ENTRAR', 'WHAT GAVE IT AWAY': 'QUÉ LO DELATABA', 'NIGHT LENGTH': 'DURACIÓN', 'WALK SPEED': 'VELOCIDAD AL CAMINAR', VIBRATION: 'VIBRACIÓN', 'LOOK SPEED': 'VELOCIDAD DE LA CÁMARA', LANGUAGE: 'IDIOMA',
   'CHALLENGE A FRIEND': 'RETA A UN AMIGO', 'TAKE THE CHALLENGE': 'ACEPTAR EL RETO', SHORT: 'CORTA', NORMAL: 'NORMAL', LONG: 'LARGA', SLOW: 'LENTA', FAST: 'RÁPIDA', OFF: 'NO', LOW: 'POCA', FULL: 'TODA', NIGHT: 'NOCHE',
 };
 const HINTS = { // the death screen, monster by monster
@@ -130,13 +130,13 @@ export function createPhoneMenu() {
     /** The hotel's register. rows: [{ i, w, n, g, p, me, friend }] */
     table(list, none) { form(tr('REGISTER', 'LIBRO DE REGISTRO'), 'HOTEL UMBRAL'); if (!list.length) { el('p', 'big', none, L); wide(); return; } const t = el('table', '', '', L); for (const q of list) { const r = el('tr', q.me ? 'me' : q.friend ? 'fr' : q.i === 1 ? 'first' : '', '', t); el('td', '', String(q.i), r); el('td', 'w', q.w, r); el('td', '', q.friend ? tr('FRIEND', 'AMIGO') : `${tr('NIGHT', 'NOCHE')} ${q.n}`, r); el('td', '', q.g === '-' ? '' : q.g, r); el('td', '', String(q.p), r); } wide(); },
     /** The first screen. nights: [{ n, name, open, best }], at: the chosen one; go(n), how, settings, dev (or null). */
-    home({ nights, at, go, how, settings, records, look, dev }) {
+    home({ nights, at, go, how, settings, records, look, dev, close }) {
       page = 'home'; root.classList.add('home'); let sel = nights.find((q) => q.n === at) || nights[0]; const last = Math.max(...nights.filter((q) => q.open).map((q) => q.n));
       const left = el('div', 'left', '', H); put(el('div', 'logo', '', left), logo()); const card = el('div', 'card', '', left); put(el('div', 'form', '', card), ink('HOTEL UMBRAL', 2, GREEN), ink(tr('TIME CARD', 'TARJETA DE TURNO'), 2, GREEN, '3x5'));
       const row = el('div', 'nights', '', card), sign = el('div', 'sign', '', card), play = press('main go', card, () => { if (sel.open) go(sel.n); }, tape(tr('PLAY', 'JUGAR'), 3.34));
       const keys = el('div', 'keys', '', H), key = (cls, kind, pic, t, fn) => { const h = el('i', '', '', press(cls, keys, fn, keyTag(kind, pic, t))); h.textContent = t; h.style.cssText = 'position:absolute;inset:0;overflow:hidden;font-size:1px;opacity:0'; };
       if (look) key('who', 'who', 'mask', tr('CHARACTER', 'PERSONAJE'), look); if (records) key('rec', 'rec', 'cup', tr('RECORDS', 'RÉCORDS'), records); key('', 'how', 'help', tr('HELP', 'AYUDA'), how); key('', 'set', 'gear', tr('SETTINGS', 'AJUSTES'), settings);
-      const top = el('div', 'top', '', H); if (wallet.cash) put(el('div', 'cash', '', top), ink(`$${wallet.cash}`)); if (dev) press('dev', top, dev, tape('DEV', 1.5));
+      const top = el('div', 'top', '', H); if (wallet.cash) put(el('div', 'cash', '', top), ink(`$${wallet.cash}`)); if (close) press('dev shut', top, close, tape(tr('< COURTYARD', '< PATIO'), 1.5)); if (dev) press('dev', top, dev, tape('DEV', 1.5));
       const paint = () => {
         sign.textContent = sel.open ? `${tr('Night', 'Noche')} ${sel.n}: ${sel.name}` : tr(`Survive night ${sel.n - 1} first`, `Primero pasa la noche ${sel.n - 1}`); if (sel.open && sel.best) el('small', '', `${tr('Best', 'Récord')} ${sel.best}`, sign);
         [...row.children].forEach((e, i) => { const on = nights[i] === sel, q = e.querySelector('.ring'); e.className = (on ? 'sel' : '') + (nights[i].open ? '' : ' no'); if (q) q.remove(); if (on) { const c = pencil(26, 34); c.classList.add('ring'); put(e, c); } }); play.classList.toggle('off', !sel.open);

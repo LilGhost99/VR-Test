@@ -9,6 +9,7 @@ import { buildPatio, PATIO } from './patio.js';
 import { records } from './records.js';
 import { wallet } from './wallet.js';
 import { createStall } from './shop.js';
+import { createHub, createHints, HUB } from './hub.js';
 import { look } from './look.js';
 import { createArrival } from './arrival.js';
 import { DESPAIR } from './ev/despair.js';
@@ -210,7 +211,7 @@ const mobile = TOUCH ? createMobile({
   look(dx, dy) { tilted = true; const k = menu.settings.look || 1; yaw -= dx * 0.0052 * k; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0046 * k)); },
   tap(x, y) { if (!renderer.xr.isPresenting) useAt(x, y); },
   act: {
-    close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
+    go() { audio.init(); game.goUp(); }, close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
     light() { audio.init(); game.toggleFlash(); }, push() { pcPunch(); }, take() { steal.use(centre().ray); }, pause() { game.pause(); },
     grab(down) { if (down) game.grabPhone(centre().ray); else game.dropPhone(); },
   },
@@ -228,7 +229,7 @@ function mobileState() {
   shiftView();
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
-  mobile.update({ menu: busy, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
+  mobile.update({ hub: !busy && game.outside ? game.corridor.hub.sel : 0, menu: busy || !!game.boarding, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
     body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
@@ -236,8 +237,9 @@ const keys = new Set();
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (arrival.active) { if (['Escape', 'Space', 'Enter'].includes(e.code) && !e.repeat) arrival.tap(); return; }
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && (game.paused || game.state === 'hub')) menu.onAction('resume'); else game.pause(); }
   if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
+  if (e.code === 'Enter' && !e.repeat && !menu.visible && !arrival.active && game.outside) { audio.init(); game.goUp(); }
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
   if (e.code === 'KeyQ' && !e.repeat) pcPunch();
   if (e.code === 'KeyX' && !e.repeat && !renderer.xr.isPresenting && !menu.visible) steal.use(centre().ray); // take / give back / throw (steal.js)
@@ -252,6 +254,7 @@ window.addEventListener('pointermove', (e) => {
   raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   menu.hover(raycaster);
 });
+const hints = createHints({ camera, inVR: () => renderer.xr.isPresenting });
 const mouseAt = new THREE.Vector2();
 window.addEventListener('pointermove', (e) => { // the flashlight points at the mouse (a finger only looks around)
   mouseAt.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -344,6 +347,7 @@ const game = {
 
   pause() {
     if (this.state === 'win' && this.exploring && !menu.visible) { this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final }); return; }
+    if (this.state === 'hub') { if (!this.boarding && !menu.visible) { hints.hush(); this.openMenu('title', { hub: true, seen: true }); } return; }
     if (this.paused || ['intro', 'gameover', 'win', 'jumpscare'].includes(this.state)) return;
     this.paused = true; audio.setMoving(false); this.openMenu('pause');
   },
@@ -428,7 +432,7 @@ const game = {
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     if (this.corridor) this.corridor.group.position.y = 0;
     this.dropShaft(); this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
-    this.autoCloseAt = null; this.paused = false; this.exploring = false;
+    this.autoCloseAt = null; this.paused = false; this.exploring = false; this.boarding = null; hints.hush();
     elev.group.position.y = 0; elev.group.rotation.z = 0;
     elev.glass.clear(); contact.reset(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
     audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater(); haptics.stop();
@@ -440,6 +444,7 @@ const game = {
     const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // DEV page (dev.js)
     START_FLOOR = dv ? dv.length : 20;
     menu.hide();
+    if (this.state === 'hub' || this.boarding || this.exploring) { yaw = pitch = 0; this.doorT = this.doorTarget = 0; elev.setDoor(0); } // up from the courtyard: facing the doors, and they are shut
     this.challenge = opts.challenge || null; this.lobby = null; if (mobile) mobile.full();
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
     this.features = featuresForNight(this.night);
@@ -644,11 +649,45 @@ const game = {
     if (this.state === 'intro' || this.state === 'gameover' || this.state === 'win') { audio.click(); this.start(); }
   },
 
-  toTitle() {
+  /** The first screen. Somebody who has been through the arrival starts in the courtyard (hub.js); before that, and for a friend's challenge, a page. */
+  get hubbed() { return (DEBUG ? params.has('hub') : !arrival.due) && !(challenge && !menu.greeted); },
+  toTitle(at) {
+    this.lobby = null; if (this.hubbed) { this.enterHub(at); return; }
     this.resetRun();
     this.doorTarget = 0; this.doorT = 0; elev.setDoor(0);
     if (mobile) this.openLobby();
     this.intro();
+  },
+
+  // ---- the courtyard as the first screen (hub.js)
+  /** at: 'mirror' puts you in front of it, otherwise beside the fountain, the elevator lit in front of you. */
+  enterHub(at) {
+    this.resetRun(); menu.hide(); panel.mesh.visible = false; nightCard.hide(); this.schedule = []; this.floor = 1; this.toFloor = 0; this.devRun = null; this.challenge = null; if (mobile) mobile.open();
+    if (this.corridor) this.corridor.dispose(); this.corridor = this.makeCorridorFor(1); this.fogFrom = null; this.fogP = null;
+    this.doorT = this.doorTarget = 1; elev.setDoor(1); elev.setLight(1); elev.setDisplay(1); this.furnish(true); this.corridor.live = true; this.corridor.board.refresh();
+    this.setState('hub'); this.exploring = true; this.left = true; this.told = 0;
+    if (at === 'mirror') standAt(HUB.mirror[0] - 0.25, HUB.mirror[2] - 1.7, Math.PI - 0.1); else standAt(...HUB.start, Math.PI);
+  },
+  /** The stall, the clock, the mirror. company: those you saved, a night later (not when tonight's are here). */
+  furnish(company, pay = 0) {
+    const c = this.corridor; if (!c || !c.solids) return; if (!c.stall) c.stall = createStall({ parent: c.group, pay });
+    if (!c.hub) c.hub = createHub({ patio: c, company, hints, inVR: () => renderer.xr.isPresenting, go: (n) => this.goUp(n), dress: () => menu.onAction('look'), lift: () => { this.blink = 0.7; } });
+    const L = this.shared; c.board.share = L && !renderer.xr.isPresenting ? () => share(L) : null;
+  },
+  /** Out in the courtyard, whichever way you got there. */
+  get outside() { return (this.state === 'hub' || this.state === 'win') && !!this.exploring && !this.boarding && !!(this.corridor && this.corridor.hub); },
+  /** Straight into the night chosen on the clock. */
+  goUp(night) { if (!this.outside) return; this.boarding = { t: 0, night: night || this.corridor.hub.sel, fast: true }; hints.hush(); audio.ding(); },
+  updateOutside(dt) {
+    const b = this.boarding;
+    if (b) { // the doors shut behind you, black for a breath, twentieth floor
+      if (!b.fast && this.doorT > 0) return; b.t += dt; this.veil(Math.min(1, b.t / 0.4)); if (b.t > 0.5) { menu.onAction('start', { night: b.night }); }
+      return;
+    }
+    if (this.blink > 0) { this.blink -= dt; elev.setLight(this.blink <= 0 || Math.sin(this.blink * 31) > 0 ? 1 : 0.15); }
+    if (!this.outside) return; const hub = this.corridor.hub; camera.getWorldPosition(camWorld); camera.getWorldDirection(gazeW); hub.update(dt, camWorld, gazeW, menu.visible); if (!this.outside || menu.visible) return;
+    if (this.told >= 0 && (this.told += dt) > 1.6) { this.told = -1; hints.say(renderer.xr.isPresenting ? 'Walk into the elevator to begin' : how('Walk into the elevator, or press ENTER', 'Walk into the elevator, or tap PLAY', 'Entra al elevador, o toca JUGAR'), { id: 'walk', max: 3, secs: 5 }); }
+    if (camWorld.z < -1.7) this.left = true; else if (this.left && camWorld.z > -0.3) { this.exploring = false; this.boarding = { t: 0, night: hub.sel }; this.doorTarget = 0; audio.door(); hints.hush(); }
   },
 
   // ---- behind the first screen of a phone: a lit hall, the shut doors, and somebody who is closer every time the light fails ----
@@ -1848,14 +1887,14 @@ const game = {
     // everyone who rode down with you walks out into the night first
     for (const p of this.passengers) if (p.state !== 'leaving') { this.stats.home++; if (!p.impostor) this.score.home(p.floors); steal.home(p); this.passengerLeave(p); }
     this.final = this.result(true);
-    if (this.corridor && this.corridor.solids && !this.corridor.stall) this.corridor.stall = createStall({ parent: this.corridor.group, pay: this.final.pay.total });
+    this.furnish(false, this.final.pay.total);
     if (this.corridor && this.corridor.board) { this.corridor.live = true; this.corridor.board.refresh(); }
     this.openMenu('win', { stats: { ...this.stats }, floors: START_FLOOR, ...this.final });
   },
   /** The board in the courtyard, while you are out there. */
   get board() {
-    if (this.state !== 'win' || !this.exploring || !this.corridor || !this.corridor.board) return null; const c = this.corridor; if (c.touchables) return c.touchables;
-    const all = () => [c.board, c.stall].filter(Boolean); // (the records, and the stall's slate: shop.js)
+    if (!this.outside || !this.corridor.board) return null; const c = this.corridor; if (c.touchables) return c.touchables;
+    const all = () => [c.board, c.stall, c.hub].filter(Boolean); // (the records; the stall's slate: shop.js; the time clock and the mirror: hub.js)
     return (c.touchables = { select: (r) => all().some((q) => q.select(r)), hover: (r) => all().reduce((a, q) => q.hover(r) || a, false), poke: (p) => all().some((q) => q.poke(p)), refresh: () => all().forEach((q) => q.refresh()), at: (id) => c.board.at(id), get tab() { return c.board.tab; } });
   },
 
@@ -1863,8 +1902,9 @@ const game = {
   result(won) {
     records.list(); // (first: it takes over the old bests once)
     const r = this.score.finish(won, this.night, !this.devRun), c = this.challenge; records.forget(); if (!this.devRun) records.add({ points: r.points, grade: r.grade, night: this.night }); if (c && c.beat) records.rival(c);
+    const link = this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }); this.shared = link && r.points > 0 ? { link, points: r.points, night: this.night } : null;
     const pay = wallet.count({ won, night: this.night, stats: this.stats, grade: r.grade }); if (!this.devRun) wallet.add(pay.total);
-    return { pay, cash: wallet.cash, score: r, beat: c && c.beat, link: this.devRun ? null : challengeLink({ night: this.night, seed: this.runSeed, beat: r.points, floors: c ? c.floors : menu.settings.floors }) };
+    return { pay, cash: wallet.cash, score: r, beat: c && c.beat, link };
   },
 
   /** Night 1, first time ever: two floors with a line that says what to do, and one more to let go of the hand. */
@@ -1978,6 +2018,7 @@ const game = {
     this.updateOutage(dt); this.updateTorch(dt); darkness.update(dt, this.dark() && this.state !== 'jumpscare', this.doorT > 0.5, !!events.active || !!this.scare, this.visitor && this.visitor.z);
     if (this.state !== 'jumpscare') { this.updateVisitor(dt); this.leaveRoom(); }
     if (this.lobby) this.updateLobby(dt);
+    this.updateOutside(dt);
     crew.update(dt);
     this.updatePassengers(dt);
     this.updateReactions(dt);
@@ -2034,6 +2075,15 @@ const arrival = createArrival({
   dark(k) { blackout.visible = k > 0.002; blackout.material.opacity = k; },
   menu(on) { if (!on) { menu.hide(); return; } menu.show('look', {}); const at = new THREE.Vector3(0.58, 1.5, -0.98); if (!menu.group.visible) return; camera.getWorldPosition(camWorld); at.y = camWorld.y - 0.1; menu.group.position.copy(at); menu.group.lookAt(camWorld.x, at.y, camWorld.z); },
 });
+menu.leave = () => { if (!game.hubbed) return false; game.toTitle(); return true; };
+/** The eyes at x, z looking along w (0: down the halls). */
+function standAt(x, z, w) {
+  if (!renderer.xr.isPresenting) { yaw = w; pitch = 0; player.rotation.set(0, 0, 0); player.position.set(x, player.position.y, z); camera.rotation.set(0, w, 0, 'YXZ'); player.updateMatrixWorld(true); return; }
+  player.updateMatrixWorld(true); const d = camera.getWorldDirection(new THREE.Vector3()); turnPlayer(angDiff(Math.atan2(-d.x, -d.z), w)); player.updateMatrixWorld(true); camera.getWorldPosition(headW); player.position.x += x - headW.x; player.position.z += z - headW.z; player.updateMatrixWorld(true);
+}
+/** PC, in the courtyard: the two keys worth knowing, small, in a corner. */
+const foot = document.createElement('div'); foot.style.cssText = 'position:fixed;right:18px;bottom:14px;z-index:4;pointer-events:none;display:none;font:700 14px/1.2 "Courier New",monospace;color:#b8ac88;text-shadow:0 1px 3px #000'; document.body.appendChild(foot); let footWas = '';
+function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside ? `ENTER  play night ${game.corridor.hub.sel}     ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
 let tilted = false; // (somebody turned the view by hand: leave it alone)
 /** Input during the film: look round, press to skip, use the page in front of the mirror. */
 function arrivalInput(dt) {
@@ -2043,7 +2093,7 @@ function arrivalInput(dt) {
 menu.onAction = (action, value) => {
   audio.click();
   if (action === 'ready') { look.settle(); arrival.ready(); return; }
-  if (action === 'look') { arrival.play(() => game.toTitle(), ['mirror']); return; }
+  if (action === 'look') { arrival.play(() => game.toTitle('mirror'), ['mirror']); return; }
   if (action === 'reset') { // as if nobody had ever opened the game: only our own keys (other pages share this address), then a fresh page
     try { Object.keys(localStorage).filter((k) => k.startsWith('dlii-')).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* storage unavailable */ }
     location.reload(); return;
@@ -2057,7 +2107,7 @@ menu.onAction = (action, value) => {
   else if (action === 'nextnight') game.start({ night: game.night + 1, dev: game.devRun });
   else if (action === 'resume') { menu.hide(); crew.show(true); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
-  else if (action === 'explore') { menu.hide(); game.exploring = true; if (gear.has('gun')) gear.setWorn('gun', true, { silent: true }); if (game.board) game.board.refresh(); } // walk out into the courtyard; B/Y brings the menu back
+  else if (action === 'explore') { menu.hide(); game.exploring = true; game.left = false; game.told = 0; if (gear.has('gun')) gear.setWorn('gun', true, { silent: true }); if (game.board) game.board.refresh(); } // walk out into the courtyard; B/Y brings the menu back
   else if (action === 'exitvr') { const sess = renderer.xr.getSession(); if (sess) sess.end(); }
 };
 
@@ -2116,10 +2166,13 @@ function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
     const inPassage = headW.z > -4.4;
-    const lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : 4.15;
+    let wallZ = 0, lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : 4.15;
+    if (!inPassage || Math.abs(headW.x) < 1.15) wallZ = 0; else if (headW.z < -3.4) wallZ = -4.72; // (against the wall beside the passage: stay in the courtyard)
+    if (wallZ) { player.position.z += wallZ - headW.z; headW.z = wallZ; lim = 4.15; }
     let x = Math.max(-lim, Math.min(lim, headW.x)), z = Math.max(-17.6, Math.min(0.82, headW.z));
     for (const [sx, sz, r] of (game.corridor && game.corridor.solids) || []) { const ex = x - sx, ez = z - sz, d = Math.hypot(ex, ez); if (d < r && d > 1e-4) { x = sx + ex / d * r; z = sz + ez / d * r; } }
     player.position.x += x - headW.x; player.position.z += z - headW.z;
+    if (z < PATIO.gate && game.state === 'hub' && !menu.visible) { const n = Math.max(0, 7 - loadProgress().unlocked + 1); player.position.z += PATIO.gate + 0.15 - z; if (!hints.text) hints.say(n ? tr(`${n} ${n > 1 ? 'nights' : 'night'} to go. Not one less`, `${n > 1 ? `Te faltan ${n} noches` : 'Te falta una noche'}. Ni una menos`) : tr('The taxi does not look at you', 'El taxi no te voltea a ver')); }
     if (z < PATIO.gate && game.state === 'win' && !menu.visible) { player.position.z += PATIO.gate + 0.9 - z; game.pause(); } // through the gate: what now? (the same page as before)
     return;
   }
@@ -2145,8 +2198,8 @@ const _palm = new THREE.Vector3(), _gq = new THREE.Quaternion();
 function updateInput(dt) {
   let hover = false;
   pokeCooldown -= dt;
-  gear.show(!menu.visible && !game.paused && !['intro', 'gameover'].includes(game.state)); steal.show(!menu.visible && !game.paused);
-  const torchShown = flash.enabled && !menu.visible && !game.paused && !['intro', 'gameover', 'jumpscare'].includes(game.state);
+  gear.show(!menu.visible && !game.paused && !['intro', 'hub', 'gameover'].includes(game.state)); steal.show(!menu.visible && !game.paused);
+  const torchShown = flash.enabled && !menu.visible && !game.paused && !['intro', 'hub', 'gameover', 'jumpscare'].includes(game.state);
   if (renderer.xr.isPresenting) {
     elev.closeHit.getWorldPosition(btnPos);
     let stick = '';
@@ -2190,7 +2243,7 @@ function updateInput(dt) {
         if (game.grabs.has(id)) game.grabMove(id, _palm); else if (!game.grabStart(id, _palm) && fresh) game.grabFar(id, raycaster.ray, _palm);
       } else if (game.grabs.has(id)) game.grabEnd(id);
     }
-    if (pauseBtn && !pauseHeld) { if (menu.visible && game.paused) menu.onAction('resume'); else game.pause(); }
+    if (pauseBtn && !pauseHeld) { if (menu.visible && (game.paused || game.state === 'hub')) menu.onAction('resume'); else game.pause(); }
     pauseHeld = pauseBtn;
     // one controller only: A is the cylinder while it is out or the box is in reach, otherwise the flashlight
     if (cylBtn && !leftHand && gear.has('torch')) { if (gun.open || gear.root.getWorldPosition(btnPos).distanceTo(_palm) < 0.7) torchBtn = false; else cylBtn = false; elev.closeHit.getWorldPosition(btnPos); }
@@ -2243,6 +2296,7 @@ function frame() {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
   }
   if (arrival.active) { arrivalInput(dt); arrival.update(dt); } else { if (mobile) mobile.free = false; updateInput(dt); if (!game.paused) game.update(dt); }
+  hints.update(dt); footer();
   camera.updateMatrixWorld();
   audio.updateListener(camera);
   renderer.render(scene, camera);
@@ -2324,6 +2378,6 @@ if (DEBUG) {
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     lookNow: () => [yaw, pitch],
     arrival, game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, darkness, mobile, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, contact, gore, darkness, mobile, hints, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

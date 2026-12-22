@@ -46,7 +46,7 @@ async def phone(p, check):
         await ev("() => { TT.step(60); ST.look(P.inst.object.position.clone().setY(1.2)); TT.step(1); }"); B = await ev(BT); k = {q['k']: q for q in B}; out += [k.get('take', {}).get('s'), await ev('DBG.steal.held && DBG.steal.held.kind')]; bad += lap(B)
         await ev("() => { ST.look(ST.V(-0.4, 0.8, -0.5)); TT.step(1); }"); out.append({q['k']: q for q in await ev(BT)}.get('take', {}).get('s'))
         await ev("() => { ST.look(P.inst.object.position.clone().setY(1.2)); TT.step(1); }"); await pg.touchscreen.tap((k['take']['l'] + k['take']['r']) / 2, (k['take']['t'] + k['take']['b']) / 2); await ev('TT.step(120)'); out.append(await ev('DBG.steal.loose.length'))
-        want = ['TAKE', 'GIVEBACK', 'hat', 'THROW', 0] if loc[:2] == 'en' else ['QUITAR', 'DEVOLVER', 'hat', 'AVENTAR', 0]
+        want = ['TAKE', 'GIVE BACK', 'hat', 'THROW', 0] if loc[:2] == 'en' else ['QUITAR', 'DEVOLVER', 'hat', 'AVENTAR', 0]
         check(f'phone {W}x{H} {loc}: TAKE, GIVE BACK, THROW on one button, over nothing else', out == want and not bad and not errs, [out, bad, errs[:2]])
         r = await ev("() => { ST.look(ST.at(Q)); TT.step(1); const v = ST.at(Q).project(DBG.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, DBG.gun.live]; }"); await pg.touchscreen.tap(r[0], r[1]); await ev('TT.step(60)'); r2 = await ev('[DBG.steal.held && DBG.steal.held.kind, DBG.gun.live]'); check('a tap on the thing takes it (and does not fire)', r2 == ['hat', r[2]], r2)
         await cx.close()

@@ -14,6 +14,7 @@ const CSS = `
 #touch .bar { position: absolute; left: 28%; right: 28%; bottom: 9px; height: 4px; background: #0c0a08; } #touch .bar i { display: block; height: 100%; background: #7fd05a; }
 /* round the right thumb: CLOSE in the corner, the gun beside it, the rest in an arc above */
 #touch #t-close { right: var(--r); bottom: var(--b); width: 104px; height: 104px; opacity: 0.95; }
+#touch #t-go { right: var(--r); bottom: var(--b); width: 92px; height: 92px; }
 #touch #t-fire { right: calc(var(--r) + 116px); bottom: var(--b); width: 80px; height: 80px; }
 #touch #t-light { right: calc(var(--r) + 2px); bottom: calc(var(--b) + 114px); width: 68px; height: 68px; }
 #touch #t-load { right: calc(var(--r) + 82px); bottom: calc(var(--b) + 106px); width: 68px; height: 68px; }
@@ -32,7 +33,7 @@ const CSS = `
 const R = 46, TAP = 11; // px: throw of the stick; how far a finger may wander and still be a tap
 
 /**
- * look(dx, dy) px, tap(x, y) px, act = { close, fire, load, light, push, take, grab(down), pause }, turned(portrait: bool)
+ * look(dx, dy) px, tap(x, y) px, act = { go, close, fire, load, light, push, take, grab(down), pause }, turned(portrait: bool)
  * Returns { move: {x, y}, hold, playing(bool), update(state) }.
  */
 export function createMobile({ canvas, look, tap, act, turned }) {
@@ -45,7 +46,7 @@ export function createMobile({ canvas, look, tap, act, turned }) {
   /** One button of the lift: picture and word engraved in it. b.name.textContent / innerHTML changes the word. */
   const key = (id, d, pic, text, o = {}) => { const e = el('div', id, 'b ' + (o.cls || '')), w = el('i', '', 'w', '', e); let c = null; const paint = (t) => { const L = t.split('<br>').filter(Boolean); w.textContent = L.join(' '); if (c) c.remove(); c = pushButton(d, { pic, lines: L, ...o }); e.prepend(c); }; e.name = { set textContent(t) { paint(t); }, set innerHTML(t) { paint(t); } }; paint(text); return e; };
   const B = { close: key('t-close', 52, 'close', 'CLOSE', { cap: '#a62a1a', ring: '#c8a040', big: 2, font: '5x7' }), fire: key('t-fire', 40, 'aim', 'FIRE', { cap: '#3a3c34' }), load: key('t-load', 34, 'drum', 'OPEN'), light: key('t-light', 34, 'torch', 'LIGHT'),
-    push: key('t-push', 34, 'hand', 'PUSH'), take: key('t-take', 40, 'take', 'TAKE'), grab: key('t-grab', 30, 'drag', 'HOLD: DRAG<br>THE BODY', { cap: '#6a4a18', w: 88, cls: 'amber' }), pause: key('t-pause', 23, 'pause', '', { cap: '#2c2c26' }) };
+    push: key('t-push', 34, 'hand', 'PUSH'), take: key('t-take', 40, 'take', 'TAKE'), grab: key('t-grab', 30, 'drag', 'HOLD: DRAG<br>THE BODY', { cap: '#6a4a18', w: 88, cls: 'amber' }), go: key('t-go', 46, 'walk', 'PLAY', { cap: '#a62a1a', ring: '#c8a040', big: 2, font: '5x7' }), pause: key('t-pause', 23, 'pause', '', { cap: '#2c2c26' }) };
   const bar = el('span', '', 'bar', '<i></i>', B.light).firstChild;
   const mult = el('div', 't-mult'), led = pix('x1', { k: 3, color: '#ff9a3c' }); mult.append(led); let es = null;
   const dot = document.getElementById('t-dot');
@@ -85,7 +86,7 @@ export function createMobile({ canvas, look, tap, act, turned }) {
       b.classList.add('down'); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, far: 99, t: 0, btn: b, up }); down(); });
   }
   button(B.close, () => { m.hold = true; act.close(); }, () => { m.hold = false; });
-  button(B.fire, act.fire); button(B.load, act.load); button(B.light, act.light); button(B.push, act.push); button(B.take, act.take); button(B.pause, act.pause);
+  button(B.go, () => {}, act.go); button(B.fire, act.fire); button(B.load, act.load); button(B.light, act.light); button(B.push, act.push); button(B.take, act.take); button(B.pause, act.pause);
   button(B.grab, () => act.grab(true), () => act.grab(false));
   // no zooming, scrolling, long-press menus or double-tap zoom while playing
   for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, stop, { passive: false });
@@ -118,10 +119,11 @@ export function createMobile({ canvas, look, tap, act, turned }) {
     /** Every frame. s: { menu, gun, open, torch, charge, lit, body, held, person, jam } */
     update(s) {
       if (s.menu !== menuUp) { menuUp = s.menu; drop(); }
-      const key = [s.menu, s.gun, s.open, s.torch, Math.round(s.charge * 20), s.lit, s.body, s.held, s.person, s.take, s.jam, s.mult, s.es].join(); if (key === last) return; last = key;
+      const key = [s.menu, s.gun, s.open, s.torch, Math.round(s.charge * 20), s.lit, s.body, s.held, s.person, s.take, s.jam, s.mult, s.es, s.hub].join(); if (key === last) return; last = key;
       const on = !s.menu; stick.style.display = on ? '' : 'none';
-      show(B.close, on); show(B.pause, on); show(B.fire, on && s.gun); show(B.load, on && s.gun); show(B.light, on && s.torch); show(B.push, on && s.person && !s.body); show(B.grab, on && (s.body || s.held)); show(B.take, on && s.take); show(dot, on && s.gun);
+      show(B.close, on && !s.hub); show(B.go, on && s.hub); show(B.pause, on); show(B.fire, on && s.gun); show(B.load, on && s.gun); show(B.light, on && s.torch); show(B.push, on && s.person && !s.body); show(B.grab, on && (s.body || s.held)); show(B.take, on && s.take); show(dot, on && s.gun);
       show(mult, on && s.mult > 1); if (s.mult > 1) led.write('x' + s.mult); const T = (a, b) => (s.es ? b : a);
+      if (s.hub && B.go.night !== s.hub + s.es) { B.go.night = s.hub + s.es; B.go.name.innerHTML = T('PLAY', 'JUGAR'); }
       if (es !== s.es) { es = s.es; B.fire.name.textContent = T('FIRE', 'TIRAR'); B.push.name.textContent = T('PUSH', 'EMPUJA'); B.light.name.textContent = T('LIGHT', 'LUZ'); turn.lastChild.nodeValue = T('SIDEWAYS', 'DE LADO'); turn.childNodes[1].nodeValue = T('TURN YOUR PHONE', 'PON TU CEL'); }
       if (s.take) { B.take.name.innerHTML = { take: T('TAKE', 'QUITAR'), give: T('GIVE<br>BACK', 'DEVOLVER'), wear: T('WEAR IT', 'PONER-<br>MELA'), hat: T('HAT OFF', 'QUITAR-<br>MELA'), drop: T('THROW', 'AVENTAR') }[s.take]; B.take.classList.toggle('amber', s.take === 'give'); }
       B.close.name.innerHTML = s.jam ? T('HOLD!', 'EMPUJA') : T('CLOSE', 'CERRAR'); B.close.classList.toggle('pulse', !!s.jam); B.load.name.textContent = s.open ? T('SHUT', 'LISTA') : T('LOAD', 'CARGAR'); B.load.classList.toggle('amber', !!s.open);

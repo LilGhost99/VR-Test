@@ -77,3 +77,4 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 - `shop.py`: pay, the stall, trying on and buying clothes, storage, phone pages.
 
 - `reset.py`: SETTINGS > START FROM ZERO (asks once, wipes the `dlii-` keys, reloads; PLAY shows the arrival again).
+- `hub.py`: the courtyard as the first screen: clock, mirror, walking into the elevator, quick button, menu, hints, happenings, phones, and the page as a player opens it.
