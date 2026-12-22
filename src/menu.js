@@ -397,18 +397,18 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   function buildGameOver() {
     const h = 1.02;
     addBackground(h);
-    addTitle('YOU LET IT IN', 0.37, 0.12, '#d01010');
+    addTitle(data.title || 'YOU LET IT IN', 0.37, 0.12, '#d01010');
     addText([
       { text: `${spanish() ? 'Piso' : 'Floor'} ${data.floor ?? '?'}   —   ${data.name || 'It'}`, size: 0.036, color: '#e8e0c8' },
     ], 0.235, 0.07);
     // hint box
-    if (dom) dom.box('WHAT GAVE IT AWAY', data.hint || 'It was not human.');
+    if (dom) dom.box(data.why || 'WHAT GAVE IT AWAY', data.hint || 'It was not human.');
     const hint = dom ? null : canvasPlane(W - 0.14, 0.13, (g, cw, ch) => {
       g.fillStyle = 'rgba(80,10,0,0.55)'; g.fillRect(0, 0, cw, ch);
       g.strokeStyle = '#ff8a1e'; g.lineWidth = 3; g.strokeRect(2, 2, cw - 4, ch - 4);
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      fitFont(g, 'WHAT GAVE IT AWAY', Math.round(0.022 * PX), cw * 0.9);
-      g.fillStyle = '#c9a080'; g.fillText('WHAT GAVE IT AWAY', cw / 2, ch * 0.27);
+      fitFont(g, data.why || 'WHAT GAVE IT AWAY', Math.round(0.022 * PX), cw * 0.9);
+      g.fillStyle = '#c9a080'; g.fillText(data.why || 'WHAT GAVE IT AWAY', cw / 2, ch * 0.27);
       const t = data.hint || 'It was not human.';
       fitFont(g, t, Math.round(0.034 * PX), cw * 0.93);
       g.fillStyle = '#ffb060'; g.shadowColor = '#ff4000'; g.shadowBlur = 10;
@@ -421,7 +421,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('MAIN MENU', -0.255, act('title'), { w: 0.5, x: 0.28 });
     if (dom) return;
     // data.tip: what the flashlight showed (or would have shown)
-    addText([data.tip ? { text: data.tip, size: 0.025, color: '#c9a080', bold: false } : { text: 'It is still in the elevator with you.', size: 0.02, color: '#5a1a1a', bold: false }], -0.42, 0.05);
+    addText([data.tip ? { text: data.tip, size: 0.025, color: '#c9a080', bold: false } : { text: data.title ? ' ' : 'It is still in the elevator with you.', size: 0.02, color: '#5a1a1a', bold: false }], -0.42, 0.05);
   }
 
   function buildWin() {

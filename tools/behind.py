@@ -32,7 +32,7 @@ async def main():
         def check(n, c, i=''):
             print('PASS' if c else 'FAIL', n, i, flush=True); bad.append(n) if not c else None
         pg = await page(); ev = pg.evaluate
-        r = await ev('''() => { const { g } = EV, q = { n: 0, bad: 0 }; g.start({ night: 4 }); g.features.events = ['phone', 'behind']; g.features.eventCount = 2; for (let s = 1; s < 80; s++) { g.seed = s * 7919; g.buildSchedule(); g.schedule.forEach((e, i) => { if (e.event === 'behind') { q.n++; if (e.dark || i < 3 || !(e.to > 1)) q.bad++; } }); } return q; }''')
+        r = await ev('''() => { const { g } = EV, q = { n: 0, bad: 0 }; g.start({ night: 4 }); g.features.events = ['phone', 'behind']; g.features.eventCount = 2; g.features.fresh = ['behind']; for (let s = 1; s < 80; s++) { g.seed = s * 7919; g.buildSchedule(); g.schedule.forEach((e, i) => { if (e.event === 'behind') { q.n++; if (e.dark || i < 3 || !(e.to > 1)) q.bad++; } }); } return q; }''')
         check('planned once a night, never after a dark floor', r['n'] >= 70 and not r['bad'], r)
         # ---- doing nothing is right
         r = await ev('''() => { const { g, E } = EV, out = []; for (const s of [3, 8, 21, 34]) { EV.ride(s, { visitor: '*human' }); const o = { }, p0 = g.score.points, s0 = g.stateT; let t = 0, w = 0, inOff = 0; const nv = DBG.elev.glass;

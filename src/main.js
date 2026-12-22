@@ -1806,7 +1806,7 @@ const game = {
 
   update(dt) {
     this.dtLast = dt;
-    steal.before(); events.before(); touch.before(); // (the last overlay on is the first one off)
+    events.before(); steal.before(); touch.before(); // (the last overlay on is the first one off)
     audio.tickLater(dt); // game-time sound timers (not called while paused)
     this.t += dt; this.stateT += this.state === 'descending' ? dt * events.rate : dt; // (an event can hold the cabin between floors)
     // doors

@@ -63,3 +63,5 @@ Run `full.py`, `slam.py`, `continuity.py` and `leak.py` after any change to `src
 `score.py` (points, streak, first-night lessons, challenge link on a second device, Spanish phone pages in `out/es_*.png`): `ALL PASS`.
 
 `shoot.py` (shooting every monster far away, waiting and stepping in; closing and jammed doors, shut glass, people, impostors): `ALL PASS`. `FROM=13` for only the last monsters, `shots` for pictures.
+
+One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py`; `steal.py` for taking things. All end in `ALL PASS`.

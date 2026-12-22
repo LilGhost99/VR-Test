@@ -34,13 +34,13 @@ export const NIGHTS = [
     features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'two', 'mirror'], fresh: ['mirror'], eventCount: 3 } },
   { n: 5, name: ['The doors', 'Las puertas'], sub: '12:00 AM', line: 'They are getting stronger.', es: 'Cada vez son mas fuertes.',
     intro: ['The doors jam now and then.', 'Push them shut. Do not let go.'], introEs: ['A veces la puerta se atora.', 'Empuja. No la sueltes.'],
-    features: { stops: 14, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'two', 'mirror', 'door', 'copy'], fresh: ['door', 'copy'], eventCount: 4 } },
+    features: { stops: 14, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'two', 'mirror', 'door', 'copy'], fresh: ['copy', 'door'], eventCount: 3 } },
   { n: 6, name: ['The roof', 'El techo'], sub: '12:00 AM', line: 'Not everything uses the doors.', es: 'No todo entra por la puerta.',
     intro: ['There is a hatch above you.', 'If it opens, pull the chain.', 'And do as the phone says.'], introEs: ['Arriba hay una trampilla.', 'Si se abre, jala la cadena.', 'Y haz lo que diga el telefono.'],
-    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'two', 'mirror', 'door', 'copy', 'roof', 'behind'], fresh: ['roof', 'behind'], eventCount: 5 } },
+    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'two', 'mirror', 'door', 'copy', 'roof', 'behind'], fresh: ['roof', 'behind'], eventCount: 4 } },
   { n: 7, name: ['Everything', 'Todo junto'], sub: '12:00 AM', line: 'Everything at once.', es: 'Todo al mismo tiempo.',
     intro: ['The fuses are old. So is the cable.', 'Spares on the back wall.', 'Red lever: emergency brake.'], introEs: ['Los fusibles y el cable: viejos.', 'Hay repuestos en la pared.', 'Palanca roja: freno.'],
-    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'two', 'mirror', 'door', 'copy', 'roof', 'behind', 'fuse', 'cable'], fresh: ['fuse', 'cable'], eventCount: 6 } },
+    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['phone', 'two', 'mirror', 'door', 'copy', 'roof', 'behind', 'fuse', 'cable'], fresh: ['fuse', 'cable'], eventCount: 5 } },
 ];
 
 export function clampNight(n) {

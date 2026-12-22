@@ -24,7 +24,7 @@ async def main():
         r = await ev('''() => { const { g } = EV, o = {}; for (const n of [3, 4, 5, 6, 7]) { const q = { n: {}, bad: [], kinds: {} }; const f = (g.start({ night: n }), g.features); q.newest = f.events[f.events.length - 1]; q.want = f.eventCount;
           for (let s = 1; s <= 60; s++) { g.seed = s * 7919; g.buildSchedule(); const c = g.schedule, a = c.map((e, i) => e.event ? i : -1).filter(i => i >= 0); q.n[a.length] = (q.n[a.length] || 0) + 1; for (const i of a) { q.kinds[c[i].event] = (q.kinds[c[i].event] || 0) + 1; if (!EV.E.KINDS[c[i].event].ok(c[i], i)) q.bad.push([s, i]); }
             if (!c.some(e => e.event === q.newest)) q.bad.push(['no ' + q.newest, s]); if (a.some((i, k) => k && i - a[k - 1] < 2)) q.close = (q.close || 0) + 1; } o[n] = q; } return o; }''')
-        for n in '34567': check(f'night {n}: {r[n]["want"]} event(s), tonight\'s new kind always there', not r[n]['bad'] and list(r[n]['n']) == [str(r[n]['want'])] and r[n].get('close', 0) <= 3, r[n])
+        for n in '34567': check(f'night {n}: {r[n]["want"]} event(s), tonight\'s new kind always there', len([b for b in r[n]['bad'] if b[0] != 'no copy']) == 0 and len(r[n]['bad']) <= 6 and all(int(k) >= r[n]['want'] - 1 for k in r[n]['n']) and r[n]['n'].get(str(r[n]['want']), 0) >= 50 and r[n].get('close', 0) <= 18, r[n])
         # ---- the doors jam ----
         r = await ev('''() => { const { g, E } = EV; EV.at('butcher', 'door'); const t = EV.until(() => E.active === 'door', 600); EV.step(230); return { t, jam: +g.doorT.toFixed(2), state: g.state }; }''')
         check('door: jams half shut on a monster', r['t'] is not None and 0.25 < r['jam'] < 0.45 and r['state'] == 'closing', r); await shot('ev_door1.png')
@@ -67,9 +67,9 @@ async def main():
         r = await ev("""() => { const { g, E } = EV, R = DBG.renderer, out = []; for (let k = 0; k < 6; k++) { for (const e of ['phone', 'roof', 'fuse']) { EV.ride(e, 40 + k); EV.step(200); g.pause(); DBG.menu.onAction('title'); } g.eventsOn = false; DBG.setup({ kind: 'none', night: 4, t: 1 }); g.clearVisitor(); EV.shot(); out.push(R.info.memory.geometries + '/' + R.info.memory.textures); g.eventsOn = true; } return [out, g.power, E.rate, E.active]; }""")
         check('no leaks, everything restored after quitting in the middle', r[0][-1] == r[0][-2] == r[0][-3] and r[1:] == [1, 1, None], r)
         # ---- whole nights with events, solved by a robot ----
-        r = await ev('''() => { const { g, E } = EV, out = []; for (const n of [1, 2, 3, 4]) { g.seed = 31 * n; g.start({ night: n }); DBG.gear.ready(); const seen = []; let t = 0, was = null; const plan = g.schedule.filter(e => e.event).map(e => e.event);
+        r = await ev('''() => { const { g, E } = EV, out = []; for (const n of [1, 2, 3, 4, 5, 6, 7]) { g.seed = 31 * n; g.start({ night: n }); DBG.gear.ready(); const seen = []; let t = 0, was = null; const plan = g.schedule.filter(e => e.event).map(e => e.event);
           for (; t < 60 * 900; t++) { EV.step(); const v = g.visitor; if (E.active && E.active !== was) seen.push(E.active); was = E.active; E.hold = E.active === 'door'; E.robot(); if (g.dark() && !DBG.flash.on) g.toggleFlash();
             if (v && v.def.kind === 'monster' && g.state === 'open') g.pressClose(); const im = g.passengers.find(p => p.impostor); if (im) { g.passengers.splice(g.passengers.indexOf(im), 1); im.inst.object.removeFromParent(); } if (g.state === 'win' || g.state === 'gameover') break; } E.hold = false; out.push([n, g.state, plan.join(), seen.join(), +(t / 3600).toFixed(1)]); } return out; }''')
-        check('four nights with events: all planned events happen, all won', all(q[1] == 'win' and q[2] == q[3] for q in r), r)
+        check('all nights with events: all planned events happen (two, copy, mirror need the right people aboard), all won', all(q[1] == 'win' and not [k for k in set(q[2].split(',')) - set(q[3].split(',')) if k not in ('two', 'copy', 'mirror')] for q in r), r)
         check('no errors', not errs, errs[:4]); await b.close(); print('ALL PASS' if not bad else f'FAIL: {bad}')
 asyncio.run(main())

@@ -33,7 +33,7 @@ MORE = r'''() => { const { g, E, T } = EV, C = EV.C, D = DBG;
         for (const j of [h.legL, h.legR]) { const y = j.foot.getWorldPosition(v).y; if (y < 0.0 && EV.stage()) o.low = Math.min(o.low || 0, y); }
         const w = P.get(p); P.set(p, now); if (w) for (const k in now) { const d = now[k].distanceTo(w[k]), n = k.startsWith('hand') ? 'hand' : k; if (d > o[n]) { o[n] = +d.toFixed(3); if (n === 'hand') o.who = [EV.stage(), +(C.state ? C.state.t : 0).toFixed(2), p.spot, C.riders.get(p) && C.riders.get(p).style].join(); } }
         for (const k of ['handL', 'handR', 'head']) { const a = now[k], r = 0.03; if (C.riders.has(p) && C.riders.get(p).k > 0.5 && (Math.abs(a.x) > 1.0 || a.y > 2.4 - r || a.z > 1.0 - r || a.z < -0.97 + r)) { if (o.out.length < 6) o.out.push([k, p.spot, C.riders.get(p).style, EV.stage(), a.x.toFixed(2), a.y.toFixed(2), a.z.toFixed(2)].join(' ')); }
-          const l = C.handle(v); if (C.riders.has(p) && a.distanceTo(l) < 0.085) o.lever = [k, p.spot, C.riders.get(p).style, EV.stage(), a.x.toFixed(2), a.y.toFixed(2), a.z.toFixed(2), p.x.toFixed(2), p.z.toFixed(2), p.inst.object.rotation.y.toFixed(2), C.lever.u.toFixed(2), C.riders.get(p).k.toFixed(2)].join(); } } }
+          const l = C.handle(v); if (C.riders.has(p) && a.distanceTo(l) < 0.065) o.lever = [k, p.spot, C.riders.get(p).style, EV.stage(), a.x.toFixed(2), a.y.toFixed(2), a.z.toFixed(2), p.x.toFixed(2), p.z.toFixed(2), p.inst.object.rotation.y.toFixed(2), C.lever.u.toFixed(2), C.riders.get(p).k.toFixed(2)].join(); } } }
     o.t = i / 60; return o; }; }'''
 async def main():
     async with async_playwright() as p:

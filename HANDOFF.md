@@ -39,6 +39,10 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Phone first screen: `home()` in phonemenu.js (logo, PLAY, nights as lift buttons) over the live cabin (`openLobby` / `updateLobby` in main.js: a monster closer at every blackout; `shiftView` moves the doors to the right). Phones skip the landing page.
    AGREED NEXT, each on its own night: whoever you left behind comes back; the copy (two identical people); "don't look back"; then odd floors, night of the day, contracts, basement for double points.
 10. [DONE, untested on devices] Shooting what is at the doors (`shotVisitor`, `updateHurt` in main.js; `door.shot` in events.js; test `tools/shoot.py`): a monster is thrown back 1.7 m, stunned ~2 s, then slower (`v.weak`), each further hit does less, it never dies. A person in the hall dies (points, streak), an impostor is caught. Shut glass only cracks. 2 spare rounds on night 2, 3 later. No hint may say "shoot" before the player has: it would tell who is a monster.
+11. [DONE, untested on devices] Five new events and taking things. Events with their own file: `src/ev/*.js` (`create(ctx)`, see the KINDS comment in events.js; NOTES and tuning at the top of each file; one test per kind in tools/): `two` (night 3), `mirror` (4), `copy` (5), `behind` = don't look back (6), `cable` + emergency brake (7). `features.fresh` = tonight's new kinds, always planned. `two`, `copy`, `mirror` need the right people aboard: they move to a later stop or are skipped.
+   `src/steal.js`: take hats, bags, glasses... from passengers and bodies (VR grip, PC X, phone button); finds, clues about impostors, owners want it back.
+   Overlays on people come off in this order each frame: events.before, steal.before, touch.before.
+   Open: passengers getting off can brush half-open doors; whoever boards moves 10 cm in one frame; comfort of `behind`'s face (18 cm) to be judged on the Quest.
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

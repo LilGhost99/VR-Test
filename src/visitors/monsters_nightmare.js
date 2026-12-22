@@ -426,8 +426,8 @@ monster({
         }
         mv.apply();
         if (mv.stepped) audio.step(h.root.position, s.phase === 'rejected' ? 1 : 0.45);
-        const run = s.phase === 'rejected' ? clamp(mv.v / 3, 0, 1) : 0;
-        const near = s.phase === 'rejected' ? mv.near(0.5) : 0;
+        const run = s.phase === 'rejected' ? clamp(mv.v / 3, 0, 1) || 0 : 0; // (|| 0: the first moments after being shut out have no speed yet)
+        const near = s.phase === 'rejected' ? mv.near(0.5) || 0 : 0;
         // --- body ---
         restPose(h);
         const walkAmt = clamp(mv.v / 1.05, 0, 1.4) * (1 - near);
