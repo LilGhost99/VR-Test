@@ -30,7 +30,7 @@ import { create as evCable } from './ev/cable.js';
 import { create as evGhosts } from './ev/ghosts.js';
 import { create as evDespair } from './ev/despair.js';
 
-export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self'];
+export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'cuatas'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -383,7 +383,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       const r = makeRng((seed ^ 0x6a05) >>> 0); for (let i = 0; i < 5; i++) r();
       for (const k of features.ghosts || []) { const c = schedule.filter((e, i) => KINDS[k].ok(e, i) && !e.event && !e.kept);
         if (!c.length && k !== 'peek' && schedule.filter((e) => e.kind === 'monster').length > 3) { const m = schedule.filter((e, i) => i >= 2 && i < schedule.length - 1 && e.kind === 'monster' && !e.event && !e.dark && !e.kept), e = m[Math.floor(r() * m.length)]; if (e) { e.kind = 'empty'; e.def = null; e.impostor = false; c.push(e); } } // (they need nobody there)
-        if (c.length) { const e = c[Math.floor(r() * c.length)]; e.event = k; e.extra = true; } }
+        if (c.length) { const e = c[Math.floor(r() * c.length)]; e.event = k; e.extra = true; if (KINDS[k].plant) KINDS[k].plant(e, schedule); } }
     },
     /** Besides tonight's events the doors may jam on any monster (features.jam: how often). It is just an old elevator. */
     jams(schedule, features, seed) {

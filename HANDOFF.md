@@ -57,7 +57,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
 14. [DONE, untested on devices] The main character and three apparitions.
    - `src/player.js`: the night operator (olive shirt, wine vest and cap). `pose()` puts his head, body and arms where yours are; two-bone IK `reachArm()`. NOTE armL of a humanoid is on ITS RIGHT when it faces +Z. The mirror draws him (`poseYou()` in ev/mirror.js); on PC he holds a simple revolver prop.
    - `src/ev/ghosts.js`: `peek` (half a face at a room door), `line` (five backs), `self` (another elevator with you in it). They never attack. `features.ghosts` in progress.js, `events.ghosts()`; also in DEV > EVENTS. `line` and `self` need an empty floor and make one if the night has none. Drawn through `KINDS.mirror.double()`.
-   - Test: tools/ghosts.py. Agreed as ideas, NOT started: the bride, the one on the ceiling, the child of the party, the gurney, the mimic.
+   - Test: tools/ghosts.py. Bride, party child and mimic: done (see 17). Ideas NOT started: the one on the ceiling, the gurney.
 15. [DONE, untested on devices] Josh: "a beautiful courtyard when you get out, with leaderboards".
    - `src/patio.js` rewritten: the courtyard of an old Mexican house before dawn. Built ONCE, light painted into vertex colours (`shine()`, `LAMPS`), kept in `K`; `buildPatio()` only makes a new parent. `solids` (what you walk into), `spots` (where the people you saved stand), `live` (sounds, board) from `game.win()`. Walking through the gate opens the win page. Fog there: `theme.haze`.
    - `src/records.js` (localStorage `dlii-board`, `dlii-name`; three letters; a friend's score from a challenge link, `&w=ABC`) and `src/board.js` (the board: point, touch, click, tap). RECORDS page in menu.js for panel and phone.
@@ -80,6 +80,11 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
     - Intro: in VR you can look everywhere, so every shot is closed all round. `avenue()` (arrival.js) is the street in front of the hotel, both ways and the other side; the taxi has a block behind it; `fogged()` makes lights and signs sink into the fog. Look at it with a 95 degree view in four directions after any change.
     - Phone interface (Josh did not want it to look like a new app): the stationery and hardware of the hotel, 1978, in the game's pixels. `src/paper.js` draws it all (pixel lettering with accents `pix`/`letters`, 13x13 pictures, paper, metal, key tags, lift buttons, rubber stamps). `src/phonemenu.js`: time card (home), forms (end of a night), register, label holders (settings; the left third goes back one), embossed tape (buttons), door hanger (pause). `src/mobile.js`: lift push buttons. Look at 874x402 with safe areas of 62 px, 667x331 and 568x320; `SIZE=568x320 python3 tools/phone.py`.
     - Planned next, not started: manager's calls and the previous operator's notes, night 7 and three endings.
+17. [DONE, untested on devices] Josh: "monsters and floors; the twins appear and the room fills with blood".
+    - Floors `burnt`, `chapel`, `nursery`, `cantina`: THEMES in corridor.js, furniture (F, DRESS, ROOMS) in hall.js.
+    - Monsters `novia` (The Bride), `nino` (The Birthday Child), `imitador` (The Mimic: copies your head 0.28 s later, `inst.mimic`): src/visitors/monsters_feast.js.
+    - Event `cuatas` (src/ev/cuatas.js, numbers in `FLOOD`, nights 5-7, hooked in by ghosts.js with `through: true` because it goes on after the doors shut): two girls in communion dresses come nearer at every blackout, the rooms burst, the hall floods. CLOSE and it leaks in and drains; leave it open about nine seconds and you drown. They are OUR characters: do not make them look like the film's.
+    - Test: tools/cuatas.py.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

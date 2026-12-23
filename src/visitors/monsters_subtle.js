@@ -796,3 +796,5 @@ monster({
     };
   },
 });
+
+export { css, clamp, smooth, damp, px, paint, openMouth, tornCheeks, voidEyes, bloodTears, makeMaw, makeGlints, makeClaws, rig, handsOnGlass, resetPose, wrap, scareClock, merged, tint, WIN_X, INK, BONE, SOCKET, OXBLOOD, OXDARK, BRUISE };

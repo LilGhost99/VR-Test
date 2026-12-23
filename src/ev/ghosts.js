@@ -1,6 +1,7 @@
 // Apparitions: things that are there, frighten, and do nothing. Kinds of event (see events.js KINDS and HANDOFF.md), planned by events.ghosts().
 //   peek  a door down the hall opens by itself; half a face looks round the frame. Look at it and it is gone. (On any floor: it says nothing about who is coming.)
 //   line  an empty floor: five people with their backs to you. The light goes, and all the heads have turned round.
+//   cuatas  the sisters and the flood: ev/cuatas.js.
 //   self  an empty floor: another elevator opens at the end of the hall, and you are in it. It does what you do. For a while.
 // Everybody here is drawn through mirror.js's stand-ins: two or three draw calls a person.
 import * as THREE from 'three';
@@ -10,6 +11,7 @@ import { makeRng, flat, canvasTex, PAL } from '../psx.js';
 import { makePlayer, reachArm } from '../player.js';
 import { Paint } from '../hall.js';
 import { audio } from '../audio.js';
+import { cuatas } from './cuatas.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 export const GHOST = { peekIn: 1, peekStay: 6, lineTurn: 2.2, plane: -4.9, copy: 4.6 };
@@ -38,14 +40,14 @@ export function create(ctx, K) { // K: KINDS (the mirror's stand-ins)
   const hall = () => game.corridor && game.corridor.life && game.corridor.life.rooms.length;
   /** All of them share this: which storey, tidy up when it is gone. */
   let S = null;
-  const kind = (def) => ({ when: 'stop', ready: (e) => !e.dark && game.state === 'opening' && game.doorT < 0.1 && !!hall(), end() { if (S) { lights(1); S.done = true; } }, reset() { drop(); }, ...def,
+  const kind = (def) => ({ when: 'stop', ready: (e) => !e.dark && game.state === 'opening' && game.doorT < 0.1 && !!hall(), end() { if (S) { lights(1); S.done = true; if (def.over) def.over(S); } }, reset() { drop(); }, ...def,
     begin(e) { drop(); at = game.corridor; S = { t: 0, rng: makeRng((e.seed ^ 0x6057) >>> 0), stage: 0, k: 0, who: def.name }; for (let i = 0; i < 5; i++) S.rng(); def.begin(S); },
-    update(dt) { if (!S || S.done || game.corridor !== at || leaving()) return true; S.t += dt; see(); return !!def.update(S, dt); },
+    update(dt) { if (!S || S.done || game.corridor !== at || (!def.through && leaving())) return true; S.t += dt; see(); return !!def.update(S, dt); },
     /** Shots go through. It does not like them, though. */
     shoot() { if (S) S.shot = true; return false; },
     frame(dt) { if (S && S.who === def.name && (game.corridor !== at || (S.done && (!at.group.visible || cast.every((D) => !D.on))) || ['intro', 'win', 'gameover'].includes(game.state))) drop(); },
     robot() {} , get scene() { return S; }, get cast() { return cast; } });
-  function drop() { if (at && at === game.corridor) lights(1); clear(); S = null; }
+  function drop() { if (S && S.free) S.free(); if (at && at === game.corridor) lights(1); clear(); S = null; }
 
   // ================================================================ half a face at a door
   const peek = kind({ name: 'peek',
@@ -135,5 +137,6 @@ export function create(ctx, K) { // K: KINDS (the mirror's stand-ins)
       }
       vis(true); return false;
     } });
-  return { peek, line, self };
+  const flood = cuatas({ ctx, kind, add, vis, lights, open, snd, sfx, eye, dir, at: () => at });
+  return { peek, line, self, cuatas: flood };
 }

@@ -107,6 +107,10 @@ export const THEMES = {
   morgue: { wall: 0x7c8882, lower: 0x5c6a66, floor: 'tile', ceilH: 2.8, doorTint: 0x525c58, light: 0xb8dcd4, fog: 0x141a1a },
   flood: { wall: 0x5c6652, lower: 0x37402f, floor: 'wetConcrete', ceilH: 2.8, doorTint: 0x3e4034, light: 0xa8c8a0, fog: 0x121a14, pipes: true },
   party: { wall: 0x8c7a66, lower: 'wood', floor: 'wetConcrete', ceilH: 2.7, doorTint: 0x5a3428, light: 0xe0c898, fog: 0x1c1712 },
+  burnt: { wall: 0x3c362d, lower: 0x1f1b16, floor: 'wetConcrete', ceilH: 2.8, doorTint: 0x2a211a, light: 0xd88448, fog: 0x150f0b, pipes: true }, // (what the fire of 1957 left)
+  chapel: { wall: 0x8c8574, lower: 'wood', floor: 'tile', ceilH: 2.9, doorTint: 0x4a2c1c, light: 0xe8c890, fog: 0x1a1511 },
+  nursery: { wall: 0x8a8878, lower: 0x6c4a48, floor: 'carpet', ceilH: 2.7, doorTint: 0x7a6a58, light: 0xe6d0b2, fog: 0x1a1614 },
+  cantina: { wall: 0x66745f, lower: 0x6a2c22, floor: 'tile', ceilH: 2.8, doorTint: 0x5a3018, light: 0xe2b060, fog: 0x19140d },
 };
 for (const k of Object.keys(THEMES)) THEMES[k].name = k;
 
