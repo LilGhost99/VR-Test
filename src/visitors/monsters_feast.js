@@ -44,8 +44,8 @@ human({
   build(ctx) {
     const { rng } = ctx, h = ctx.makeHumanoid(bride(rng, rng.pick(SKINS))), B = bridal(ctx, h), life = faceLife(h, rng), nerves = rng.range(1.1, 1.9);
     return { object: h.root, h, speed: rng.range(0.85, 1.0), waitTime: 3.0,
-      update(dt, s) { life.update(dt); const inside = s.phase === 'inside'; B.train.visible = !inside; B.hold(1); h.torso.rotation.x += Math.sin(s.t * 2.1) * 0.012; B.veil.rotation.x = Math.sin(s.t * 2.1 + 0.6) * 0.035; // (it moves with her breath)
-        if (s.phase === 'wait' || inside) { h.head.rotation.y += Math.sin(s.t * nerves) * 0.22; h.head.rotation.x += 0.05; } B.gown.rotation.z = Math.sin(s.walkPhase || 0) * 0.02; } };
+      update(dt, s) { life.update(dt); const inside = s.phase === 'inside'; B.train.visible = !inside; B.hold(1); B.veil.rotation.x = Math.sin(s.t * 2.1 + 0.6) * 0.035; // (it moves with her breath)
+        if (s.phase === 'wait') { h.head.rotation.y = Math.sin(s.t * nerves) * 0.22; h.head.rotation.x = 0.05; } /* set, never added: nothing puts it back */ B.gown.rotation.z = Math.sin(s.walkPhase || 0) * 0.02; } };
   },
 });
 human({

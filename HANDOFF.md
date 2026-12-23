@@ -90,6 +90,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
     - Phase `turn` (main.js updateVisitor): a monster with `inst.turns` (seconds), `inst.m` (0 person .. 1 not) and `inst.style` transforms where it stands. novia, nino and imitador do; each run they also have a random `tell` (with its own `inst.hint`) and may or may not show themselves while waiting (`own`). NEXT if Josh likes it: the other monsters.
     - `src/shift.js`: the hall turns with them (altar, party, flip, blood, burn, doors); 70% their own, else any. Everything is put back by `drop()`. Never plays for people.
     - Human lookalikes so that a gown or a hat proves nothing: `recien-casada`, `festejado` (monsters_feast.js). Test: tools/dud.py.
+19. [DONE] Josh: "after the third night fewer instructions on screen, they take the space away from the scare". `TEXT_NIGHTS` (3) in events.js: from night 4 `say`/`ahead`/`tip` show nothing, unless `voice` (somebody says it, or you read it on a found thing) or it is the first time in your life that one of `FIRST` (fuse, roof, cable, behind, still) happens (localStorage `dlii-told`). New text: decide which of the two it is. The card at the start of a night stays. Test: tools/quiet.py.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

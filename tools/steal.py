@@ -30,7 +30,7 @@ window.ST = (() => {
   S.grip = (side, on) => { TT.S[side].gamepad.buttons[1].value = on ? 1 : 0; };
   S.meshes = (o) => { let n = 0; o.traverse((m) => { if (m.isMesh) { let v = true; for (let q = m; q; q = q.parent) v = v && q.visible; if (v) n++; } }); return n; };
   S.said = []; const say0 = DBG.crew.say; DBG.crew.say = (i, x, o) => { S.said.push(x); return say0(i, x, o); };
-  S.tips = []; const tip0 = DBG.events.tip; DBG.events.tip = (x, n) => { S.tips.push(x); return tip0(x, n); };
+  S.tips = []; const tip0 = DBG.events.tip; DBG.events.tip = (x, n, vo) => { S.tips.push(x); return tip0(x, n, vo); };
   return S;
 })(); 1'''
 

@@ -228,7 +228,7 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
       D.p.lerpVectors(D.end, c, off); D.p.y += Math.sin(off * Math.PI) * 0.09;
     }
     D.g.position.copy(D.p); D.g.rotation.set(0.15, Math.atan2(-a.x, -a.z) + (D.kind === 'note' ? 0.15 * Math.sin(D.t * 2) : D.t * 2.4), 0); D.g.scale.setScalar(Math.max(0.01, (D.kind === 'note' ? 1.5 : 2.4) * up * (1 - 0.7 * off)));
-    if (!D.told && D.t > 0.3) { if (events.tip(D.text, 4)) D.told = true; else if (D.t > 1.5) D.t = 1.5; } // (something is going on: it waits to be read)
+    if (!D.told && D.t > 0.3) { if (events.tip(D.text, 4, true)) D.told = true; else if (D.t > 1.5) D.t = 1.5; } // (something is going on: it waits to be read)
     if (off >= 1 && !D.done) {
       D.done = true; if (D.kind === 'round') { gear.ammo.putBack(); gearSfx.round(); } else if (D.kind === 'battery') { flash.charge = flash.charge + STEAL.battery; gearSfx.cylShut(); } else gearSfx.paper(D.p);
       dispose(D.g); drop = null;

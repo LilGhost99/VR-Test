@@ -30,6 +30,7 @@ import { create as evCable } from './ev/cable.js';
 import { create as evGhosts } from './ev/ghosts.js';
 import { create as evDespair } from './ev/despair.js';
 
+export const TEXT_NIGHTS = 3; // from the next night on nobody tells you what to do
 export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'cuatas'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
@@ -43,7 +44,13 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const PW = 172, PH = 24, ptex = canvasTex(PW, PH, () => {});
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.29, 0.18), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   plate.renderOrder = 1400; plate.visible = false; plate.userData.keep = true; scene.add(plate);
-  function say(text, at, rotY = 0, k = 1) {
+  // Orders are for the first three nights: after that a line of text only gives you room to breathe. What stays: anything SOMEBODY says (voice), and
+  // five things nobody could guess, the very first time in your life that they happen (`FIRST`; kept in dlii-told). The game over page still says what to do.
+  const FIRST = ['fuse', 'roof', 'cable', 'behind', 'still']; let lesson = false;
+  const mute = () => game.night > TEXT_NIGHTS && !lesson;
+  const firstTime = (k) => { if (!FIRST.includes(k)) return false; let a = []; try { a = JSON.parse(localStorage.getItem('dlii-told')) || []; } catch (e) { /* private mode */ } if (!Array.isArray(a)) a = []; if (a.includes(k)) return false; try { localStorage.setItem('dlii-told', JSON.stringify([...a, k])); } catch (e) { /* private mode */ } return true; };
+  function say(text, at, rotY = 0, k = 1, voice = false) {
+    if (!voice && mute()) return;
     plate.scale.setScalar(k);
     const g = ptex.image.getContext('2d'); g.clearRect(0, 0, PW, PH);
     const w = Math.min(PW, pixelTextWidth(text) + 14), x0 = Math.round((PW - w) / 2);
@@ -128,9 +135,10 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const root = new THREE.Group(); root.userData.keep = true; elev.group.add(root);
   const world = (o, x = 0, y = 0, z = 0, out = new THREE.Vector3()) => o.localToWorld(out.set(x, y, z));
   /** In front of the eyes, a bit low: where a line of text is read whatever way the player looks. */
-  function ahead(text) {
+  function ahead(text, voice = false) {
+    if (!voice && mute()) return;
     camera.getWorldPosition(v); camera.getWorldDirection(v2); v2.y = 0; if (v2.lengthSq() < 1e-4) v2.set(0, 0, -1); v2.normalize();
-    say(text, new THREE.Vector3(v.x + v2.x * 0.95, v.y - 0.34, v.z + v2.z * 0.95), Math.atan2(-v2.x, -v2.z));
+    say(text, new THREE.Vector3(v.x + v2.x * 0.95, v.y - 0.34, v.z + v2.z * 0.95), Math.atan2(-v2.x, -v2.z), 1, voice);
   }
 
   // ---- phone: right wall, by the doors ----
@@ -236,7 +244,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       } else if (phone.stage === 'talk') {
         if (vr() && phone.side) { const p = hands.palm(phone.side, v); if (p) { handset.position.copy(p); camera.getWorldQuaternion(handset.quaternion); handset.rotateZ(1.2); } }
         const i = Math.floor((phone.t - 0.5) / 1.75);
-        if (i !== phone.line && i >= 0) { phone.line = i; if (i < phone.msg.lines.length) { const s = phone.msg.lines[i]; ahead(s); sfx.voice(world(phoneAt), Math.round(s.length / 3.2), phone.msg.lie); } else phone.stage = 'over'; }
+        if (i !== phone.line && i >= 0) { phone.line = i; if (i < phone.msg.lines.length) { const s = phone.msg.lines[i]; ahead(s, true); sfx.voice(world(phoneAt), Math.round(s.length / 3.2), phone.msg.lie); } else phone.stage = 'over'; }
       }
       if (phone.stage === 'over') { if (handset.parent !== phoneAt) { cradle(); sfx.hook(world(phoneAt), false); } hush(); return events.rate > 0.97; }
       return false;
@@ -396,7 +404,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       events.stop(); const f = (features && features.events) || [], d = game.devRun && game.devRun.events, has = (k) => f.includes(k) || d === k;
       phoneAt.visible = has('phone'); hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); for (const k in OWN) if (KINDS[k].reset) KINDS[k].reset(has(k)); links.reset(); tipT = 0; // from the night they matter
     },
-    stop() { events.rate = 1; if (cur) { const c = cur; cur = null; curK = null; c.end(); } hush(); },
+    stop() { events.rate = 1; if (cur) { const c = cur; cur = null; curK = null; c.end(); } lesson = false; hush(); },
 
     // ---- things to touch: { id, p (world), r } ----
     /** PC click, or a ray + trigger. True when an event took it. */
@@ -428,7 +436,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     /** The doors can't get past this while they are jammed. */
     clampDoor(t) { return door.jam != null ? door.jam : t; },
     /** A line of help in front of the eyes for a few seconds, when nothing else is going on. */
-    tip(text, s = 3.5) { if (cur) return false; ahead(text); tipT = s; return true; },
+    tip(text, s = 3.5, voice = false) { if (cur || (!voice && mute())) return false; ahead(text, voice); tipT = s; return true; },
     get tipping() { return tipT > 0; },
     /** First thing in a frame: poses laid over people come off again. */
     update(dt) {
@@ -438,7 +446,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       if (cur) { if (cur.update(dt)) events.stop(); return; }
       const e = game.entry; if (!e || !e.event || e.eventDone || !game.eventsOn) return;
       const K = KINDS[e.event];
-      if (K && K.ready(e)) { if (tipT > 0) { tipT = 0; hush(); } e.eventDone = true; cur = K; curK = e.event; curE = e; K.begin(e); }
+      if (K && K.ready(e)) { if (tipT > 0) { tipT = 0; hush(); } e.eventDone = true; cur = K; curK = e.event; curE = e; lesson = firstTime(curK); K.begin(e); }
     },
   };
   return events;

@@ -114,7 +114,7 @@ export function create(ctx) {
   const FOG = { usual: ctx.scene.fog.density, two: 0.05 }; let haze = FOG.usual;
   const inside = [];                // came in running: slowing down to a walk
   const quietCrew = () => !ctx.crew || !ctx.crew.on || (game.devRun ? game.devRun.crew === 'none' : game.features.crew === 'off');
-  const talk = (v, text, hold = 1.3) => { if (!quietCrew()) ctx.crew.say(v.inst, text, { mood: 'scared', hold, up: v.z < -1.5 ? 0.22 : 0 }); else { ctx.ahead(text); S.hush = 2.2; } };
+  const talk = (v, text, hold = 1.3) => { if (!quietCrew()) ctx.crew.say(v.inst, text, { mood: 'scared', hold, up: v.z < -1.5 ? 0.22 : 0 }); else { ctx.ahead(text, true); S.hush = 2.2; } };
   const at = (v) => v.inst.object.getWorldPosition(new THREE.Vector3()).setY(1.4);
   const pitchOf = (v) => (v.inst.h ? clamp(1 + (1.02 - v.inst.h.height / 1.72) * 5, 0.9, 1.6) : 1);
   const cadence = (run) => (6.2 + run * 1.5) / Math.max(0.3, run); // main.js: walkPhase += run * cad * dt
