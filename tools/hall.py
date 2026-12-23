@@ -24,7 +24,7 @@ async def main():
             const q = o[d.id] = { jump: 0, early: 0, clip: 0, t: 0, end: '' }; let last = HL.feet(v), n = 0; while (n++ < 60 * 14 && v.phase === 'approach') { HL.step(); const f = HL.feet(v); q.jump = Math.max(q.jump, f.distanceTo(last)); last = f; if (Math.abs(f.x) > 0.95 && Math.abs(f.x) < 1.6 && v.room.k < 0.6) q.early++; if (n % 4 === 0 && v.wrap.visible) { const c = HL.clip(v); if (c > q.clip) { q.clip = c; q.what = HL.what; } } if (g.state === 'open') q.t += 1 / 60; }
             q.end = v.phase; q.x = +last.x.toFixed(2); q.t = +q.t.toFixed(1); q.jump = +q.jump.toFixed(3); q.clip = +q.clip.toFixed(3); } return o; }''')
         no = [k for k, v in r.items() if v is None]; r = {k: v for k, v in r.items() if v}
-        check('all but the five that do not fit use the rooms', sorted(no) == ['butcher', 'crawler', 'spider-arms', 'stare', 'twins'], no)
+        check('all but those that do not fit use the rooms', sorted(no) == sorted(['butcher', 'crawler', 'spider-arms', 'stare', 'twins', 'novia', 'nino', 'recien-casada', 'festejado']), no)
         check('nobody jumps on the way out', all(v['jump'] < .145 for v in r.values()), {k: v['jump'] for k, v in r.items() if v['jump'] >= .05})
         check('the door is open before they go through it', all(v['early'] == 0 for v in r.values()), {k: v['early'] for k, v in r.items() if v['early']})
         check('nothing of them goes through the wall or the frame', all(v['clip'] < .04 for v in r.values()), {k: (v['clip'], v.get('what')) for k, v in r.items() if v['clip'] > 0})

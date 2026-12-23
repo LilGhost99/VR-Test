@@ -85,6 +85,11 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
     - Monsters `novia` (The Bride), `nino` (The Birthday Child), `imitador` (The Mimic: copies your head 0.28 s later, `inst.mimic`): src/visitors/monsters_feast.js.
     - Event `cuatas` (src/ev/cuatas.js, numbers in `FLOOD`, nights 5-7, hooked in by ghosts.js with `through: true` because it goes on after the doors shut): two girls in communion dresses come nearer at every blackout, the rooms burst, the hall floods. CLOSE and it leaks in and drains; leave it open about nine seconds and you drown. They are OUR characters: do not make them look like the film's.
     - Test: tools/cuatas.py.
+18. [DONE, untested on devices] Josh: "CLOSE does not work and the monster does its thing; the floor fits the monster; they look normal and then, bang; make it random".
+    - `src/dud.js` (numbers in `DUD`): from night 3 CLOSE fails by chance with the power on, 1-3 presses, SAME odds for people and monsters, never with an event / power cut, always answers when there is no time left. Everybody looks at the button, then at you. Off with `?debug` (`dud.on`), DEV > EVENTS > BUTTON forces it.
+    - Phase `turn` (main.js updateVisitor): a monster with `inst.turns` (seconds), `inst.m` (0 person .. 1 not) and `inst.style` transforms where it stands. novia, nino and imitador do; each run they also have a random `tell` (with its own `inst.hint`) and may or may not show themselves while waiting (`own`). NEXT if Josh likes it: the other monsters.
+    - `src/shift.js`: the hall turns with them (altar, party, flip, blood, burn, doors); 70% their own, else any. Everything is put back by `drop()`. Never plays for people.
+    - Human lookalikes so that a gown or a hat proves nothing: `recien-casada`, `festejado` (monsters_feast.js). Test: tools/dud.py.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

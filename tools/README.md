@@ -69,6 +69,7 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 `hall.py`: rooms, who comes out of them, the furniture and the small events of a floor.
 
 `ghosts.py`: the main character (mirror, arms) and the apparitions.
+`dud.py`: CLOSE failing, monsters that turn, the hall that turns with them.
 `cuatas.py`: the sisters and the flood of blood, start to end; the mimic.
 
 `patio.py`: the courtyard, the board of records, storage, the phone page.

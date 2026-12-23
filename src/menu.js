@@ -388,7 +388,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     row('IMPOSTOR', { normal: 'NORMAL', first: 'FIRST FLOOR', none: 'NEVER' }[dev.impostor], 0.28, 0.1, cycle('impostor', ['normal', 'first', 'none']));
     row("CAN'T DIE", dev.immortal ? 'ON' : 'OFF', -0.28, 0.0, cycle('immortal', [true, false]));
     row('ENDLESS AMMO', dev.ammo ? 'ON' : 'OFF', 0.28, 0.0, cycle('ammo', [true, false]));
-    row('EVENTS', { normal: 'NORMAL', none: 'NEVER' }[dev.events] || dev.events.toUpperCase() + ', ALWAYS', 0.28, -0.1, cycle('events', ['normal', ...KIND_NAMES, 'none']));
+    row('EVENTS', { normal: 'NORMAL', none: 'NEVER' }[dev.events] || dev.events.toUpperCase() + ', ALWAYS', 0.28, -0.1, cycle('events', ['normal', 'button', ...KIND_NAMES, 'none']));
     row('READY GEAR', dev.ready ? 'IN HAND, LOADED' : 'IN THE BOX', -0.28, -0.1, cycle('ready', [true, false]));
     row('PASSENGERS', { normal: 'NORMAL', busy: 'BUSY, ALWAYS', none: 'QUIET' }[dev.crew], -0.28, -0.2, cycle('crew', ['normal', 'busy', 'none']));
     row('FLASHLIGHT', dev.battery ? 'BATTERY RUNS DOWN' : 'NEVER RUNS DOWN', 0.28, -0.2, cycle('battery', [true, false]));
