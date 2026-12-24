@@ -206,7 +206,7 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
   const LOOT = { round: [[0xa08040, 0.012, 0.03, 0.012, 0, -0.006, 0], [0x6a5a48, 0.0095, 0.012, 0.0095, 0, 0.015, 0]], battery: [[0x3c4a34, 0.026, 0.05, 0.026, 0, -0.004, 0], [0xa08040, 0.0265, 0.012, 0.0265, 0, 0.015, 0], [0x9a9a8c, 0.01, 0.007, 0.01, 0, 0.0245, 0]], note: [[0xcdc6a8, 0.1, 0.07, 0.002, 0, 0, 0], ...[0, 1, 2, 3].map((i) => [0x5a5444, [0.07, 0.078, 0.06, 0.04][i], 0.003, 0.001, -0.004, 0.02 - i * 0.013, 0.0013])] };
   /** A true word about a stop that is still to come (never about an impostor: nobody could have known). */
   function hint(r) {
-    const l = game.schedule.filter((e) => e.floor < game.floor && e.floor !== game.toFloor && !e.impostor && !e.back && !e.noted && !(e.event && !['door', 'phone', 'roof', 'fuse'].includes(e.event))).slice(0, 4); if (!l.length) return null;
+    const l = game.schedule.filter((e) => e.floor < game.floor && e.floor !== game.toFloor && !e.impostor && !e.back && !e.noted && !(e.event && !['door', 'roof', 'fuse'].includes(e.event))).slice(0, 4); if (!l.length) return null;
     const bad = l.filter((e) => e.kind === 'monster'), e = bad.length && r < 0.7 ? bad[Math.floor(r / 0.7 * bad.length)] : l[Math.floor(r * l.length)], n = e.floor; e.noted = true;
     return e.kind === 'monster' ? tr(`NOTE: ${n} IS NOT HUMAN`, `NOTA: EL ${n} NO ES HUMANO`) : e.kind === 'human' ? tr(`NOTE: SOMEBODY LIVES ON ${n}`, `NOTA: HAY ALGUIEN EN EL ${n}`) : tr(`NOTE: NOBODY ON ${n}`, `NOTA: NO HAY NADIE EN ${n}`);
   }

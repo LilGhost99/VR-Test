@@ -24,7 +24,7 @@ export const NOTES = [
 /** By nights unlocked (2 .. 7). */
 const CALLS = {
   2: [['Good work last night.', 'Tonight one of them will get in.', 'It will look like a person.'], ['Buen trabajo anoche.', 'Hoy se le va a subir uno de ellos.', 'Se va a ver como gente.']],
-  3: [['If 1480 calls, do not answer.', 'That room is not there any more.'], ['Si le llaman del 1480, no conteste.', 'Ese cuarto ya no existe.']],
+  3: [['The button fails now and then.', 'Do not stop pressing.', 'Nobody has come to fix it.'], ['El botón falla de repente.', 'Usted sígale picando.', 'Nadie ha querido venir a arreglarlo.']],
   4: [['The lights will go out tonight.', 'It is not the wiring.', 'The building remembers.'], ['Hoy se va a ir la luz.', 'No es la instalación.', 'Es que el edificio se acuerda.']],
   5: [['Have you found papers out there?', 'The last one left them. Rubbish.', 'Do not read them.'], ['¿Ha encontrado papeles en el patio?', 'Son basura del anterior.', 'No los lea.']],
   6: [['The last one asked questions too.', 'He had one night left.', 'You have two.'], ['El anterior también preguntaba mucho.', 'Le faltaba una noche.', 'A usted le faltan dos.']],

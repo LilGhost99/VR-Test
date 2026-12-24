@@ -22,7 +22,7 @@ async def main():
         check('night 6, the first time ever: the five that cannot be guessed say so', all(v and v > .3 for v in first.values()), first)
         r = await ev("const o = {}; for (const k of ['roof', 'fuse', 'cable', 'behind', 'still', 'door', 'bounce', 'panic']) o[k] = TXT(k, 6); return o;")
         check('after that, not a word', all(v == 0 for v in r.values()), r)
-        r = await ev("const o = {}; for (const k of ['phone', 'cuatas']) o[k] = TXT(k, 6, 5); return o;")
+        r = await ev("const o = {}; for (const k of ['cuatas']) o[k] = TXT(k, 6, 5); return o;")
         check('the sisters still speak', r['cuatas'] and r['cuatas'] > .5, r)
         r = await ev("E.stop(); const o = []; for (const n of [3, 4]) { g.night = n; o.push(E.tip('X', 1), E.tip('Y', 1, true)); } return o;")
         check('tips: until night 3; what you read on a found thing, always', r == [True, True, False, True], r)

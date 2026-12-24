@@ -202,7 +202,7 @@ function useAt(x, y) {
   else if (game.board && game.board.select(raycaster)) { /* the records in the courtyard */ }
   else if (hitsClose()) game.pressClose();
   else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
-  else if (events.select(raycaster)) { /* phone, chain, fuses */ }
+  else if (events.select(raycaster)) { /* chain, fuses */ }
   else if ((TOUCH || !gear.inHand('gun')) && steal.select(raycaster)) { /* somebody's hat... (PC with the revolver in hand: a click fires, use X) */ }
   else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // tap the torch
   else return false;
@@ -358,6 +358,12 @@ const game = {
     this.paused = true; audio.setMoving(false); this.openMenu('pause');
   },
 
+  /** Tonight is about the button: one that can turn (monsters_feast.js), with a CLOSE that fails, and somebody harmless with one too. */
+  plantTurn() {
+    const r = makeRng((this.seed ^ 0x6d13) >>> 0); r(); const free = (k) => this.schedule.filter((e, i) => i >= 2 && e.kind === k && !e.event && !e.dark && !e.jam && !e.impostor), any = (l) => l[Math.floor(r() * l.length)], T = ['novia', 'nino', 'imitador'];
+    const m = free('monster'), h = free('human'); let e = m.find((q) => T.includes(q.def.id)); if (!e && m.length) { e = any(m); const id = any(T), old = this.schedule.find((q) => q.def && q.def.id === id); if (old) old.def = e.def; e.def = MONSTERS.find((d) => d.id === id); }
+    for (const q of [e, any(h)]) if (q) q.dud = true;
+  },
   buildSchedule() {
     const rng = makeRng(this.seed);
     // the cabin does not stop everywhere: each night has its number of stops and skips a random 0-2 storeys between them
@@ -413,6 +419,7 @@ const game = {
     if (this.night === 1) { const e = this.schedule[1], j = MONSTERS.filter((m) => PLAIN.includes(m.id)); if (j.length && e.kind === 'monster') { const d = j[Math.floor(makeRng(this.seed ^ 0x77)() * j.length)], o = this.schedule.find((q, i) => i > 1 && q.def === d); if (o) o.def = e.def; e.def = d; } }
     { const r = makeRng((this.seed ^ 0x2b7d) >>> 0); r(); for (const e of this.schedule) { const at = e.def && { novia: 'chapel', 'recien-casada': 'chapel', nino: 'party', festejado: 'party' }[e.def.id], k = r(); if (at && k < 0.4) e.theme = at; } } // (now and then where you would expect them, person or not)
     if (this.devRun) devSchedule(this.schedule, this.devRun, rng);
+    if (this.features.turn && !this.devRun) this.plantTurn(); // (before the events: they leave those two floors alone)
     dud.force = dv && dv.events === 'button' ? 1 + Math.floor(Math.random() * 3) : null; events.plan(this.schedule, this.features, this.seed, dv && (dv.events === 'button' ? 'none' : dv.events));
   },
 

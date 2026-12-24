@@ -18,9 +18,9 @@ MORE = r'''() => { const { g, E, T } = EV, B = E.KINDS.behind; window.B = B; con
     for (const p of g.passengers) if (Math.abs(p.x) > 0.81 || p.z > 0.85 || p.z < -0.86) o.wall = [p.x, p.z]; };
   /** Biggest step from one frame to the next of everything that moves. */
   EV.jump = (o) => { const L = o._ || (o._ = {}), see = (k, on, q) => { if (on) { v.copy(q); if (L[k]) { const d = L[k].distanceTo(v); if (d > (o[k] || 0)) o[k] = +d.toFixed(3); L[k].copy(v); } else L[k] = v.clone(); } else L[k] = null; }, w = new T.Vector3();
-    see('handset', !!B.stage, DBG.scene.worldToLocal ? handsetAt(w) : w); see('nails', B.nails.mesh.visible && B.stage !== 'call', B.nails.mesh.position); see('glass', true, w.set(B.glass.alpha, 0, 0)); see('fig', !!B.stage && B.fig.alpha > 0.2, B.fig.object.position); see('face', !!B.stage && B.fig.alpha > 0.2, B.fig.face.position);
+    see('nails', B.nails.mesh.visible && B.stage !== 'call', B.nails.mesh.position); see('glass', true, w.set(B.glass.alpha, 0, 0)); see('fig', !!B.stage && B.fig.alpha > 0.2, B.fig.object.position); see('face', !!B.stage && B.fig.alpha > 0.2, B.fig.face.position);
     g.passengers.forEach((p) => see('p' + p.inst.object.id, true, w.set(p.x, 0, p.z))); };
-  let hs = null; function handsetAt(w) { return B.handset.getWorldPosition(w); } }'''
+ }'''
 
 async def main():
     async with async_playwright() as p:
@@ -32,7 +32,7 @@ async def main():
         def check(n, c, i=''):
             print('PASS' if c else 'FAIL', n, i, flush=True); bad.append(n) if not c else None
         pg = await page(); ev = pg.evaluate
-        r = await ev('''() => { const { g } = EV, q = { n: 0, bad: 0 }; g.start({ night: 4 }); g.features.events = ['phone', 'behind']; g.features.eventCount = 2; g.features.fresh = ['behind']; for (let s = 1; s < 80; s++) { g.seed = s * 7919; g.buildSchedule(); g.schedule.forEach((e, i) => { if (e.event === 'behind') { q.n++; if (e.dark || i < 3 || !(e.to > 1)) q.bad++; } }); } return q; }''')
+        r = await ev('''() => { const { g } = EV, q = { n: 0, bad: 0 }; g.start({ night: 4 }); g.features.events = ['door', 'behind']; g.features.eventCount = 2; g.features.fresh = ['behind']; for (let s = 1; s < 80; s++) { g.seed = s * 7919; g.buildSchedule(); g.schedule.forEach((e, i) => { if (e.event === 'behind') { q.n++; if (e.dark || i < 3 || !(e.to > 1)) q.bad++; } }); } return q; }''')
         check('planned once a night, never after a dark floor', r['n'] >= 70 and not r['bad'], r)
         # ---- doing nothing is right
         r = await ev('''() => { const { g, E } = EV, out = []; for (const s of [3, 8, 21, 34]) { EV.ride(s, { visitor: '*human' }); const o = { }, p0 = g.score.points, s0 = g.stateT; let t = 0, w = 0, inOff = 0; const nv = DBG.elev.glass;
@@ -40,7 +40,7 @@ async def main():
             delete o._; o.t = +(t / 60).toFixed(1); o.watch = +(w / 60).toFixed(1); o.pts = g.score.points - p0; o.held = +(g.stateT - s0).toFixed(2); o.after = [g.power, E.rate, B.nails.mesh.visible, B.glass.alpha, g.state]; o.on = EV.until(() => g.state === 'open', 1500) != null; out.push(o); } return out; }''')
         check('facing the doors: it leaves after 12-16 s, +300, the ride goes on, it was never seen', all(11.9 < q['watch'] < 16.1 and q['pts'] == 300 and q['on'] and not q.get('seen') and q['after'] == [1, 1, False, 0, 'descending'] and q['held'] < 3.2 for q in r) and len({q['watch'] for q in r}) == 4, r)
         check('fingers and the shape in the glass come, inside the room, never at the eyes', all(q.get('frames', 0) > 60 and q['nailEye'] > 0.24 and q['nailOut'] < 0.0 and q['refl'] > 0.4 and 'wall' not in q for q in r))
-        check('nothing jumps', all(all(v < 0.1 for k, v in q.items() if k in ('handset', 'nails', 'glass') or k.startswith('p') and k != 'pts') for q in r), [{k: v for k, v in q.items() if k in ('handset', 'nails', 'glass') or k[0] == 'p'} for q in r])
+        check('nothing jumps', all(all(v < 0.1 for k, v in q.items() if k in ('nails', 'glass') or k.startswith('p') and k != 'pts') for q in r), [{k: v for k, v in q.items() if k in ('nails', 'glass') or k[0] == 'p'} for q in r])
         # ---- looking
         r = await ev('''() => { const { g, E } = EV, o = {}; EV.ride(5); EV.look(2.6); o.early = EV.st('watch') != null; o.early2 = B.info.looks; EV.until(() => B.stage === 'warn', 200); o.first = B.stage; EV.look(0); EV.step(20); o.back = B.stage; EV.over(); o.end = g.state;
           EV.ride(6); EV.st('watch'); EV.step(30); for (let i = 0; i < 6; i++) { EV.look(1.45); EV.step(16); EV.look(0.3); EV.step(20); } o.glances = B.info.looks; EV.look(1.22); EV.step(120); o.phone = B.info.looks; EV.look(0, 1.45); EV.step(60); EV.look(0.3, -1.5); EV.step(60); o.pitch = B.info.looks; EV.look(0); EV.step(5); o.st = B.stage;
@@ -68,11 +68,11 @@ async def main():
         check('the others back into the corners, eyes on what is behind you', len(r[0]) > 0 and all(abs(q['x']) > 0.66 and q['off'] < 0.5 for q in r[0]) and r[1], r)
         # ---- quitting in the middle of every stage, memory
         r = await ev('''() => { const { g, E } = EV, out = [], mem = [], R = DBG.renderer; let s = 100;
-          const clean = () => [E.active, E.rate, g.power, B.nails.mesh.visible, B.glass.alpha, B.fig.object.visible, B.handset.position.y.toFixed(2), DBG.scene.getObjectByName('behind-glass').visible].join();
+          const clean = () => [E.active, E.rate, g.power, B.nails.mesh.visible, B.glass.alpha, B.fig.object.visible, DBG.scene.getObjectByName('behind-glass').visible].join();
           for (let k = 0; k < 6; k++) { for (const st of ['call', 'read', 'watch', 'fingers', 'warn', 'caught', 'leave', 'scare']) { EV.ride(s++); if (st === 'fingers') EV.until(() => B.nails.mesh.visible, 1500); else if (['warn', 'caught', 'scare'].includes(st)) { EV.st('watch'); EV.step(20); EV.look(2.8); if (st === 'scare') { EV.until(() => g.state === 'jumpscare', 400); } else EV.st(st); } else EV.st(st); EV.step(9); if (k === 0) EV.shot(); 
               if (k % 2) { g.pause(); const t0 = B.info.clock; DBG.menu.onAction('title'); } else { g.eventsOn = false; g.start({ night: 4 }); g.eventsOn = true; } out.push(clean()); EV.look(0); }
             g.eventsOn = false; DBG.setup({ kind: 'none', night: 4, t: 1 }); g.clearVisitor(); EV.shot(); mem.push(R.info.memory.geometries + '/' + R.info.memory.textures); g.eventsOn = true; } return [[...new Set(out)], mem]; }''')
-        check('quit or restart in any stage: all put away', r[0] == [',1,1,false,0,false,0.12,false'], r[0]); check('memory flat over 6 repeats', r[1][1] == r[1][3] == r[1][5] and r[1][2] == r[1][4], r[1])
+        check('quit or restart in any stage: all put away', r[0] == [',1,1,false,0,false,false'], r[0]); check('memory flat over 6 repeats', r[1][1] == r[1][3] == r[1][5] and r[1][2] == r[1][4], r[1])
         # ---- PC mouse and phone thumb: the real input, dragged
         async def drag(q, how):
             r = await how.evaluate('''() => { const { g } = EV; if (EV.ride(9)) EV.st('watch'); EV.step(40); return [B.stage, DBG.lookNow()]; }'''); return r

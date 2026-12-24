@@ -15,6 +15,7 @@ export const MAX_NIGHT = 99;
  *   jam          how often the doors jam on a monster, besides the events (at least once a night)
  *   ghosts       apparitions of the night, each once (ev/ghosts.js)
  *   ONE NEW THING PER NIGHT: whoever starts must understand night 1 without reading anything.
+ *   turn         at least one monster that passes for a person and a dead CLOSE button in front of it, and one in front of a person (dud.js)
  *   flashlight   a flashlight in the box too, and the power fails on 3-5 floors of the run (flashlight.js)
  *   events       kinds of trouble in the cabin tonight (events.js), eventCount: how many; fresh: the new ones, they always happen
  *   monsterBias  added to the wanted monster difficulty (1..3 ramp) in buildSchedule: tougher mix
@@ -27,22 +28,22 @@ export const NIGHTS = [
     intro: ['Some of them are not human.', 'Gun and rounds in the wall box.', 'Load it. Drag the bodies out.'],
     introEs: ['Algunos no son humanos.', 'Pistola y balas en la caja.', 'Cargala. Saca los cuerpos.'],
     features: { stops: 9, impostors: 1, gun: true, monsterBias: 0, events: [], eventCount: 0, jam: 0.35, ghosts: ['peek'], crew: 'calm' } },
-  { n: 3, name: ['The phone', 'El teléfono'], sub: '12:00 AM', line: 'Somebody has your number.', es: 'Alguien tiene tu numero.',
-    intro: ['The phone will ring tonight.', '1408 tells the truth.', '1480 lies.'], introEs: ['Hoy va a sonar el telefono.', 'El 1408 dice la verdad.', 'El 1480 miente.'],
-    features: { stops: 11, impostors: 2, gun: true, monsterBias: 0.5, events: ['bounce', 'phone', 'two'], fresh: ['phone', 'two', 'bounce'], eventCount: 3, ghosts: ['line', 'peek'], jam: 0.25 } },
+  { n: 3, name: ['The button', 'El botón'], sub: '12:00 AM', line: 'It looked like a person.', es: 'Parecia una persona.',
+    intro: ['Sometimes CLOSE does not work.', 'Keep pressing.', 'And watch who is waiting.'], introEs: ['A veces CERRAR no sirve.', 'Siguele picando.', 'Y no dejes de verlos.'],
+    features: { stops: 11, impostors: 2, gun: true, monsterBias: 0.5, events: ['bounce', 'two'], fresh: ['two', 'bounce'], eventCount: 2, turn: true, ghosts: ['line', 'peek'], jam: 0.25 } },
   { n: 4, name: ['The power cuts', 'Los apagones'], sub: '12:00 AM', line: "It knows which floor you're on.", es: 'Sabe en que piso vas.',
     intro: ['The power fails on some floors.', how('Flashlight in the box. X / PC F', 'The flashlight is in the box.'), 'Light their faces. Then decide.'],
     introEs: ['La luz se va en unos pisos.', 'Hay una linterna en la caja.', 'Alumbra su cara. Luego decide.'],
-    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'phone', 'two', 'mirror'], fresh: ['mirror', 'loop'], eventCount: 4, ghosts: ['self', 'peek'], jam: 0.25 } },
+    features: { stops: 13, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'two', 'mirror'], fresh: ['mirror', 'loop'], eventCount: 4, ghosts: ['self', 'peek'], jam: 0.25 } },
   { n: 5, name: ['The copy', 'La copia'], sub: '12:00 AM', line: 'You have seen that face tonight.', es: 'Esa cara ya la viste hoy.',
     intro: ['Somebody may get on twice.', 'Only one of them is real.'], introEs: ['Alguien puede subir dos veces.', 'Solo uno es de verdad.'],
-    features: { stops: 14, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'phone', 'two', 'mirror', 'copy'], fresh: ['copy', 'panic'], eventCount: 4, ghosts: ['cuatas', 'peek'], jam: 0.3 } },
+    features: { stops: 14, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'two', 'mirror', 'copy'], fresh: ['copy', 'panic'], eventCount: 4, ghosts: ['cuatas', 'peek'], jam: 0.3 } },
   { n: 6, name: ['The roof', 'El techo'], sub: '12:00 AM', line: 'Not everything uses the doors.', es: 'No todo entra por la puerta.',
-    intro: ['There is a hatch above you.', 'If it opens, pull the chain.', 'And do as the phone says.'], introEs: ['Arriba hay una trampilla.', 'Si se abre, jala la cadena.', 'Y haz lo que diga el telefono.'],
-    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'still', 'phone', 'two', 'mirror', 'copy', 'roof', 'behind'], fresh: ['roof', 'behind', 'still'], eventCount: 4, ghosts: ['cuatas', 'line', 'peek'], jam: 0.3 } },
+    intro: ['There is a hatch above you.', 'If it opens, pull the chain.', 'And never look behind you.'], introEs: ['Arriba hay una trampilla.', 'Si se abre, jala la cadena.', 'Y no voltees para atras.'],
+    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'still', 'two', 'mirror', 'copy', 'roof', 'behind'], fresh: ['roof', 'behind', 'still'], eventCount: 4, ghosts: ['cuatas', 'line', 'peek'], jam: 0.3 } },
   { n: 7, name: ['Everything', 'Todo junto'], sub: '12:00 AM', line: 'Everything at once.', es: 'Todo al mismo tiempo.',
     intro: ['The fuses are old. So is the cable.', 'Spares on the back wall.', 'Red lever: emergency brake.'], introEs: ['Los fusibles y el cable: viejos.', 'Hay repuestos en la pared.', 'Palanca roja: freno.'],
-    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'still', 'phone', 'two', 'mirror', 'copy', 'roof', 'behind', 'fuse', 'cable'], fresh: ['fuse', 'cable'], eventCount: 5, ghosts: ['cuatas', 'self', 'line', 'peek'], jam: 0.3 } },
+    features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'still', 'two', 'mirror', 'copy', 'roof', 'behind', 'fuse', 'cable'], fresh: ['fuse', 'cable'], eventCount: 4, ghosts: ['cuatas', 'self', 'line', 'peek'], jam: 0.3 } },
 ];
 
 export function clampNight(n) {

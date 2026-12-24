@@ -3,8 +3,6 @@
 //
 //   door   the doors jam half shut on a monster. Push the panels together with your hands (PC: hold SPACE, or hold the mouse
 //          on the doors). Every blow from outside opens them a little; too slow and it gets in.
-//   phone  it rings on the ride: somebody tells you about the next stop. Whoever says "1408" tells the truth; the other one,
-//          "1480", lies. Pick it up (grip, point + trigger, PC: click) or let it ring out.
 //   roof   the cabin stops, something walks on the roof and slides the hatch open. Pull the chain (PC: click it) until the
 //          hatch is shut, or shoot what looks in.
 //   fuse   a fuse blows between floors: dark, and nothing moves until it is swapped (fuse box on the back wall: pull the
@@ -13,7 +11,7 @@
 // Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
 // The debug page (tools) plays without events unless it asks: game.eventsOn = true (see tools/events.py).
-import { how, tr, spanish } from './platform.js';
+import { how, tr } from './platform.js';
 import { createChain, LEN } from './chain.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
@@ -31,7 +29,7 @@ import { create as evGhosts } from './ev/ghosts.js';
 import { create as evDespair } from './ev/despair.js';
 
 export const TEXT_NIGHTS = 3; // from the next night on nobody tells you what to do
-export const KIND_NAMES = ['door', 'phone', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'cuatas'];
+export const KIND_NAMES = ['door', 'roof', 'fuse', 'two', 'copy', 'behind', 'mirror', 'cable', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'cuatas'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -141,16 +139,6 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     say(text, new THREE.Vector3(v.x + v2.x * 0.95, v.y - 0.34, v.z + v2.z * 0.95), Math.atan2(-v2.x, -v2.z), 1, voice);
   }
 
-  // ---- phone: right wall, by the doors ----
-  const phoneAt = new THREE.Group(); phoneAt.position.set(1.0, 1.36, -0.6); phoneAt.rotation.y = -Math.PI / 2; phoneAt.scale.setScalar(1.2); root.add(phoneAt); // local +Z = into the cabin
-  const phoneBody = build([['#5a5f52', 0.15, 0.24, 0.05, 0, 0, 0.026], ['#6d7364', 0.13, 0.22, 0.012, 0, 0, 0.056], ['#14150f', 0.075, 0.075, 0.008, 0.018, -0.045, 0.065], ['#c4bc9c', 0.03, 0.03, 0.006, 0.018, -0.045, 0.071],
-    ['#767c74', 0.02, 0.025, 0.05, -0.045, 0.085, 0.075], ['#767c74', 0.02, 0.025, 0.05, 0.045, 0.085, 0.075], ['#7a2a20', 0.05, 0.014, 0.004, 0.018, 0.022, 0.064], ['#1a1b16', 0.012, 0.16, 0.012, -0.066, -0.17, 0.03], ['#1a1b16', 0.05, 0.012, 0.012, -0.046, -0.25, 0.03]]);
-  const handset = build([['#1c1e18', 0.19, 0.028, 0.03, 0, 0.012, 0], ['#26281f', 0.05, 0.045, 0.045, -0.078, -0.012, 0], ['#26281f', 0.05, 0.045, 0.045, 0.078, -0.012, 0], ['#5a5f52', 0.034, 0.006, 0.034, -0.078, -0.036, 0], ['#5a5f52', 0.034, 0.006, 0.034, 0.078, -0.036, 0]]);
-  phoneAt.add(phoneBody, handset);
-  const HOOK = new THREE.Vector3(0, 0.12, 0.085);
-  const cradle = () => { if (handset.parent !== phoneAt) phoneAt.add(handset); handset.position.copy(HOOK); handset.rotation.set(0, 0, 0); };
-  cradle();
-
   // ---- hatch in the ceiling, behind the player ----
   const hatchAt = new THREE.Group(); hatchAt.position.set(0, 2.4, 0.6); root.add(hatchAt);
   const hatchFrame = build([['#3a3e36', 0.62, 0.03, 0.05, 0, -0.012, -0.235], ['#3a3e36', 0.62, 0.03, 0.05, 0, -0.012, 0.235], ['#3a3e36', 0.05, 0.03, 0.42, -0.285, -0.012, 0], ['#3a3e36', 0.05, 0.03, 0.42, 0.285, -0.012, 0], ['#010101', 0.53, 0.004, 0.43, 0, -0.004, 0]]);
@@ -206,51 +194,6 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const lerpRate = (dt, to, k = 2.2) => { events.rate += (to - events.rate) * Math.min(1, dt * k); if (Math.abs(to - events.rate) < 0.004) events.rate = to; };
   function attack(name, hint, pos, body = 'crawler') { hush(); game.attackFrom({ name, hint }, body, pos); }
   const riding = (from) => game.state === 'descending' && game.stateT > from && !game.gearHold && !game.outage;
-
-  // ================================================================ the phone
-  const LINES = () => spanish() ? {
-    human: [['EL QUE SIGUE TIENE MIEDO', 'DEJALO ENTRAR'], ['HAY ALGUIEN ESPERANDO', 'TE NECESITA'], ['ESTE TODAVIA RESPIRA', 'ABRELE']],
-    monster: [['EL QUE SIGUE NO ESTA VIVO', 'CIERRA LA PUERTA'], ['TRAE PUESTO A ALGUIEN', 'NO ESPERES'], ['NO DEJES ENTRAR A ESE', 'APURATE']],
-    empty: [['AHI NO HAY NADIE', 'SIGUE BAJANDO'], ['ESE PISO ESTA VACIO', 'CIERRA DE TODOS MODOS']],
-    impostor: [['A ESTE NO LO DISTINGO', 'VIGILALO DE CERCA']],
-  } : {
-    human: [['THE NEXT ONE IS SCARED', 'LET THEM IN'], ['SOMEBODY IS WAITING', 'THEY NEED YOU'], ['THIS ONE STILL BREATHES', 'OPEN FOR THEM']],
-    monster: [['THE NEXT ONE IS NOT ALIVE', 'SHUT THE DOORS'], ['IT IS WEARING SOMEBODY', 'DO NOT WAIT'], ['DO NOT LET THAT ONE IN', 'BE QUICK']],
-    empty: [['NOBODY IS THERE', 'KEEP GOING'], ['THAT FLOOR IS EMPTY', 'SHUT IT ANYWAY']],
-    impostor: [["I CAN'T MAKE THIS ONE OUT", 'WATCH IT CLOSELY']],
-  };
-  const phone = {
-    when: 'ride', ok: (e, i) => i >= 2 && e.to > 1, ready: () => riding(0.7),
-    /** What is said about the next stop. lie: one in three. */
-    call(rng) {
-      const n = game.schedule.find((e) => e.floor === game.toFloor) || {}, truth = n.impostor || n.event === 'copy' ? 'impostor' : n.def ? n.kind : 'empty';
-      const lie = truth !== 'impostor' && rng() < 0.34, about = !lie ? truth : truth === 'monster' ? 'human' : 'monster';
-      const l = LINES()[about]; return { truth, lie, lines: [tr(lie ? '1480 HERE' : '1408 HERE', lie ? 'HABLA EL 1480' : 'HABLA EL 1408'), ...l[Math.floor(rng() * l.length)]] };
-    },
-    begin(e) { phone.t = 0; phone.stage = 'ring'; phone.ringT = 0; phone.msg = phone.call(makeRng((e.seed ^ 0x77e1) >>> 0)); phone.side = null; phone.line = -1; },
-    targets: () => (phone.stage === 'ring' ? [{ id: 'handset', p: world(phoneAt, 0, 0.06, 0.09), r: 0.17 }] : phone.stage === 'talk' ? [{ id: 'hangup', p: world(phoneAt, 0, 0.06, 0.09), r: 0.17 }] : []),
-    act(id, side) {
-      if (id === 'handset') { phone.stage = 'talk'; phone.t = 0; phone.side = side || null; sfx.hook(world(phoneAt), true); sfx.line(world(phoneAt), 6.5); haptics.play('pick', side || 'both'); if (vr() && side) scene.add(handset); else { camera.add(handset); handset.position.set(-0.27, -0.13, -0.32); handset.rotation.set(0.2, 0.4, 1.1); } hush(); }
-      else phone.stage = 'over';
-    },
-    update(dt) {
-      if (game.state !== 'descending') return true;
-      phone.t += dt; lerpRate(dt, phone.stage === 'over' ? 1 : 0.08);
-      if (phone.stage === 'ring') {
-        phone.ringT -= dt; if (phone.ringT <= 0) { phone.ringT = 1.9; sfx.ring(world(phoneAt)); if (phone.t < 0.1) ahead(tr('PHONE, RIGHT OF THE DOORS', 'EL TELEFONO, A LA DERECHA')); }
-        const k = phone.ringT > 0.95 ? Math.sin(phone.t * 90) * 0.0025 : 0; handset.position.set(HOOK.x + k, HOOK.y + Math.abs(k), HOOK.z);
-        if (phone.t > 2.6) hush();
-        if (phone.t > 9) { phone.stage = 'over'; phone.missed = true; }
-      } else if (phone.stage === 'talk') {
-        if (vr() && phone.side) { const p = hands.palm(phone.side, v); if (p) { handset.position.copy(p); camera.getWorldQuaternion(handset.quaternion); handset.rotateZ(1.2); } }
-        const i = Math.floor((phone.t - 0.5) / 1.75);
-        if (i !== phone.line && i >= 0) { phone.line = i; if (i < phone.msg.lines.length) { const s = phone.msg.lines[i]; ahead(s, true); sfx.voice(world(phoneAt), Math.round(s.length / 3.2), phone.msg.lie); } else phone.stage = 'over'; }
-      }
-      if (phone.stage === 'over') { if (handset.parent !== phoneAt) { cradle(); sfx.hook(world(phoneAt), false); } hush(); return events.rate > 0.97; }
-      return false;
-    },
-    end() { cradle(); phone.stage = null; },
-  };
 
   // ================================================================ something on the roof
   const roof = {
@@ -346,7 +289,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   };
   fuse.pose(); roof.pose();
 
-  const KINDS = { door, phone, roof, fuse };
+  const KINDS = { door, roof, fuse };
   // ---- the ones with a file of their own (src/ev). Besides the usual methods they may have
   //   reset(on)  a new run / back to the title: put everything away; on: tonight has this kind (props that hang there all night)
   //   before()   first thing every frame: take a pose overlay off again
@@ -354,7 +297,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   //   frame(dt)  every frame, whether it is going on or not (keep it nearly free)
   //   robot()    tests: do what a sensible player would do now
   const ctx = {
-    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, phoneAt, handset, cradle, links, fingers,
+    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, links, fingers,
     get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
   };
   const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable };
@@ -379,7 +322,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       const order = [...fresh, ...kinds.filter((k) => !fresh.includes(k)).map((k) => [rng(), k]).sort((a, b) => a[0] - b[0]).map((q) => q[1])]; // tonight's new ones always happen
       for (let q = 0; q < n; q++) {
         const k = order[q % order.length], K = KINDS[k];
-        const c = schedule.map((e, i) => i).filter((i) => K.ok(schedule[i], i) && !schedule[i].event && !(schedule[i].kept && K.when === 'stop') && (K.when === 'stop' || i < schedule.length - 1));
+        const c = schedule.map((e, i) => i).filter((i) => K.ok(schedule[i], i) && !schedule[i].event && !schedule[i].dud && !(schedule[i].kept && K.when === 'stop') && (K.when === 'stop' || i < schedule.length - 1));
         const far = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 3)), near = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 2)), pool = far.length ? far : near.length ? near : c;
         if (!pool.length) continue;
         const i = pool[Math.floor(rng() * pool.length)]; mark(schedule[i], k); taken.push(i);
@@ -389,20 +332,20 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     /** Tonight's apparitions (features.ghosts, ev/ghosts.js), each once, besides the events. */
     ghosts(schedule, features, seed) {
       const r = makeRng((seed ^ 0x6a05) >>> 0); for (let i = 0; i < 5; i++) r();
-      for (const k of features.ghosts || []) { const c = schedule.filter((e, i) => KINDS[k].ok(e, i) && !e.event && !e.kept);
-        if (!c.length && k !== 'peek' && schedule.filter((e) => e.kind === 'monster').length > 3) { const m = schedule.filter((e, i) => i >= 2 && i < schedule.length - 1 && e.kind === 'monster' && !e.event && !e.dark && !e.kept), e = m[Math.floor(r() * m.length)]; if (e) { e.kind = 'empty'; e.def = null; e.impostor = false; c.push(e); } } // (they need nobody there)
+      for (const k of features.ghosts || []) { const c = schedule.filter((e, i) => KINDS[k].ok(e, i) && !e.event && !e.kept && !e.dud);
+        if (!c.length && k !== 'peek' && schedule.filter((e) => e.kind === 'monster').length > 3) { const m = schedule.filter((e, i) => i >= 2 && i < schedule.length - 1 && e.kind === 'monster' && !e.event && !e.dark && !e.kept && !e.dud), e = m[Math.floor(r() * m.length)]; if (e) { e.kind = 'empty'; e.def = null; e.impostor = false; c.push(e); } } // (they need nobody there)
         if (c.length) { const e = c[Math.floor(r() * c.length)]; e.event = k; e.extra = true; if (KINDS[k].plant) KINDS[k].plant(e, schedule); } }
     },
     /** Besides tonight's events the doors may jam on any monster (features.jam: how often). It is just an old elevator. */
     jams(schedule, features, seed) {
       const p = features.jam || 0; if (!p) return; const r = makeRng((seed ^ 0x1a77ed) >>> 0); for (let i = 0; i < 3; i++) r();
-      let last = -9, any = false; const c = schedule.filter((e, i) => i >= 2 && e.kind === 'monster' && !e.event);
+      let last = -9, any = false; const c = schedule.filter((e, i) => i >= 2 && e.kind === 'monster' && !e.event && !e.dud);
       schedule.forEach((e, i) => { const k = r(); if (e.event === 'door') { last = i; return; } if (c.includes(e) && k < p && i - last >= 2) { e.event = 'door'; e.extra = true; last = i; any = true; } });
       if (!any && c.length) { const e = c[Math.floor(r() * c.length)]; e.event = 'door'; e.extra = true; } // at least once a night
     },
     reset(features = game.features) {
       events.stop(); const f = (features && features.events) || [], d = game.devRun && game.devRun.events, has = (k) => f.includes(k) || d === k;
-      phoneAt.visible = has('phone'); hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); for (const k in OWN) if (KINDS[k].reset) KINDS[k].reset(has(k)); links.reset(); tipT = 0; // from the night they matter
+      hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); for (const k in OWN) if (KINDS[k].reset) KINDS[k].reset(has(k)); links.reset(); tipT = 0; // from the night they matter
     },
     stop() { events.rate = 1; if (cur) { const c = cur; cur = null; curK = null; c.end(); } lesson = false; hush(); },
 

@@ -16,7 +16,7 @@ export function createDud({ game, events, shift, camera, haptics, elev }) {
     on: true, force: null, // force (tests, DEV): how many presses fail, on every floor
     get state() { return d; }, get failing() { return d && d.got && !d.ok ? d : null; },
     /** A floor with somebody on it: does the button work here? */
-    roll(entry) { d = null; const v = game.visitor; if (!v || !entry || !api.on || game.farStart) return; const p = api.force != null ? 1 : DUD.chance[Math.min(7, game.night)] || 0; if (entry.event || entry.dark || entry.of || Math.random() >= p) return; d = { need: api.force ?? DUD.need[0] + Math.floor(Math.random() * (DUD.need[1] - DUD.need[0] + 1)), got: 0, t: 0, last: -9, first: 0, ok: false, v }; },
+    roll(entry) { d = null; const v = game.visitor; if (!v || !entry || !api.on || game.farStart) return; const p = api.force != null || entry.dud ? 1 : DUD.chance[Math.min(7, game.night)] || 0; if (entry.event || entry.dark || entry.of || Math.random() >= p) return; d = { need: api.force ?? DUD.need[0] + Math.floor(Math.random() * (DUD.need[1] - DUD.need[0] + 1)), got: 0, t: 0, last: -9, first: 0, ok: false, v }; },
     /** true: pressed, and nothing happened. */
     press(hand) {
       if (!d || d.ok || game.state !== 'open' || game.leaverInDoorway() || events.active) return false; const v = d.v; if (v !== game.visitor || v.entered) return false;
