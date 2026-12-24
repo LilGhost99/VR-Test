@@ -144,7 +144,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   const content = new THREE.Group(); root.add(content);
 
   const LONG = { 10: 'SHORT', 20: 'NORMAL', 30: 'LONG' }; // settings.floors: kept for old saves, now scales the stops per night
-  const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2, vibration: 'full', look: 1 }; // look: phone camera speed; vibration: 'off' | 'low' | 'full'
+  const settings = { floors: 20, snapTurn: true, moveSpeed: 1.2, vibration: 'full', look: 1, body: { sit: false, seat: 0, lift: 0, done: false } }; // look: phone camera speed; vibration: 'off' | 'low' | 'full'
   try {
     const saved = JSON.parse(localStorage.getItem('dlii-settings') || 'null');
     if (saved && typeof saved === 'object') {
@@ -152,6 +152,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       if (typeof saved.snapTurn === 'boolean') settings.snapTurn = saved.snapTurn;
       if ([0.8, 1.2, 1.7].includes(saved.moveSpeed)) settings.moveSpeed = saved.moveSpeed;
       if ([0.7, 1, 1.5].includes(saved.look)) settings.look = saved.look;
+      { const b = saved.body, B = settings.body, n = (x, a, c) => typeof x === 'number' && x >= a && x <= c; if (b) { B.sit = b.sit === true && n(b.seat, 0.5, 2); if (n(b.seat, 0.5, 2)) B.seat = b.seat; if (n(b.lift, -0.3, 0.3)) B.lift = b.lift; B.done = b.done === true; } } // how you play (stance.js)
       if (['off', 'low', 'full'].includes(saved.vibration)) settings.vibration = saved.vibration;
     }
   } catch (e) { /* storage unavailable */ }
@@ -355,9 +356,27 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
       settings.vibration = settings.vibration === 'full' ? 'off' : settings.vibration === 'off' ? 'low' : 'full'; saveSettings(); render('settings');
     }), { w: 0.7, h: 0.105, sub: `< ${settings.vibration.toUpperCase()} >` });
     if (dom) addButton('LANGUAGE', y, () => nav(() => { setLang(spanish() ? 'en' : 'es'); render('settings'); }), { sub: `< ${spanish() ? 'ESPAÑOL' : 'ENGLISH'} >` });
-    else addText([{ text: 'Snap turning is easier on the stomach.', size: 0.022, color: '#6f665e', bold: false }], -0.225, 0.05);
+    addButton('YOUR BODY', dom ? 0.05 : -0.245, () => nav(() => { bodyFrom = 'settings'; render('body'); }), { w: 0.7, h: 0.105, sub: dom ? null : 'STANDING, SEATED, HEIGHT' });
     addButton('BACK', -0.38, () => nav(() => render('title')), { w: 0.4, x: -0.28 });
     addButton(sure ? 'YES, ERASE IT ALL' : 'START FROM ZERO', -0.38, () => { if (sure) { sure = false; menu.onAction('reset'); } else nav(() => { sure = true; render('settings'); }); }, { w: 0.56, x: 0.24, sub: sure ? 'NIGHTS, RECORDS, MONEY' : null }); // (asks once)
+  }
+
+  // Standing or seated, how tall, and where the front is. The very first thing in VR; then in the settings and in the pause.
+  let bodyFrom = 'settings';
+  function buildBody() {
+    const b = menu.body, first = !!data.first, vr = b && b.vr, tall = b ? `${b.tall.toFixed(2)} M` : '', again = (f) => () => nav(() => { f(); render('body'); });
+    addBackground(1.0); addTitle(first ? 'HOW DO YOU PLAY?' : 'YOUR BODY', 0.39, 0.085, '#d23a1a');
+    if (dom) { addButton('HEIGHT', 0.1, (d) => nav(() => { b.step(d || 1); render('body'); }), { sub: `< ${tall} >` }); addText([{ text: 'How high you see from.', size: 0.026 }], 0, 0.05); }
+    else {
+      if (vr) {
+        addButton('STANDING', 0.225, again(() => b.set(false)), { w: 0.52, h: 0.13, x: -0.28, sub: b.sit ? ' ' : '* THIS ONE *' }); addButton('SEATED', 0.225, again(() => b.set(true)), { w: 0.52, h: 0.13, x: 0.28, sub: b.sit ? '* THIS ONE *' : ' ' });
+        addText((b.sit ? ['You see as if you were standing.', 'Moved? Press SEATED again.'] : ['In a chair? Sit down first,', 'look straight ahead, then press SEATED.']).map((text) => ({ text, size: 0.031, color: '#d8ccb8', bold: false })), 0.108, 0.09);
+      } else addText([{ text: 'Standing or seated?', size: 0.031, color: '#d8ccb8', bold: false }, { text: 'You choose it in VR, with the headset on.', size: 0.031, color: '#d8ccb8', bold: false }], 0.22, 0.1);
+      const y = vr ? 0.0 : 0.06; addButton('-', y, again(() => b.step(-1)), { w: 0.16, h: 0.11, x: -0.42 }); addButton('+', y, again(() => b.step(1)), { w: 0.16, h: 0.11, x: 0.42 }); addText([{ text: 'HEIGHT IN THE GAME', size: 0.03, color: '#9a8f86' }, { text: tall, size: 0.05, color: '#e8e0c8' }], y, 0.11);
+      if (vr) addButton('CENTER ME', -0.135, act('center'), { w: 0.62, h: 0.11, sub: 'WHERE YOU LOOK NOW IS THE FRONT' });
+      addText([{ text: 'CLOSE should be at chest height.', size: 0.03, color: '#a89c8a', bold: false }], vr ? -0.24 : -0.08, 0.05);
+    }
+    if (first) addButton('DONE', -0.37, act('body'), { w: 0.6, h: 0.12 }); else addButton('BACK', -0.38, () => nav(() => render(bodyFrom)), { w: 0.4 });
   }
 
   function buildPause() {
@@ -369,7 +388,8 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     addButton('RESUME', y, act('resume'), dom ? { sub: `NIGHT ${data.night || 1}` } : {}); y -= 0.13;
     addButton('RESTART', y, act('restart')); if (!dom) y -= 0.13;
     addButton('COURTYARD', y, act('title'));
-    if (DEV) addButton('DEV', -0.3, () => nav(() => render('dev')), { w: 0.3, h: 0.075 });
+    if (!dom) addButton('YOUR BODY', -0.3, () => nav(() => { bodyFrom = 'pause'; render('body'); }), { w: 0.42, h: 0.075, x: DEV ? -0.2 : 0 });
+    if (DEV) addButton('DEV', -0.3, () => nav(() => render('dev')), { w: 0.3, h: 0.075, x: dom ? 0 : 0.22 });
   }
 
   let devFrom = 'title';
@@ -464,7 +484,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     clear();
     if (s === 'dev' && screen !== 'dev') devFrom = screen;
     screen = s;
-    ({ title: buildTitle, howto: buildHowTo, records: buildRecords, look: buildLook, settings: buildSettings, dev: buildDev, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
+    ({ title: buildTitle, howto: buildHowTo, records: buildRecords, look: buildLook, settings: buildSettings, body: buildBody, dev: buildDev, pause: buildPause, gameover: buildGameOver, win: buildWin }[s] || buildTitle)();
   }
 
   const _v = new THREE.Vector3();
@@ -477,7 +497,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
   }
 
   const menu = {
-    settings,
+    settings, save: saveSettings, render: (s) => render(s), body: null, // body: stance.js
     onAction: () => {},
     get visible() { return shown; }, get greeted() { return greeted; },
     /** Phone: a short answer under the text (link copied). */

@@ -133,7 +133,7 @@ async def main():
                 // fingertip: move the hand so its tip lands on the button
                 H.visitorX(); aim(c, b.clone().add(new T.Vector3(0, 0, 0.3)), b); DBG.updateInput(H.dt); DBG.hands.update(); H.take();
                 const tip = DBG.hands.tips[DBG.controllers.indexOf(c)].clone(); c.position.add(btn().sub(tip)); c.updateMatrix(); c.updateMatrixWorld(true);
-                for (let i = 0; i < 80; i++) DBG.updateInput(H.dt); H.take(); H.run(1.2); H.take(); // (cooldown from the first touch)
+                for (let i = 0; i < 80; i++) DBG.updateInput(H.dt); H.take(); H.run(1.2); c.position.z += 0.3; c.updateMatrix(); c.updateMatrixWorld(true); for (let i = 0; i < 4; i++) DBG.updateInput(H.dt); H.take(); c.position.z -= 0.3; c.updateMatrix(); c.updateMatrixWorld(true); // (cooldown from the first touch; the finger has to come off the button)
                 for (let i = 0; i < 80; i++) { DBG.updateInput(H.dt); } H.run(0.2); o['poke ' + hand] = H.take();
               }
               // pistol: right trigger fires, left trigger doesn't

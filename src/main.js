@@ -30,6 +30,7 @@ import { createContact } from './contact.js';
 import { createCrew } from './crew.js';
 import { createShift } from './shift.js';
 import { createDud } from './dud.js';
+import { createStance } from './stance.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
 import { TOUCH, how, tr, spanish, challenge, challengeLink } from './platform.js';
@@ -341,7 +342,9 @@ const game = {
 
   openMenu(screen, data) {
     panel.mesh.visible = false; nightCard.hide(); crew.show(false); haptics.stop();
-    menu.show(screen, { night: this.night, ...data });
+    menu.show(screen, { night: this.night, ...data }); this.placeMenu();
+  },
+  placeMenu() {
     camera.getWorldPosition(camWorld);
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
     dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1); dir.normalize();
@@ -2095,6 +2098,9 @@ function standAt(x, z, w) {
   if (!renderer.xr.isPresenting) { yaw = w; pitch = 0; player.rotation.set(0, 0, 0); player.position.set(x, player.position.y, z); camera.rotation.set(0, w, 0, 'YXZ'); player.updateMatrixWorld(true); return; }
   player.updateMatrixWorld(true); const d = camera.getWorldDirection(new THREE.Vector3()); turnPlayer(angDiff(Math.atan2(-d.x, -d.z), w)); player.updateMatrixWorld(true); camera.getWorldPosition(headW); player.position.x += x - headW.x; player.position.z += z - headW.z; player.updateMatrixWorld(true);
 }
+// standing or in a chair, and how tall (stance.js)
+const stance = createStance({ renderer, camera, settings: menu.settings, save: () => menu.save(), stand: { at: standAt, where: () => { camera.getWorldPosition(headW); const d = camera.getWorldDirection(new THREE.Vector3()); return { x: headW.x, z: headW.z, w: Math.atan2(-d.x, -d.z) }; } } });
+menu.body = stance; stance.onMove = () => { if (menu.visible && menu.screen === 'body') { menu.render('body'); game.placeMenu(); } };
 /** PC, in the courtyard: the two keys worth knowing, small, in a corner. */
 const foot = document.createElement('div'); foot.style.cssText = 'position:fixed;right:18px;bottom:14px;z-index:4;pointer-events:none;display:none;font:700 14px/1.2 "Courier New",monospace;color:#b8ac88;text-shadow:0 1px 3px #000'; document.body.appendChild(foot); let footWas = '';
 function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside && !reader.open ? `${game.owed ? '' : `ENTER  play night ${game.corridor.hub.sel}     `}ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
@@ -2106,6 +2112,8 @@ function arrivalInput(dt) {
 }
 menu.onAction = (action, value) => {
   audio.click();
+  if (action === 'center') { stance.center(!(game.state === 'hub' || game.exploring)); return; }
+  if (action === 'body') { menu.settings.body.done = true; menu.save(); game.toTitle(); return; } // (asked before anything else, the first time)
   if (action === 'ready') { look.settle(); arrival.ready(); return; }
   if (action === 'look') { arrival.play(() => game.toTitle('mirror'), ['mirror']); return; }
   if (action === 'reset') { // as if nobody had ever opened the game: only our own keys (other pages share this address), then a fresh page
@@ -2314,7 +2322,7 @@ function frame() {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
   }
   if (arrival.active) { arrivalInput(dt); arrival.update(dt); } else { if (mobile) mobile.free = false; updateInput(dt); if (!game.paused) game.update(dt); }
-  hints.update(dt); footer();
+  stance.update(dt); hints.update(dt); footer();
   camera.updateMatrixWorld();
   audio.updateListener(camera);
   renderer.render(scene, camera);
@@ -2329,9 +2337,10 @@ renderer.xr.addEventListener('sessionstart', () => {
   ui.style.display = 'none';
   gear.toVR();
   audio.init();
-  setTimeout(() => game.toTitle(), 200);
+  stance.begin(); setTimeout(() => { if (!renderer.xr.isPresenting) return; if (menu.settings.body.done) game.toTitle(); else game.openMenu('body', { first: true }); }, 700); // (the head has to be tracked first)
 });
 renderer.xr.addEventListener('sessionend', () => {
+  stance.end();
   ui.style.display = '';
   arrival.stop(); game.resetRun(); game.setState('intro'); menu.hide(); // nothing keeps running behind the landing page
 });
@@ -2396,6 +2405,6 @@ if (DEBUG) {
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     lookNow: () => [yaw, pitch],
     arrival, game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, dud, shift, contact, gore, darkness, mobile, hints, reader, story, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, dud, shift, stance, contact, gore, darkness, mobile, hints, reader, story, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

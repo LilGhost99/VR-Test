@@ -91,6 +91,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
     - `src/shift.js`: the hall turns with them (altar, party, flip, blood, burn, doors); 70% their own, else any. Everything is put back by `drop()`. Never plays for people.
     - Human lookalikes so that a gown or a hat proves nothing: `recien-casada`, `festejado` (monsters_feast.js). Test: tools/dud.py.
 19. [DONE] Josh: "after the third night fewer instructions on screen, they take the space away from the scare". `TEXT_NIGHTS` (3) in events.js: from night 4 `say`/`ahead`/`tip` show nothing, unless `voice` (somebody says it, or you read it on a found thing) or it is the first time in your life that one of `FIRST` (fuse, roof, cable, behind, still) happens (localStorage `dlii-told`). New text: decide which of the two it is. The card at the start of a night stays. Test: tools/quiet.py.
+20. [DONE, tested on an EMULATED Quest 3 only] Josh: "a menu to adjust the character, standing or seated". `src/stance.js` + page `body` in menu.js (YOUR BODY): the first thing in VR ever, later in SETTINGS and in the pause. STANDING / SEATED (measures the head now and lifts it to 1.64 m), height in 3 cm steps, CENTER ME. It works through the WebXR reference space, so nothing else may add its own height. PC and phone: height only. Saved in `settings.body`.
+    - Real WebXR in the tests: the npm package `iwer` emulates a Quest 3 (see tools/stance.py). Use it for anything that must be right in VR.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
