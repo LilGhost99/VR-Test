@@ -2,6 +2,7 @@
 //   peek  a door down the hall opens by itself; half a face looks round the frame. Look at it and it is gone. (On any floor: it says nothing about who is coming.)
 //   line  an empty floor: five people with their backs to you. The light goes, and all the heads have turned round.
 //   cuatas  the sisters and the flood: ev/cuatas.js.
+//   nada  an empty floor, and nothing happens: steps in the dark that stop at the doors, knocks, a ball, a wheelchair, the light sinking. False alarms.
 //   self  an empty floor: another elevator opens at the end of the hall, and you are in it. It does what you do. For a while.
 // Everybody here is drawn through mirror.js's stand-ins: two or three draw calls a person.
 import * as THREE from 'three';
@@ -12,6 +13,7 @@ import { makePlayer, reachArm } from '../player.js';
 import { Paint } from '../hall.js';
 import { audio } from '../audio.js';
 import { cuatas } from './cuatas.js';
+import { propMesh } from '../style/wear.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 export const GHOST = { peekIn: 1, peekStay: 6, lineTurn: 2.2, plane: -4.9, copy: 4.6 };
@@ -138,5 +140,35 @@ export function create(ctx, K) { // K: KINDS (the mirror's stand-ins)
       vis(true); return false;
     } });
   const flood = cuatas({ ctx, kind, add, vis, lights, open, snd, sfx, eye, dir, at: () => at });
-  return { peek, line, self, cuatas: flood };
+
+  // ================================================================ nothing at all
+  const NADA = ['steps', 'knock', 'ball', 'chair', 'sink']; let lastN = null;
+  const tap = (p, k = 1) => snd(p, 2.2 * k, (o, n) => { audio._noise(o, n, 0.06, { type: 'lowpass', f: 700, f2: 240, a: 0.001, vol: 1 }); audio._tone(o, n, 0.12, { f: 128, f2: 84, a: 0.002, vol: 0.6 }); }, 0.6);
+  const squeak = (p) => snd(p, 1, (o, n) => audio._tone(o, n, 0.22, { type: 'triangle', f: 1250, f2: 1520, a: 0.05, vol: 0.12 }), 0.6);
+  const nada = kind({ name: 'nada', ok: (e, i) => i >= 1 && e.kind === 'empty' && !e.dark && !e.event,
+    begin(S) {
+      const L = NADA.filter((q) => q !== lastN); S.what = lastN = nada.force || L[Math.floor(Math.random() * L.length)]; S.n = 0; S.z = -10.5; S.o = at.life.rooms[Math.floor(Math.random() * Math.min(2, at.life.rooms.length))];
+      if (S.what === 'ball') { S.p = propMesh([[new THREE.IcosahedronGeometry(0.11, 1), 0x7a2a20, 0, 0, 0], [new THREE.CylinderGeometry(0.1115, 0.1115, 0.035, 12), 0xb0a484, 0, 0, 0]], { emissive: 0x1c0a08 }); S.v = 0; S.y = 1.1; }
+      if (S.what === 'chair') { const w = []; for (const s of [-1, 1]) { w.push([new THREE.TorusGeometry(0.27, 0.014, 4, 14).rotateY(Math.PI / 2), 0x6a6c66, s * 0.27, 0.285, -0.08], [new THREE.TorusGeometry(0.075, 0.014, 4, 8).rotateY(Math.PI / 2), 0x3a3a36, s * 0.22, 0.09, 0.32], [[0.02, 0.02, 0.4], 0x6a6c66, s * 0.24, 0.68, 0.02], [[0.02, 0.5, 0.02], 0x6a6c66, s * 0.23, 0.72, -0.2], [[0.05, 0.03, 0.26], 0x2e2822, s * 0.24, 0.7, 0.04], [[0.02, 0.4, 0.02], 0x6a6c66, s * 0.22, 0.3, 0.24], [[0.12, 0.012, 0.14], 0x55574f, s * 0.12, 0.1, 0.36]); for (let i = 0; i < 4; i++) w.push([[0.008, 0.52, 0.012], 0x7a7c74, s * 0.27, 0.285, -0.08, i * 0.785]); } w.push([[0.42, 0.03, 0.4], 0x3a2c22, 0, 0.48, 0.02], [[0.42, 0.42, 0.025], 0x42332a, 0, 0.74, -0.2], [[0.3, 0.02, 0.26], 0x6a2018, 0.02, 0.5, 0.03]); S.p = propMesh(w, { side: THREE.DoubleSide, emissive: 0x1e1e1a }); }
+      if (S.p) { S.p.visible = false; at.group.add(S.p); extras.push(S.p); }
+    },
+    update(S, dt) {
+      if (game.stateT > 6 && game.state === 'open') game.stateT = 6; S.k += dt; if (S.stage === 0) { if (!open()) { S.k = 0; return false; } if (S.k > 0.9) { S.stage = 1; S.k = 0; } return false; }
+      const k = S.k, on = (q) => k >= q && k - dt < q;
+      if (S.what === 'steps') { // the light goes. Somebody walks up to the doors, and stops there. The light comes back
+        if (S.stage === 1) { lights(k < 0.05 ? 0.4 : 0); if (on(0.02) || !S.a) { if (!S.a) audio.lightPop(); S.a = 1; } S.st = (S.st || 0.7) - dt; if (S.st <= 0 && S.z < -1.6) { S.z = Math.min(-1.5, S.z + 1.15); S.st = 0.5; audio.step(v2.set((S.n++ % 2 ? 0.1 : -0.1), 0, S.z).clone(), 0.75); } if (S.z >= -1.6) { S.hold = (S.hold || 0) + dt; if (S.hold > 0.5 && !S.br) { S.br = 1; audio.breath(v2.set(0, 1.55, -1.35).clone()); } if (S.hold > 2.1) { S.stage = 2; S.k = 0; audio.lightPop(); game.fearPulse = 0.7; } } }
+        else { lights(k < 0.06 ? 0.8 : k < 0.14 ? 0.1 : 1); if (k > 1.6) { lights(1); return true; } }
+      } else if (S.what === 'knock') { // from inside a room. You do not have to answer
+        const o = S.o, p = v2.set(o.s * 1.15, 1.35, o.z); for (const q of [0.1, 0.42, 0.74, 2.7, 2.95, 3.2, 3.45]) if (on(q)) tap(p.clone(), q > 2 ? 1.5 : 1); if (on(5.0)) at.life.swing(o, 1, 2.6); if (k > 9) { at.life.swing(o, 0, 0.14); haptics.play('jam'); return true; }
+      } else if (S.what === 'ball') { // it bounces out of the dark, and rolls up to your feet
+        S.p.visible = k < 6.6; if (S.z < -2.15) { const sp = Math.min(2.3, 0.35 + Math.max(0, -2.15 - S.z) * 0.62); S.z += sp * dt; S.v -= 7.5 * dt; S.y += S.v * dt; if (S.y < 0.11) { S.y = 0.11; if (S.v < -0.5) tap(v2.set(0, 0.1, S.z).clone(), 0.6); S.v = -S.v * (S.z < -4 ? 0.86 : 0.45); if (S.v < 0.4) S.v = 0; } S.p.rotation.x += sp * dt / 0.11; } S.p.position.set(0.12 * Math.sin(S.z * 0.7), S.y, S.z);
+        lights(k > 6.4 && k < 6.8 ? 0 : k >= 6.8 && k < 6.87 ? 0.5 : 1); if (on(6.4)) audio.lightPop(); if (on(7.0)) audio.giggle(v2.set(0.4, 1.2, 0.9).clone()); if (k > 8) return true;
+      } else if (S.what === 'chair') { // it comes by itself, and it is empty
+        S.p.visible = true; const sp = S.z < -2.6 ? Math.min(1.15, 0.12 + (-2.6 - S.z) * 0.5) * smooth(0, 1, k) : 0; S.z += sp * dt; S.sq = (S.sq || 0) + sp * dt; if (S.sq > 0.55) { S.sq = 0; squeak(v2.set(0, 0.4, S.z).clone()); } S.p.position.set(0.1 * Math.sin(S.z * 0.4), 0, S.z); S.p.rotation.y = 0.12 * Math.sin(S.z * 0.4); if (S.z > -2.7) { S.hold = (S.hold || 0) + dt; S.p.rotation.y += 0.5 * smooth(1.4, 1.7, S.hold); if (S.hold > 1.4 && !S.c) { S.c = 1; squeak(v2.set(0, 0.4, S.z).clone()); } if (S.hold > 3.2) return true; } if (k > 22) return true;
+      } else { // the light sinks, slowly, and there is no sound at all. Then it comes back
+        const q = smooth(0, 3, k) * (1 - smooth(5.6, 5.7, k)); lights(1 - 0.93 * q); if (on(0.1)) { audio.setMoving(false); audio.setDread(0); } for (const t of [2.2, 3.1, 3.9, 4.6, 5.2]) if (on(t)) audio.heartbeat(0.5 + t * 0.06); if (on(5.6)) { audio.lightPop(); } if (k > 6.8) { lights(1); return true; }
+      }
+      return false;
+    } });
+  return { peek, line, self, nada, cuatas: flood };
 }

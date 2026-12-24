@@ -30,6 +30,7 @@ import { createContact } from './contact.js';
 import { createCrew } from './crew.js';
 import { createShift } from './shift.js';
 import { createDud } from './dud.js';
+import { createDisguise, MASK } from './disguise.js';
 import { createStance } from './stance.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
@@ -436,7 +437,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    darkness.reset(); steal.reset(); events.reset(); dud.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
+    darkness.reset(); steal.reset(); events.reset(); dud.reset(); disguise.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = []; this.dropRiding();
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -834,7 +835,7 @@ const game = {
     this.clearVisitor(); elev.glass.age(); // what is on the glass dries
     for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
-    if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); if (!this.farStart) this.comeFrom(entry); }
+    if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); disguise.wear(this.visitor, entry); if (!this.farStart) this.comeFrom(entry); }
     this.entry = entry; dud.roll(entry);
     // small things that happen on a floor by themselves: always on an empty one, now and then on the others
     if (this.corridor.life && !this.farStart && !(entry && entry.event && entry.event !== 'door')) { const q = makeRng((((entry && entry.seed) || this.floor * 77) ^ 0x57a1) >>> 0); q(); q(); const nobody = !(entry && entry.def), n = q(), m = q(); if (nobody || n < 0.35) this.corridor.life.stir(m < 0.35 ? 'open' : m < 0.6 ? 'slam' : m < 0.8 ? 'rattle' : 'lamps', this.visitor && this.visitor.room); }
@@ -853,7 +854,7 @@ const game = {
       v.pace = 1; v.z = z = DESPAIR.close[entry.level || 0]; v.inst.object.position.z = z; v.shown.copy(v.inst.object.position); return; }
     if (off) { z = -12.5; k = 1.1; } else if (this.night === 1 && i < 2) { z = -9.5; k = 1.1; } else if (entry.dark) { z = -(7.5 + a * 2); k = 1.1; }
     // ...and more often than not they come out of a room: its door opens, the light falls across the hall, and then they are there
-    const L = this.corridor.life, fits = !['butcher', 'twins', 'crawler', 'spider-arms', 'stare', 'novia', 'recien-casada', 'festejado', 'nino'].includes(v.def.id); // (too wide or too long for the bend)
+    const L = this.corridor.life, fits = !['butcher', 'twins', 'crawler', 'spider-arms', 'stare', 'novia', 'recien-casada', 'festejado', 'nino'].includes(v.def.id) || !!v.inst.mask; // (too wide or too long for the bend)
     if (L && L.rooms.length && fits && !off && (!entry.event || entry.event === 'door' || entry.event === 'peek') && !(this.night === 1 && i < 1) && r() < 0.7) {
       let o = L.rooms.slice().sort((p, q) => Math.abs(p.zm - PATH - z) - Math.abs(q.zm - PATH - z))[0]; if (entry.event === 'peek') o = L.rooms[1]; z = o.zm - PATH;
       v.room = o; v.life = L; v.wrap = new THREE.Group(); v.wrap.name = 'way out'; this.corridor.group.add(v.wrap); v.wrap.add(v.inst.object); v.wrap.visible = false; hallPath(o, z, v.x, v.wrap);
@@ -876,11 +877,11 @@ const game = {
   spawnVisitor(def, seed, impostor = false, again = false) {
     const rng = makeRng(seed);
     let inst;
-    try { inst = def.build(makeCtx(rng)); } catch (err) { console.error('visitor build failed', def.id, err); return; }
+    let worn = null; try { const c = makeCtx(rng), mk = c.makeHumanoid; if (def.kind === 'monster') c.makeHumanoid = (o) => { worn = worn || o; return mk(o); }; inst = def.build(c); } catch (err) { console.error('visitor build failed', def.id, err); return; }
     if (!inst || !inst.object) return;
     const v = {
       def, inst, rng, phase: 'approach', phaseT: 0, t: 0, z: SPAWN_Z, x: rng.range(-0.15, 0.15),
-      walkPhase: 0, lastStep: 0, active: false, entered: false, impostor, vel: 0, seed, again,
+      walkPhase: 0, lastStep: 0, active: false, entered: false, impostor, vel: 0, seed, again, look: worn, // (look: what it wears, for its disguise)
     };
     if (flash.enabled) v.react = makeReact(def, impostor, seed);
     inst.object.position.set(v.x, 0, v.z);
@@ -896,6 +897,7 @@ const game = {
   clearVisitor() {
     if (this.presence) { this.presence = 0; audio.setPresence(0); }
     if (this.visitor && !this.visitor.entered) disposeObject(this.visitor.inst.object);
+    if (this.visitor && this.visitor.real && !this.visitor.unmasked) disposeObject(this.visitor.real.object);
     this.visitor = null;
   },
 
@@ -904,10 +906,12 @@ const game = {
     try { v.inst.onPhase && v.inst.onPhase(p, this.sInfo(v)); } catch (e) { console.error(e); }
   },
 
+  disposeLater(o) { audio.later ? setTimeout(() => disposeObject(o), 1500) : disposeObject(o); },
   sInfo(v) {
     camera.getWorldPosition(camWorld);
     const o = v.inst.object.position, S = this._s || (this._s = { player: new THREE.Vector3(), cam: camera });
-    S.t = v.t; S.phase = v.phase; S.phaseT = v.phaseT; S.z = v.z; S.walkPhase = v.walkPhase; S.moving = v.moving;
+    S.t = v.t; S.phase = v.unmasked && ['turn', 'approach', 'wait', 'enter'].includes(v.phase) ? 'rejected' : v.phase; // (out of its disguise: no more manners)
+     S.phaseT = v.phaseT; S.z = v.z; S.walkPhase = v.walkPhase; S.moving = v.moving;
     S.lit = v.react ? v.react.lit : 0; S.dark = this.dark();
     S.scareT = this.scare ? this.scare.t : 0; S.scareStage = this.scare ? this.scare.stage : null; S.vel = v.vel || 0;
     S.dist = Math.hypot(o.x - camWorld.x, o.z - camWorld.z); S.player.copy(camWorld);
@@ -979,7 +983,7 @@ const game = {
     } else if (v.phase === 'wait') {
       if (v.phaseT > (inst.waitTime ?? 2.5) + (v.react ? this.darkWait(v) : 0) + (v.flinchT || 0) && this.state === 'open') this.callPhase(v, 'enter');
     } else if (v.phase === 'turn') { // CLOSE did not obey, and it stops pretending where it stands (dud.js)
-      v.vel = 0; if (v.phaseT > inst.turns) { v.turned = true; v.rush = 1.3; const w = v.after === 'wait'; this.callPhase(v, w ? 'wait' : 'approach'); if (w) v.phaseT = (inst.waitTime ?? 2.5) + (v.flinchT || 0) - 0.9; }
+      v.vel = 0; if (v.phaseT > (inst.turns || MASK.turns)) { v.turned = true; v.rush = 1.3; const w = v.after === 'wait'; this.callPhase(v, w ? 'wait' : 'approach'); if (w) v.phaseT = (inst.waitTime ?? 2.5) + (v.flinchT || 0) - 0.9; }
     } else if (v.phase === 'enter') {
       v.z = Math.min(ENTER_Z, v.z + (v.run || 1.0) * dt); v.moving = true;
       if (v.z > -1.15 && this.state === 'open') {
@@ -1514,6 +1518,7 @@ const game = {
     const mon = v.def.kind === 'monster', hp = o3pos(v.inst.object); scene.updateMatrixWorld();
     gore.shot(object, v.inst.object, point, dir, mon || v.impostor ? 'ichor' : 'blood', mon ? 1.5 : 1, mon ? 1.6 : 1); // (seen from further away)
     if (mon) {
+      if (disguise.drop(v)) disguise.blink(0.12); // (the disguise does not survive that)
       const n = v.hits = (v.hits || 0) + 1, k = n === 1 ? 1 : n === 2 ? 0.75 : 0.55; // it gets used to it
       contact.undo(v); if (v.hurt) this.unhurt(v);
       v.hurt = { t: 0, dur: 2.3 * k, push: Math.min(1.7 * k, Math.max(0, v.z - (SPAWN_Z + 1))), done: 0, side: v.rng() < 0.5 ? -1 : 1 }; v.weak = n === 1 ? 0.62 : 0.5; v.vel = 0; v.moving = false;
@@ -1779,6 +1784,7 @@ const game = {
     this.jumpscare();
   },
   jumpscare() {
+    disguise.drop(this.visitor);
     const v = this.visitor, prev = { state: this.state, stateT: this.stateT };
     contact.undo(v); contact.reset();
     this.setState('jumpscare');
@@ -2038,7 +2044,7 @@ const game = {
       case 'jumpscare': this.updateJumpscare(dt); break;
     }
     this.updateOutage(dt); this.updateTorch(dt); darkness.update(dt, this.dark() && this.state !== 'jumpscare', this.doorT > 0.5, !!events.active || !!this.scare, this.visitor && this.visitor.z);
-    if (this.state !== 'jumpscare') { dud.before(); this.updateVisitor(dt); this.leaveRoom(); }
+    if (this.state !== 'jumpscare') { dud.before(); this.updateVisitor(dt); disguise.update(dt); this.leaveRoom(); }
     dud.update(dt);
     if (this.lobby) this.updateLobby(dt);
     this.updateOutside(dt);
@@ -2070,7 +2076,7 @@ flash.onLow = (dead) => { // told once a night
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
 const contact = createContact({ game, glass: elev.glass, camera, haptics });
-const shift = createShift({ game, camera, events, haptics }), dud = createDud({ game, events, shift, camera, haptics, elev }); dud.on = !DEBUG; // (tests turn it on: tools/dud.py) CLOSE failing, and the hall that turns
+const shift = createShift({ game, camera, events, haptics }), dud = createDud({ game, events, shift, camera, haptics, elev }); dud.on = !DEBUG; const disguise = createDisguise({ game, shift }); disguise.on = !DEBUG; dud.blink = (k) => disguise.blink(k); disguise.before = (v) => { dud.before(); contact.undo(v); }; // (tests turn it on: tools/dud.py) CLOSE failing, and the hall that turns
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
 game.crewApi = crew;
 game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
@@ -2412,6 +2418,6 @@ if (DEBUG) {
     ids() { return { monsters: MONSTERS.map((m) => [m.id, m.difficulty]), humans: HUMANS.map((h) => h.id) }; },
     lookNow: () => [yaw, pitch],
     arrival, game, scene, camera, renderer, THREE, MONSTERS, HUMANS, nightCard,
-    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, dud, shift, stance, contact, gore, darkness, mobile, hints, reader, story, say: (n) => nightCard.hide && nightCard.hide(),
+    gun, gear, hands, makeRagdoll, buildPistol, elev, haptics, controllers, menu, updateInput, flash, hemi, corridorLights, touch, steal, events, crew, dud, shift, disguise, stance, contact, gore, darkness, mobile, hints, reader, story, say: (n) => nightCard.hide && nightCard.hide(),
   };
 }

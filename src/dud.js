@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { tr, how } from './platform.js';
 
-export const DUD = { chance: { 3: 0.35, 4: 0.35, 5: 0.42, 6: 0.42, 7: 0.42 }, need: [1, 3], hold: 1.05, look: 1.6, scene: 0.6, glass: 0.55 };
+export const DUD = { chance: { 3: 0.35, 4: 0.35, 5: 0.42, 6: 0.42, 7: 0.42 }, need: [1, 3], hold: 1.05, look: 1.6, scene: 0.6, glass: 0.55, fake: 0.4 }; // fake: the lights fail on somebody harmless as well
 const smooth = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 export function createDud({ game, events, shift, camera, haptics, elev }) {
@@ -23,7 +23,7 @@ export function createDud({ game, events, shift, camera, haptics, elev }) {
       if (d.t - d.last > 0.15) { d.got++; d.last = d.t; } if (d.got === 1) d.first = d.t;
       if (late(v) || (d.got > d.need && d.t - d.first > DUD.hold)) { d.ok = true; if (d.got > 1) haptics.play('shutHard', hand); events.hush && events.hush(); return false; }
       audio.dryClick(); game.doorShake = 0.1;
-      if (d.got === 1) { d.look = 0; d.q = null; v.holdT = Math.max(v.holdT || 0, 1.3); v.flinchT = (v.flinchT || 0) + 1.3; if (v.def.kind === 'monster' && v.inst.turns && !v.turned && !(v.inst.m > 0) && (v.phase === 'approach' || v.phase === 'wait')) { v.after = v.phase; game.callPhase(v, 'turn'); } else if (v.def.kind === 'monster' && Math.random() < DUD.scene) d.scene = 0.85; }
+      if (d.got === 1) { d.look = 0; d.q = null; v.holdT = Math.max(v.holdT || 0, 1.3); v.flinchT = (v.flinchT || 0) + 1.3; if (v.def.kind === 'monster' && v.inst.turns && !v.turned && !(v.inst.m > 0) && (v.phase === 'approach' || v.phase === 'wait')) { v.after = v.phase; game.callPhase(v, 'turn'); } else if (v.def.kind === 'monster' && !v.inst.mask && Math.random() < DUD.scene) d.scene = 0.85; else if (v.def.kind === 'human' && Math.random() < DUD.fake) d.fake = 1.2; }
       else { audio.buzz(); audio.heartbeat(0.8); if (!told && d.got === 2) { told = true; events.tip(how('KEEP PRESSING!', 'KEEP TAPPING!', 'SIGUE PICANDO!'), 1.6); } }
       return true;
     },
@@ -31,7 +31,8 @@ export function createDud({ game, events, shift, camera, haptics, elev }) {
     before() { if (d && d.h) { d.h.quaternion.copy(q0); d.h = null; } },
     update(dt) {
       if (d) { d.t += dt; const v = d.v; if (v !== game.visitor) { d = null; }
-        else { if (d.scene > 0 && (d.scene -= dt) <= 0) { shift.play(v); v.rush = Math.max(v.rush || 1, 1.15); game.fearPulse = 0.8; audio.crack(v.inst.object.position); }
+        else { if (d.fake > 0 && (d.fake -= dt) <= 0 && api.blink) { api.blink(0.45); game.fearPulse = 0.5; }
+          if (d.scene > 0 && (d.scene -= dt) <= 0) { shift.play(v); v.rush = Math.max(v.rush || 1, 1.15); game.fearPulse = 0.8; audio.crack(v.inst.object.position); }
           if (d.look != null) { d.look += dt; const h = v.inst.h && v.inst.h.head, o = v.inst.object; if (h && v.phase !== 'rejected' && !v.entered && d.look < DUD.look && h.parent) { // the button, then you
             camera.getWorldPosition(eye); const u = d.look, k = smooth(0.05, 0.25, u) * (1 - smooth(DUD.look - 0.35, DUD.look, u)), b = smooth(0.62, 0.8, u), to = (x, z) => Math.atan2(x - o.position.x, z - o.position.z), yaw = to(0.95, -0.95) * (1 - b) * 1.15 + to(eye.x, eye.z) * b, pit = 0.3 * (1 - b); q0.copy(h.quaternion); qa.setFromEuler(e.set(pit, Math.max(-0.9, Math.min(0.9, yaw)), 0, 'YXZ')); h.quaternion.slerp(qa, k); d.h = h; h.updateMatrixWorld(true); } } } }
       // whoever stops pretending takes the hall along
