@@ -106,6 +106,7 @@ monster({
             pose.rot(h.armR.shoulder, -0.6, 0, 0.1).rot(h.armR.elbow, -2.1 + tap * 0.3, 0, -0.2);
             pose.rot(h.armL.shoulder, -0.6, 0, -0.1).rot(h.armL.elbow, -2.1, 0, 0.2);
             for (const l of [h.legL, h.legR]) pose.rot(l.hip, 0, 0, 0).rot(l.knee, 0, 0, 0).rot(l.foot, 0, 0, 0);
+            h.hips.position.x = damp(h.hips.position.x, 0, 10, dt); h.hips.position.y = damp(h.hips.position.y, 0.963, 10, dt); h.hips.rotation.y = damp(h.hips.rotation.y, 0, 10, dt); h.hips.rotation.z = damp(h.hips.rotation.z, 0, 10, dt);
             pose.apply(dt, 12);
             tapT -= dt;
             if (tap && tapT < 0) { tapT = 0.85; audio.knock(o.position, 1); }

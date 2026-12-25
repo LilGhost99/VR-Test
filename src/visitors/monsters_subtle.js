@@ -527,11 +527,9 @@ monster({
         R.slide(dt, null);
         h.root.position.y = damp(h.root.position.y, 0, 12, dt);
         if (s.moving) {
-          ctx.walkCycle(h, s.walkPhase, 1, { bob: 0.06 });
-          // invert the knees: shins kick forward like a bird's legs
-          h.legL.knee.rotation.x = -h.legL.knee.rotation.x * 1.6;
-          h.legR.knee.rotation.x = -h.legR.knee.rotation.x * 1.6;
-          h.legL.hip.rotation.x -= 0.15; h.legR.hip.rotation.x -= 0.15;
+          ctx.walkCycle(h, s.walkPhase, 1, { bob: 0.06, crouch: 0.07 });
+          // the same steps with the knees the other way: they give backwards like a bird's, and the feet still land where they should
+          for (const l of [h.legL, h.legR]) { const f = l.knee.rotation.x; l.hip.rotation.x += f; l.knee.rotation.x = -f; l.foot.rotation.x += f; }
           h.head.position.z = Math.max(0, Math.sin(s.walkPhase * 2)) * 0.02; // pigeon bob
         } else {
           ctx.idlePose(h, s.t);

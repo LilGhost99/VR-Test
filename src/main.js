@@ -42,6 +42,7 @@ import { createGore } from './gore.js';
 import { createDark } from './dark.js';
 import { sfx as gearSfx } from './sfx_gear.js';
 import { createEvents } from './events.js';
+import { actVisitor, actPassenger, unact } from './acting.js';
 import { DEV, devFeatures, devSchedule } from './dev.js';
 
 const params = new URLSearchParams(location.search);
@@ -311,6 +312,7 @@ const FOG_DARK = new THREE.Color(0x040403), _hp = new THREE.Vector3();
 /** What is left of the light on a floor without power: hemisphere fill, cabin emergency glow, the spill at the doors. */
 const DARK = { hemi: 0.1, cabin: 0.17, spill: 0.1 };
 
+const airV = new THREE.Vector3();
 const game = {
   tipped: {}, challenge: null,
   score: createScore({ onStreak(m, up) { elev.setStreak(m); if (up === null) return; audio.streak(up ? m : 0); haptics.play(up ? 'touch' : 'dry', 'both'); } }),
@@ -838,7 +840,8 @@ const game = {
     if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); disguise.wear(this.visitor, entry); if (!this.farStart) this.comeFrom(entry); }
     this.entry = entry; dud.roll(entry);
     // small things that happen on a floor by themselves: always on an empty one, now and then on the others
-    if (this.corridor.life && !this.farStart && !(entry && entry.event && entry.event !== 'door')) { const q = makeRng((((entry && entry.seed) || this.floor * 77) ^ 0x57a1) >>> 0); q(); q(); const nobody = !(entry && entry.def), n = q(), m = q(); if (nobody || n < 0.35) this.corridor.life.stir(m < 0.35 ? 'open' : m < 0.6 ? 'slam' : m < 0.8 ? 'rattle' : 'lamps', this.visitor && this.visitor.room); }
+    if (this.corridor.life && !this.farStart && !(entry && entry.event && entry.event !== 'door')) { const q = makeRng((((entry && entry.seed) || this.floor * 77) ^ 0x57a1) >>> 0); q(); q(); const nobody = !(entry && entry.def), n = q(), m = q(); if (nobody || n < 0.35) this.corridor.life.stir(m < 0.3 ? 'open' : m < 0.52 ? 'slam' : m < 0.7 ? 'rattle' : m < 0.84 ? 'rat' : 'lamps', this.visitor && this.visitor.room); }
+    if (this.corridor.life) this.corridor.life.kick(0.55); // the lift has just stopped: everything that hangs still swings
     this.setState('opening');
     this.doorTarget = 1;
     audio.later(() => audio.door(), 600);
@@ -972,7 +975,7 @@ const game = {
     v.t += dt; v.phaseT += dt;
     if (v.holdT > 0) v.holdT -= dt; // busy with somebody in the hall (crew.js)
     const speed = v.run || (inst.speed ?? 1.1) * (v.rush || 1) * (v.weak || 1) * (v.phase === 'approach' ? v.pace || 1 : 1); // (v.run, cad, rig: somebody running, ev/two.js)
-    if (v.rig) v.rig.undo();
+    if (v.rig) v.rig.undo(); unact(inst);
     v.moving = false; v.moveSpeed = speed;
     if (v.phase === 'approach') {
       if ((this.doorT > (v.pace ? 0.35 : 0.5) || v.walks || (!v.pace && v.z > -12)) && !(v.holdT > 0) && !(v.room && v.room.k < 0.6)) {
@@ -1006,6 +1009,7 @@ const game = {
     }
     if (v.phase === 'rejected') this.rejectedPose(v, dt);
     try { inst.update && inst.update(dt, this.sInfo(v)); } catch (e) { console.error(e); }
+    actVisitor(v, dt); this.stirAir(v.inst, dt);
     if (v.rig) v.rig.pose(dt, v.walkPhase);
     this.keepContinuous(v, dt);
     this.doorCollide(v);
@@ -1023,6 +1027,9 @@ const game = {
       if (this.beatT <= 0) { this.beatT = 0.85 - 0.25 * Math.min(1, v.slam.t / 6); const bk = 0.45 + 0.3 * Math.min(1, v.slam.t / 6); audio.heartbeat(bk); haptics.play('heartbeat', 'both', bk); }
     }
   },
+
+  /** Washing, balloons, papers: whoever goes past moves them (sway.js). */
+  stirAir(inst, dt) { const L = this.corridor && this.corridor.life; if (!L || !L.sway) return; inst.object.getWorldPosition(airV); this.corridor.group.worldToLocal(airV); L.pass(inst, airV.x, airV.z, dt); },
 
   /** Safety net against teleports: whatever moved the root this frame (the engine or the visitor's own
    *  update), it may not jump. A visitor that writes an absolute position (e.g. "pressed to the glass at
@@ -1311,7 +1318,7 @@ const game = {
     for (const p of this.passengers.slice()) {
       const o = p.inst.object, h = p.inst.h;
       if (p.react) { undoReact(p.react); p.react.lit = this.litOf(p.inst); }
-      crew.undo(p); if (p.rig) p.rig.undo();
+      crew.undo(p); if (p.rig) p.rig.undo(); unact(p.inst);
       p.t += dt;
       let tx, tz;
       // ---- fear: ONLY once the door has shut (it must not give the answer away while you're still deciding).
@@ -1362,7 +1369,7 @@ const game = {
           camera.getWorldPosition(camWorld); const by = Math.hypot(camWorld.x - p.x, camWorld.z - p.z) < 3.2, want = by ? Math.atan2(camWorld.x - p.x, camWorld.z - p.z) : Math.atan2(-p.x, -11.2 - p.z);
           o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 2.5);
         }
-        if (h && p.inst.gait !== 'custom') idlePose(h, p.t);
+        if (h && p.inst.gait !== 'custom') idlePose(h, p.t, 0.35); // (little room in here)
       }
       // backing away toward the rear wall when scared
       if (p.state === 'standing' && p.fear > 0.05 && !at && !p.inst.ownsTransform) {
@@ -1402,6 +1409,8 @@ const game = {
       }
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera, lit: p.react ? p.react.lit : 0, dark: this.dark() }); } catch (e) { /* ignore */ }
       if (h && p.state === 'standing') this.passengerLife(p, h, o, dt); else p.stood = 0;
+      if (p.state !== 'standing') this.stirAir(p.inst, dt);
+      actPassenger(p, dt, !at && !p.rig && !touch.holds(p) && touch.faceYaw(p) == null && steal.faceYaw(p) == null && crew.face(p) == null);
       if (p.rig) p.rig.pose(dt, p.wp);
       if (h) crew.pose(p, h, dt);
       if (p.impostor) this.impostorTick(p, h, o, dt);

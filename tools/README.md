@@ -71,6 +71,8 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 `ghosts.py`: the main character (mirror, arms) and the apparitions.
 `stance.py`: standing, seated, height and centre in a real WebXR session on an emulated Quest 3 (needs `npm i iwer`, path in IWER).
 `quiet.py`: no orders on screen after night 3, voices stay.
+`acts.py`: planted feet, gestures, nothing left behind, loose things of every floor, the rat.   `anim.py`: film strips of how anybody moves.
+
 `disguise.py`: monsters dressed as people: who, the nine tells, always off in time, shot, let in, whole nights.
 `dud.py`: CLOSE failing, monsters that turn, the hall that turns with them.
 `cuatas.py`: the sisters and the flood of blood, start to end; the mimic.

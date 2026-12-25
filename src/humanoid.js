@@ -2,6 +2,7 @@
 // rolled sleeves, straight legs, loafers.
 // Front of the body is +Z. Root sits on the floor (y = 0). See src/style/CONTRACT.md.
 import * as THREE from 'three';
+import { makeRng } from './psx.js';
 import { buildHead, drawHumanFace } from './style/face.js';
 import { makeClothing } from './style/clothes.js';
 import { wearParts, propMesh } from './style/wear.js';
@@ -441,15 +442,16 @@ export function makeHumanoid(opts = {}) {
   const armL = makeArm(-1), armR = makeArm(1);
   const legL = makeLeg(-1), legR = makeLeg(1);
 
+  let skirt = null;
   if (M.skirt) {
     M.skirt.side = THREE.DoubleSide;
-    hips.add(part(skirtGeo(), M.skirt));
+    skirt = part(skirtGeo(), M.skirt); hips.add(skirt);
     legL.thigh.visible = legR.thigh.visible = false;
   }
 
   return {
     root, body, hips, torso, neck, head, skull, face, hair, swing, armL, armR, legL, legR, mats: M, sex, wear, onTorso: on,
-    height: 1.72 * hs,
+    height: 1.72 * hs, skirt, seed: opts.seed || seedOf(opts),
     /**
      * Put a prop in a hand ('L'|'R'). The hand closes into a fist and the prop hangs from a grip point at
      * the centre of that fist, turned with the hand (so a briefcase handle runs front-to-back through it).
@@ -502,42 +504,67 @@ function swayHair(h, x, z) {
   s.rotation.z += (z - h.head.rotation.z * 0.8 - s.rotation.z) * 0.18;
 }
 
-/** Standard walk cycle. phase in radians, amt 0..1. o: { stiff, limp, armSwing, bob } */
+// ---------------------------------------------------------------------------------------------- moving
+// A step is planted: the foot stays on the floor while the body goes over it (two-bone legs), the heel lands first and leaves last, the weight goes
+// from one leg to the other, the shoulders answer the hips and the head stays level. Everybody has a way of their own of doing it (h.way, from the seed).
+const seedOf = (o) => { let n = 7; for (const c of JSON.stringify([o.height, o.width, o.skin, o.shirt, o.pants, o.hair, o.hairStyle, o.shoes, o.jacket, o.top]) || '') n = (n * 31 + c.charCodeAt(0)) >>> 0; return n || 1; }; // (nobody passes a seed: what they wear gives one)
+const L1 = 0.45, L2 = 0.455, ANKLE = 0.038, TOE = 0.15, STAND = 0.62; // thigh, shin, ankle over the floor, from the ankle to the ball of the foot, share of the cycle on the floor
+const clamp1 = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (k) => k * k * (3 - 2 * k), TAU = Math.PI * 2;
+const wayOf = (h) => {
+  if (h.way) return h.way; const r = makeRng(((h.seed || 1) * 7919 + 13) >>> 0); r(); r(); const q = (a, b) => a + (b - a) * r();
+  return (h.way = { sway: q(0.6, 1.35) * (h.sex === 'f' ? 1.25 : 1), arm: q(0.7, 1.25), side: q(-0.22, 0.22), stride: q(0.86, 1.06), lean: q(-0.015, 0.065), bounce: q(0.6, 1.4), toe: q(0.02, 0.16), nod: q(0.4, 1.3), t: q(0, 50), slow: q(0.8, 1.25), lazy: r() < 0.5 ? -1 : 1 });
+};
+/** Foot of one leg at u (0..1 of its own cycle; 0: the heel lands). out: z, y (ankle), p (pitch, toes down +). */
+function footAt(u, A, lift, out) {
+  if (u < STAND) {
+    const k = u / STAND; let z = A * (1 - 2 * k), y = 0, p = 0;
+    if (k < 0.16) { p = -0.3 * (1 - k / 0.16) * Math.min(1, A * 4); y = -p * 0.08; } else if (k > 0.62) { p = 0.62 * sm((k - 0.62) / 0.38) * Math.min(1, A * 3.6); y = TOE * Math.sin(p); z += TOE * (1 - Math.cos(p)); }
+    out.z = z; out.y = y; out.p = p; return out;
+  }
+  const w = (u - STAND) / (1 - STAND), p1 = 0.62 * Math.min(1, A * 3.6), p2 = -0.3 * Math.min(1, A * 4), e = sm(w);
+  out.z = (-A + TOE * (1 - Math.cos(p1))) * (1 - e) + A * e; out.y = TOE * Math.sin(p1) * (1 - e) + -p2 * 0.08 * e + lift * Math.sin(Math.PI * Math.min(1, w * 1.15)) * (w < 0.87 ? 1 : 1); out.p = p1 + (p2 - p1) * sm(Math.min(1, w * 1.25)) + (w < 0.4 ? 0.25 * Math.sin(w / 0.4 * Math.PI) * Math.min(1, A * 3) : 0); if (w * 1.15 > 1) out.y = Math.max(-p2 * 0.08 * e, out.y); return out;
+}
+/** Bends a leg so that its ankle is at (z, y) under hips that are at height hy, rolled by roll and moved sideways by dx. */
+function plantLeg(leg, side, z, y, pitch, hy, roll, dx, toe) {
+  const jx = 0.095 * side * Math.cos(roll) + 0.02 * Math.sin(roll) + dx, jy = hy - 0.02 * Math.cos(roll) + 0.095 * side * Math.sin(roll), dy = jy - (y + ANKLE), d = clamp1(Math.hypot(z, dy), 0.32, L1 + L2 - 0.0008);
+  const flex = Math.PI - Math.acos(clamp1((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1)), off = Math.acos(clamp1((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)), a = Math.atan2(z, dy) + off;
+  leg.hip.rotation.set(-a, toe * side, -roll + Math.atan2(0.095 * side - jx, dy)); leg.knee.rotation.x = flex; leg.foot.rotation.x = pitch + a - flex;
+}
+const _fl = {}, _fr = {};
+const feet = (h) => h.feet || (h.feet = { k: null, lz: 0, ly: 0, lp: 0, rz: 0, ry: 0, rp: 0 });
+
+/** Standard walk cycle. phase in radians (a foot lands at every multiple of PI), amt 0..1. o: { stiff, limp, armSwing, bob, crouch (m) } */
 export function walkCycle(h, phase, amt = 1, o = {}) {
-  const s = Math.sin(phase), c = Math.cos(phase);
-  const stride = (o.stiff ? 0.25 : 0.45) * amt;
-  const limp = o.limp ? 0.4 : 1;
-  h.legL.hip.rotation.x = s * stride;
-  h.legR.hip.rotation.x = -s * stride * limp;
-  const kL = Math.max(0, -c) * 0.7 * amt, kR = Math.max(0, c) * 0.7 * amt * (o.limp ? 0.3 : 1);
-  h.legL.knee.rotation.x = kL;
-  h.legR.knee.rotation.x = kR;
-  // foot roll: toes lift on the forward swing, heel lifts on push-off
-  h.legL.foot.rotation.x = -s * 0.25 * amt - kL * 0.3;
-  h.legR.foot.rotation.x = s * 0.25 * amt * limp - kR * 0.3;
-  const arm = (o.armSwing ?? 0.35) * amt;
-  h.armL.shoulder.rotation.x = -s * arm;
-  h.armR.shoulder.rotation.x = s * arm;
-  h.armL.elbow.rotation.x = (-0.15 - Math.max(0, s) * 0.15) * amt;
-  h.armR.elbow.rotation.x = (-0.15 - Math.max(0, -s) * 0.15) * amt;
-  h.hips.position.y = 0.95 + Math.abs(c) * (o.bob ?? 0.03) * amt - (o.limp ? Math.max(0, s) * 0.04 : 0);
-  h.hips.rotation.y = -s * 0.05 * amt; // hips swing with the legs
-  h.torso.rotation.y = s * 0.1 * amt;  // shoulders counter-rotate
-  h.hips.rotation.z = c * 0.02 * amt;
-  h.legL.hip.rotation.z = h.legR.hip.rotation.z = 0;
-  swayHair(h, Math.abs(c) * 0.07 * amt, s * 0.07 * amt);
+  const W = wayOf(h), F = feet(h), s = Math.sin(phase), c = Math.cos(phase); F.k = F.k == null ? 1 : Math.min(1, F.k + 0.09); const k = F.k, a1 = amt * k; // (the first step grows out of standing)
+  const A = Math.min(0.46, (o.stiff ? 0.19 : h.skirt ? 0.235 : 0.325) * W.stride * amt), lift = (o.stiff ? 0.035 : h.skirt ? 0.03 : 0.075) * Math.min(1.5, amt), u = ((phase / TAU) % 1 + 1) % 1;
+  footAt(u, A, lift, _fl); footAt((u + 0.5) % 1, A * (o.limp ? 0.55 : 1), lift * (o.limp ? 0.25 : 1), _fr);
+  for (const [q, z, y, p] of [[_fl, 'lz', 'ly', 'lp'], [_fr, 'rz', 'ry', 'rp']]) { F[z] = q.z * k + F[z] * (1 - k); F[y] = q.y * k + F[y] * (1 - k); F[p] = q.p * k + F[p] * (1 - k); }
+  let hy = 0.963 - (h.skirt ? 0.026 : 0.05) * a1 + (0.034 + ((o.bob ?? 0.03) - 0.03) * 0.6) * W.bounce * s * s * a1 - (o.limp ? Math.max(0, -s) * 0.045 * a1 : 0);
+  for (const [z, y] of [[F.lz, F.ly], [F.rz, F.ry]]) if (y < 0.09) hy = Math.min(hy, 0.02 + ANKLE + y + Math.sqrt(Math.max(0.2, 0.9 * 0.9 - z * z))); // (never further from the floor than the legs reach)
+  hy -= (o.crouch || 0) * amt;
+  const roll = -s * 0.042 * W.sway * a1 - (o.limp ? Math.max(0, -s) * 0.05 * a1 : 0), dx = -s * 0.021 * W.sway * a1;
+  h.hips.position.x = dx; h.hips.position.y = hy; h.hips.rotation.y = c * 0.085 * a1; h.hips.rotation.z = roll;
+  plantLeg(h.legL, -1, F.lz, F.ly, F.lp, hy, roll, dx, -W.toe); plantLeg(h.legR, 1, F.rz, F.ry, F.rp, hy, roll, dx, -W.toe);
+  h.torso.rotation.y = -c * (0.17 + 0.05 * W.arm) * a1; h.torso.rotation.z = -roll * 0.85; h.torso.rotation.x = (W.lean + 0.022 * Math.cos(phase * 2 + 0.5)) * a1;
+  h.neck.rotation.y = c * 0.09 * a1; h.neck.rotation.z = -roll * 0.25; h.neck.rotation.x = -(W.lean * 0.7 + 0.03 * W.nod * Math.cos(phase * 2 + 1.1)) * a1;
+  const arm = (o.armSwing ?? 0.35) * W.arm * amt, cl = Math.cos(phase - 0.28), L = cl * arm * (1 + W.side), R = -cl * arm * (1 - W.side), fl = Math.cos(phase - 0.75);
+  h.armL.shoulder.rotation.x = L * k; h.armR.shoulder.rotation.x = R * k;
+  h.armL.elbow.rotation.x = (-0.17 - Math.max(0, -fl) * 0.95 * arm) * amt; h.armR.elbow.rotation.x = (-0.17 - Math.max(0, fl) * 0.95 * arm) * amt;
+  if (h.skirt) { h.skirt.rotation.x = -c * 0.04 * a1; h.skirt.rotation.y = c * 0.06 * a1; }
+  swayHair(h, s * s * 0.07 * amt, c * 0.07 * amt);
 }
 
-/** Subtle idle breathing / weight shift. */
+/** Subtle breathing / weight-shift idle: the weight goes to one leg for a while and the other knee gives. */
 export function idlePose(h, t, amt = 1) {
-  h.legL.hip.rotation.x *= 0.85; h.legR.hip.rotation.x *= 0.85;
-  h.legL.knee.rotation.x *= 0.85; h.legR.knee.rotation.x *= 0.85;
-  h.legL.foot.rotation.x *= 0.85; h.legR.foot.rotation.x *= 0.85;
-  h.armL.shoulder.rotation.x *= 0.85; h.armR.shoulder.rotation.x *= 0.85;
-  h.hips.rotation.y *= 0.85; h.torso.rotation.y *= 0.85; h.hips.rotation.z *= 0.85;
-  h.hips.position.y = 0.95 + Math.sin(t * 1.7) * 0.004 * amt;
-  h.torso.rotation.x = Math.sin(t * 1.7) * 0.01 * amt;
-  const w = Math.sin(t * 0.47) * 0.014 * amt; // weight from one leg to the other, feet planted
-  h.hips.rotation.z += w * 0.15; h.legL.hip.rotation.z = h.legR.hip.rotation.z = -h.hips.rotation.z;
+  const W = wayOf(h), F = feet(h), was = F.k || 0; F.k = was * 0.9; if (F.k < 0.01) F.k = 0;
+  const q = t * 0.42 * W.slow + W.t, w = amt ? Math.tanh(2.6 * Math.sin(q) + 1.1 * Math.sin(q * 0.37 + 1)) * amt : 0, br = Math.sin(t * 1.7 * W.slow) * amt, d = 0.86; // w: -1 on the left leg .. 1 on the right
+  const step = 0.03 * amt; F.lz = F.lz * d + (step * Math.max(0, w)) * (1 - d); F.rz = F.rz * d + (step * Math.max(0, -w)) * (1 - d); F.ly *= 0.82; F.ry *= 0.82; F.lp *= 0.82; F.rp *= 0.82;
+  const roll = w * 0.05 * W.sway, dx = w * 0.03; let hy = 0.963 - 0.011 * Math.abs(w) - 0.006 * amt + br * 0.003; for (const [z, side] of [[F.lz, -1], [F.rz, 1]]) hy = Math.min(hy, 0.02 + ANKLE + Math.sqrt(0.9045 * 0.9045 - z * z) - 0.095 * side * Math.sin(roll) + 0.002);
+  const P = h.hips.position, E = 0.8; P.x = P.x * E + dx * (1 - E); P.y = Math.min(P.y + (hy - P.y) * (was > 0.01 ? 0.16 : 1), 0.02 + ANKLE + Math.min(F.ly, F.ry) + Math.sqrt(0.9045 * 0.9045 - Math.max(F.lz * F.lz, F.rz * F.rz)) + 0.002); h.hips.rotation.y *= 0.85; h.hips.rotation.z = h.hips.rotation.z * E + roll * (1 - E); const rz = h.hips.rotation.z;
+  plantLeg(h.legL, -1, F.lz, F.ly, F.lp, P.y, rz, P.x, -W.toe); plantLeg(h.legR, 1, F.rz, F.ry, F.rp, P.y, rz, P.x, -W.toe);
+  const tx = br * 0.013 + W.lean * 0.5 * amt; h.torso.rotation.x = was > 0.01 ? h.torso.rotation.x + (tx - h.torso.rotation.x) * 0.2 : tx; h.torso.rotation.y = h.torso.rotation.y * 0.85 + 0.03 * w * 0.15; h.torso.rotation.z = -rz * 1.15 + 0.012 * amt * Math.sin(t * 0.31 + W.t);
+  h.neck.rotation.x = h.neck.rotation.x * 0.85 - W.lean * 0.05; h.neck.rotation.y *= 0.85; h.neck.rotation.z = h.neck.rotation.z * 0.85 + rz * 0.05;
+  for (const [a, f] of [[h.armL, 1], [h.armR, -1]]) { a.shoulder.rotation.x = a.shoulder.rotation.x * 0.85 + (0.02 + 0.02 * br + 0.02 * f * w) * 0.15 * amt; if (was > 0.01) a.elbow.rotation.x += (-0.13 - a.elbow.rotation.x) * 0.12; a.shoulder.position.y = 0.56 + br * 0.0035; }
+  if (h.skirt) { h.skirt.rotation.x *= 0.85; h.skirt.rotation.y *= 0.85; }
   swayHair(h, Math.sin(t * 1.1) * 0.012, Math.sin(t * 0.8) * 0.014);
 }

@@ -99,6 +99,12 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
     - `src/shift.js` has a hall for each of them (`HALL` in disguise.js): grins, long, stretch, hands, web, flesh, meat, tilt, crowd, void, rows, lean, float, eyes. 75% their own. Those that bend the hall put everything in one group (`hall()` / `right()`). Sheets and instanced meshes only: a few draw calls each. The shared Euler keeps its order: use EY for YXZ.
     - False alarms: event `nada` (ev/ghosts.js; steps, knocks, a ball, a wheelchair, the light sinking) on an empty floor from night 3, and lights that fail in front of a harmless person when CLOSE does (`DUD.fake`).
     - Tests: tools/disguise.py, tools/dud.py (all the halls).
+23. [DONE, untested on devices] Josh: "better, more complex animations for everybody, people, monsters and the scenery".
+   - `src/humanoid.js` `walkCycle` / `idlePose`: planted feet (two-bone legs, heel lands at every multiple of PI, toe-off), hips and shoulders against each other, weight shifts while standing. Everybody walks their own way (`h.way`, from a hash of what they wear). New option `crouch`. Hips stand at .963, about .91 while walking: never assume .95.
+   - `src/acting.js`: a layer over anybody's pose, undone before their next update. 19 gestures (free hands only, `FITS` keeps them out of walls and the doorway; a quarter of people do none; disguised monsters do them too, so they are NOT a clue), weight lag, no cuts between poses (`melt`), and what comes out of a disguise snaps through contorted poses, trembles, stoops (`STOOP`) and sometimes moves like stop motion (`film`).
+   - `src/sway.js` + `Paint.soft()` in hall.js: the loose props (washing, balloons, cut paper, coats, cables, flames, crib mobile, rocking horse, clock hand, sheets on the floor, a lamp on a cord that carries the second light) hang on springs and are pushed by whoever goes by, or by `life.kick()`. Dust, a rat (`stir('rat')`), room doors that rebound. None of it is a clue.
+   - `tools/anim.py` draws film strips of anybody (walk, wait, do-<gesture>, fury): look at one before and after touching any animation. `tools/acts.py` tests all this.
+   - Known: `tools/cable.py` (hands near walls in the falling lift) and `tools/patio.py` (draw calls 182-186 against 180) were already failing.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

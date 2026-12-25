@@ -69,7 +69,7 @@ export function createDisguise({ game, shift }) {
     blink(secs = 0.3) { const at = game.corridor; if (!at || !at.setPower || shift.on || game.dark()) return; dark = { t: 0, secs, at }; audio.lightPop(); },
     update(dt) {
       if (dark) { dark.t += dt; const { t, secs, at } = dark, end = t > secs + 0.2 || at !== game.corridor || shift.on; if (!shift.on && at === game.corridor && !game.outage) at.setPower(end ? 1 : t < 0.04 ? 0.3 : t < secs ? 0 : t < secs + 0.07 ? 0.7 : t < secs + 0.13 ? 0.12 : 1); if (end) dark = null; }
-      const v = game.visitor; if (!v || !v.real || v.unmasked) return; if (v.inst.m > 0.05 && !shift.on && !dark) api.blink(0.34); if (v.inst.m >= 1) { api.drop(v); game.fearPulse = 1; audio.shriek(v.inst.object.position); }
+      const v = game.visitor; if (!v || !v.real || v.unmasked) return; if (v.inst.m > 0.05 && !shift.on && !dark) api.blink(0.34); if (v.inst.m >= 1) { api.drop(v); game.fearPulse = 1; if (game.corridor.life) game.corridor.life.kick(1.4); audio.shriek(v.inst.object.position); }
     },
     reset() { dark = null; },
   };
