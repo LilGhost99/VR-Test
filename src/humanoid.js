@@ -53,10 +53,11 @@ function loft(rings, { sides = 8, capTop = false, capBottom = false, arc = null 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
+  g.setIndex(idx); g.userData.cols = cols; g.userData.rows = rings.length;
+  return sew(g);
 }
+/** Normals, the same on both sides of the seam at the back (cloth is shaded softly). */
+function sew(g) { g.computeVertexNormals(); const { cols, rows } = g.userData, N = g.attributes.normal; if (cols) for (let i = 0; i < rows; i++) { const a = i * cols, b = a + cols - 1, P = g.attributes.position; if (Math.abs(P.getX(a) - P.getX(b)) + Math.abs(P.getZ(a) - P.getZ(b)) > 1e-4) continue; const x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); } return g; }
 
 /** Merge geometries (each converted to non-indexed) into one. */
 function merge(geos) {
@@ -76,7 +77,7 @@ function merge(geos) {
 
 /** Remap Y so [center - len/2, center + len/2] -> [-0.5, 0.5]. Mesh then uses scale.y = len, position.y = center
  *  (same convention as the old box parts, which monster packs stretch). */
-function unitY(g, center, len) { g.translate(0, -center, 0); g.scale(1, 1 / len, 1); g.computeVertexNormals(); return g; }
+function unitY(g, center, len) { g.translate(0, -center, 0); sew(g); const N = g.attributes.normal; g.scale(1, 1 / len, 1); void N; return g; }
 
 const GEO = new Map();
 function cached(key, fn) { if (!GEO.has(key)) { const g = fn(); g.userData.shared = true; GEO.set(key, g); } return GEO.get(key); }
@@ -115,6 +116,11 @@ const TORSO = {
     { y: 0.652, rx: 0.060, rz: 0.057, cz: -0.004 },
   ],
 };
+// hanging over the trousers instead of tucked in: from the waist down it stands off the body, with a hem (its first ring is the inside of it)
+const LOW = { m: [{ y: -0.07, rx: 0.158, rz: 0.1, cz: 0 }, { y: -0.0699, rx: 0.182, rz: 0.126, cz: 0.006 }, { y: -0.03, rx: 0.178, rz: 0.121, cz: 0.004 }, { y: 0.04, rx: 0.168, rz: 0.11, cz: 0.002 }, { y: 0.15, rx: 0.16, rz: 0.104, cz: 0.003 }], f: [{ y: -0.07, rx: 0.155, rz: 0.098, cz: 0 }, { y: -0.0699, rx: 0.179, rz: 0.124, cz: 0.006 }, { y: -0.03, rx: 0.173, rz: 0.117, cz: 0.004 }, { y: 0.04, rx: 0.157, rz: 0.103 }, { y: 0.14, rx: 0.139, rz: 0.093, cz: 0.002 }] };
+const LOOSE = { m: [...LOW.m, ...TORSO.m.slice(4)], f: [...LOW.f, ...TORSO.f.slice(4)] };
+/** Outside of a jacket (and what straps and belts lie on when there is one). */
+const COAT = Object.fromEntries(['m', 'f'].map((s) => [s, [...(s === 'm' ? [[-0.14, 0.203, 0.146], [-0.06, 0.197, 0.138], [0.03, 0.184, 0.124], [0.12, 0.175, 0.118], [0.2, 0.172, 0.115]] : [[-0.14, 0.202, 0.146], [-0.06, 0.193, 0.136], [0.03, 0.175, 0.119], [0.12, 0.158, 0.108], [0.18, 0.155, 0.106]]).map(([y, rx, rz]) => ({ y, rx, rz, cz: y < 0 ? 0.006 : 0.003 })), ...TORSO[s].slice(4).map((r) => { const k = r.y > 0.56 ? 0.011 : 0.015; return { ...r, rx: r.rx + k, rz: r.rz + k + 0.002 }; })]]));
 const lerpRing = (R, y) => { // body section at height y (for things that lie on it)
   for (let i = 1; i < R.length; i++) if (y <= R[i].y) { const p = R[i - 1], q = R[i], k = (y - p.y) / (q.y - p.y); return { rx: p.rx + (q.rx - p.rx) * k, rz: p.rz + (q.rz - p.rz) * k, cz: (p.cz || 0) + ((q.cz || 0) - (p.cz || 0)) * k }; }
   return R[R.length - 1];
@@ -152,7 +158,7 @@ function shirtCollar(sex) {
     }
     const a = pt(P[4], s), d = pt(E[4], s), e = pt(P[3], s); L.push([a, a, d, e, [0, 0.7, 0.4]]);
   }
-  return quads(L, [0.4, 0.62, 0.05, 0.1]);
+  return quads(L, [0.56, 0.75, 0.04, 0.07]);
 }
 /** A sweatshirt hood lying down behind the neck. */
 function hoodDown() {
@@ -167,8 +173,8 @@ function hoodDown() {
   for (let i = 0; i < N; i++) for (let s = 0; s < S; s++) { const e = (s + 1) % S; L.push([ring[i][s], ring[i + 1][s], ring[i][e], ring[i + 1][e], ring[i].c]); }
   return quads(L, [0.02, 0.86, 0.06, 0.1]);
 }
-const torsoGeo = (sex, extra) => cached('torso' + sex + extra, () => {
-  const t = loft(TORSO[sex], { sides: 10, capTop: true });
+const torsoGeo = (sex, extra, out) => cached('torso' + sex + extra + out, () => {
+  const t = loft((out ? LOOSE : TORSO)[sex], { sides: 16, capTop: true });
   return extra === 'collar' ? merge([t, shirtCollar(sex)]) : extra === 'hood' ? merge([t, hoodDown()]) : t;
 });
 
@@ -176,7 +182,7 @@ const pelvisGeo = (sex) => cached('pelvis' + sex, () => loft(sex === 'f' ? [
   { y: -0.15, rx: 0.085, rz: 0.04, cz: -0.004 }, { y: -0.11, rx: 0.145, rz: 0.078, cz: -0.004 }, { y: -0.05, rx: 0.163, rz: 0.1, cz: -0.004 }, { y: 0.02, rx: 0.150, rz: 0.1 }, { y: 0.046, rx: 0.146, rz: 0.096 },
 ] : [
   { y: -0.15, rx: 0.085, rz: 0.04, cz: -0.004 }, { y: -0.11, rx: 0.145, rz: 0.078, cz: -0.004 }, { y: -0.05, rx: 0.163, rz: 0.1, cz: -0.004 }, { y: 0.02, rx: 0.153, rz: 0.101 }, { y: 0.046, rx: 0.151, rz: 0.098 },
-], { sides: 10, capBottom: true }));
+], { sides: 14, capBottom: true }));
 
 /** Bake a shade into the vertex colours: fn(x, y, z) -> k. */
 function tinted(g, fn) {
@@ -192,30 +198,32 @@ const neckGeo = (sex) => cached('neck' + sex, () => {
   ], { sides: 8 }), (x, y, z) => (y > 0.07 ? 0.66 : y > 0.02 ? 0.86 : 0.94)), 0.04, 0.1); // the chin's shadow
 });
 
-const upperArmGeo = (sex, side) => cached('uarm' + sex + side, () => {
-  const k = sex === 'f' ? 0.86 : 1, o = sex === 'f' ? -0.017 * side : -0.006 * side;
+/** kind: 'sleeve', 'coat' (thicker) or 'short' (a short sleeve standing off the arm, which goes on under it). */
+const upperArmGeo = (sex, side, kind) => cached('uarm' + sex + side + kind, () => {
+  const k = sex === 'f' ? 0.86 : 1, o = sex === 'f' ? -0.017 * side : -0.006 * side, t = kind === 'coat' ? 0.006 : 0, sh = kind === 'short';
   return unitY(loft([
-    { y: -0.31, rx: 0.043 * k, rz: 0.044 * k, cx: o * 0.4 },
-    { y: -0.21, rx: 0.047 * k, rz: 0.049 * k, cx: o * 0.6 },
-    { y: -0.115, rx: 0.053 * k, rz: 0.055 * k, cx: o },
-    { y: -0.065, rx: 0.053 * k, rz: 0.057 * k, cx: o },            // deltoid
-    { y: -0.034, rx: 0.049 * k, rz: 0.055 * k, cx: o - 0.004 * side },
-    { y: -0.012, rx: 0.039 * k, rz: 0.047 * k, cx: o - 0.014 * side }, // rounds over into the shoulder line
-    { y: 0.001, rx: 0.022 * k, rz: 0.03 * k, cx: o - 0.03 * side },
-  ], { sides: 8, capTop: true }), -0.15, 0.3);
+    ...(sh ? [{ y: -0.31, rx: 0.039 * k, rz: 0.040 * k, cx: o * 0.4 }, { y: -0.23, rx: 0.042 * k, rz: 0.044 * k, cx: o * 0.6 }, { y: -0.166, rx: 0.045 * k, rz: 0.047 * k, cx: o * 0.8 }, { y: -0.1655, rx: 0.058 * k, rz: 0.060 * k, cx: o * 0.8 }]
+      : [{ y: -0.31, rx: 0.045 * k + t, rz: 0.046 * k + t, cx: o * 0.4 }, { y: -0.21, rx: 0.048 * k + t, rz: 0.050 * k + t, cx: o * 0.6 }]),
+    { y: -0.115, rx: 0.055 * k + t, rz: 0.057 * k + t, cx: o },
+    { y: -0.065, rx: 0.056 * k + t, rz: 0.059 * k + t, cx: o - 0.001 * side },         // deltoid
+    { y: -0.032, rx: 0.056 * k + t, rz: 0.058 * k + t, cx: o - 0.005 * side },
+    { y: -0.008, rx: 0.052 * k + t, rz: 0.053 * k + t, cx: o - 0.014 * side },         // rounds over into the shoulder line: no gap between arm and shoulder
+    { y: 0.007, rx: 0.042 * k + t, rz: 0.044 * k + t, cx: o - 0.027 * side },
+    { y: 0.015 + t * 0.6, rx: 0.026 * k, rz: 0.030 * k, cx: o - 0.044 * side },
+  ], { sides: 12, capTop: true }), -0.15, 0.3);
 });
 
 /** kind: 'bare' (tapers to the wrist), 'sleeve' (cloth, gathered at the cuff), 'rolled' (cuffs folded below the elbow). */
 const foreArmGeo = (sex, kind) => cached('farm' + sex + kind, () => {
   const k = sex === 'f' ? 0.86 : 1;
-  const R = kind === 'sleeve' ? [
-    { y: -0.262, rx: 0.029, rz: 0.028 }, { y: -0.281, rx: 0.041, rz: 0.040 }, { y: -0.258, rx: 0.042, rz: 0.040 }, { y: -0.245, rx: 0.041, rz: 0.039 }, { y: -0.17, rx: 0.042, rz: 0.040 }, { y: -0.06, rx: 0.047, rz: 0.046 }, { y: 0.015, rx: 0.045, rz: 0.046 }, { y: 0.042, rx: 0.028, rz: 0.03 },
+  const coat = kind === 'coat', R = kind === 'sleeve' || coat ? [
+    ...(coat ? [{ y: -0.286, rx: 0.028, rz: 0.027 }, { y: -0.2859, rx: 0.036, rz: 0.035 }, { y: -0.257, rx: 0.037, rz: 0.036 }, { y: -0.2569, rx: 0.044, rz: 0.043 }, { y: -0.17, rx: 0.043, rz: 0.041 }] : [{ y: -0.281, rx: 0.029, rz: 0.028 }, { y: -0.2809, rx: 0.038, rz: 0.037 }, { y: -0.236, rx: 0.039, rz: 0.038 }, { y: -0.226, rx: 0.045, rz: 0.043 }, { y: -0.17, rx: 0.043, rz: 0.041 }]), { y: -0.06, rx: 0.047, rz: 0.046 }, { y: 0.015, rx: 0.045, rz: 0.046 }, { y: 0.042, rx: 0.028, rz: 0.03 },
   ] : [
     { y: -0.29, rx: 0.027, rz: 0.024 }, { y: -0.23, rx: 0.030, rz: 0.026 }, { y: -0.13, rx: 0.040, rz: 0.037 }, { y: -0.06, rx: 0.043, rz: 0.041 },
     ...(kind === 'rolled' ? [{ y: -0.058, rx: 0.054, rz: 0.053 }, { y: -0.034, rx: 0.056, rz: 0.055 }, { y: -0.031, rx: 0.052, rz: 0.051 }, { y: -0.028, rx: 0.058, rz: 0.057 }, { y: 0.0, rx: 0.057, rz: 0.056 }, { y: 0.02, rx: 0.048, rz: 0.048 }, { y: 0.045, rx: 0.028, rz: 0.03 }]
       : [{ y: 0.015, rx: 0.042, rz: 0.044 }, { y: 0.042, rx: 0.026, rz: 0.028 }]),
   ];
-  return unitY(loft(R.map((r) => ({ ...r, rx: r.rx * k, rz: r.rz * k })), { sides: 8, capTop: true, capBottom: kind === 'sleeve' }), -0.135, 0.27);
+  return unitY(loft(R.map((r) => ({ ...r, rx: r.rx * k + (coat ? 0.005 : 0), rz: r.rz * k + (coat ? 0.005 : 0) })), { sides: 12, capTop: true, capBottom: kind === 'sleeve' || coat }), -0.135, 0.27);
 });
 
 /** Tapered block along a line a -> b (hand parts): widths / depths at both ends; `up` = its depth axis. */
@@ -267,28 +275,30 @@ const fistGeo = (side) => cached('fist' + side, () => {
 export function closeHand(arm, side, on) { const H = arm.hand; if (arm.gripping) return; if (on && H.geometry === handGeo(side)) H.geometry = fistGeo(side); else if (!on && H.geometry === fistGeo(side)) H.geometry = handGeo(side); }
 export const FIST = FIST_CENTER;
 
+/** A leg is one texture, the thigh on its upper half and the shin on the lower one. */
+const halfV = (v0, g) => { const A = g.attributes.uv; for (let i = 0; i < A.count; i++) A.setY(i, v0 + A.getY(i) * 0.5); return g; };
 /** Legs. kind: 'slacks' (straight trousers), 'jeans' (wider, breaking over the shoe), 'slim' (tapered), 'bare' (under a skirt). */
 const thighGeo = (kind, side) => cached('thigh' + kind + side, () => {
   const w = { jeans: 0.007, bare: -0.012, slim: -0.007 }[kind] || 0;
-  return unitY(loft([
+  return unitY(halfV(0.5, loft([
     { y: -0.46, rx: 0.061 + w, rz: 0.064 + w, cz: 0.002 },
     { y: -0.40, rx: 0.062 + w, rz: 0.066 + w, cz: 0.004 }, // knee
     { y: -0.24, rx: 0.071 + w, rz: 0.076 + w, cz: 0.002 },
     { y: -0.10, rx: 0.080 + w * 0.6, rz: 0.090 + w * 0.6, cz: -0.002, cx: -0.009 * side },
     { y: -0.03, rx: 0.077, rz: 0.09, cz: -0.004, cx: -0.02 * side },
     { y: 0.022, rx: 0.052, rz: 0.072, cz: -0.004, cx: -0.035 * side }, // (well inside the belt)
-  ], { sides: 8 }), -0.225, 0.45);
+  ], { sides: 12 })), -0.225, 0.45);
 });
 
 const shinGeo = (kind) => cached('shin' + kind, () => {
   const j = kind === 'jeans' ? 0.008 : 0;
-  return unitY(loft(kind === 'bare' ? [
+  const g = loft(kind === 'bare' ? [
     { y: -0.44, rx: 0.031, rz: 0.034 }, { y: -0.33, rx: 0.034, rz: 0.038, cz: -0.003 }, { y: -0.17, rx: 0.047, rz: 0.054, cz: -0.010 }, { y: -0.08, rx: 0.049, rz: 0.054, cz: -0.006 }, { y: 0.02, rx: 0.05, rz: 0.053 },
   ] : kind === 'slim' ? [
     { y: -0.43, rx: 0.044, rz: 0.049, cz: 0.0 }, { y: -0.40, rx: 0.045, rz: 0.050 }, { y: -0.20, rx: 0.053, rz: 0.060, cz: -0.007 }, { y: 0.02, rx: 0.054, rz: 0.058, cz: 0.002 },
   ] : [ // straight trouser leg, the hem breaking over the shoe
     { y: -0.448, rx: 0.064 + j, rz: 0.073 + j, cz: 0.010 }, { y: -0.415, rx: 0.062 + j, rz: 0.068 + j, cz: 0.004 }, { y: -0.36, rx: 0.059 + j, rz: 0.064 + j, cz: 0.0 }, { y: -0.18, rx: 0.061 + j * 0.8, rz: 0.066 + j * 0.8, cz: -0.004 }, { y: 0.02, rx: 0.064 + j, rz: 0.068 + j, cz: 0.002 },
-  ], { sides: 8, capBottom: kind !== 'bare' }), -0.22, 0.44);
+  ], { sides: 12, capBottom: kind !== 'bare' }); return unitY(kind === 'bare' ? g : halfV(0, g), -0.22, 0.44);
 });
 
 /** Shoes. Texture = SHOE atlas in clothes.js: side view on top (u heel -> toe), sole strip, then the view from above.
@@ -336,38 +346,42 @@ const shoeGeo = (style) => cached('shoe' + style, () => {
 });
 const clamp01 = (v) => Math.max(0.005, Math.min(0.995, v));
 
-const skirtGeo = () => cached('skirt', () => loft([
-  { y: -0.44, rx: 0.222, rz: 0.168, cz: 0.01 },
-  { y: -0.25, rx: 0.200, rz: 0.150 },
-  { y: -0.08, rx: 0.170, rz: 0.116 },
-  { y: 0.02, rx: 0.156, rz: 0.106 },
-  { y: 0.06, rx: 0.150, rz: 0.100 },
-], { sides: 12 }));
+/** Pleats: every other edge stands out, more so towards the hem. */
+const skirtGeo = () => cached('skirt', () => {
+  const g = loft([{ y: -0.44, rx: 0.222, rz: 0.168, cz: 0.01 }, { y: -0.34, rx: 0.212, rz: 0.16, cz: 0.005 }, { y: -0.25, rx: 0.200, rz: 0.150 }, { y: -0.08, rx: 0.172, rz: 0.118 }, { y: 0.0, rx: 0.164, rz: 0.114 }, { y: 0.03, rx: 0.162, rz: 0.113 }, { y: 0.056, rx: 0.159, rz: 0.111 }, { y: 0.0561, rx: 0.14, rz: 0.092 }], { sides: 48 }), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i), j = i % 49, k = Math.max(0, Math.min(1, (0.0 - y) / 0.4)), f = 1 + [0.045, 0.02, -0.035, -0.01][j % 4] * k; P.setX(i, P.getX(i) * f); P.setZ(i, P.getZ(i) * f); } return sew(g);
+});
 
 /**
- * Open jacket in one mesh: shell round the back with a V opening that follows the lapels, collar and lapels.
- * kind: 'lapel' (blazer, coat, leather) | 'collar' (work / denim: a folded shirt collar). The front centre of the jacket texture
- * (u 0.46..0.54, never on the shell) holds the lapel cloth.
+ * A jacket in one mesh: a shell round the back whose two edges follow its cut (CUT), then lapels or a collar. Texture: rows 0-40 of 48 are the jacket from
+ * y 0.632 down, the last 8 plain cloth for lapels and collar. how far each side is open (in turns from the middle of the front) at each height.
  */
+const CUT = {
+  blazer: { open: [[-0.13, 0.05], [-0.09, 0.03], [-0.04, 0.016], [0.06, -0.003], [0.2, -0.003], [0.26, 0.016], [0.34, 0.044], [0.42, 0.07], [0.48, 0.086], [0.53, 0.098], [0.575, 0.108], [0.605, 0.125], [0.632, 0.15]], lapel: 0.2 },
+  leather: { open: [[-0.02, 0.03], [0.03, 0.03], [0.12, 0.034], [0.24, 0.04], [0.34, 0.048], [0.42, 0.06], [0.48, 0.074], [0.53, 0.09], [0.575, 0.108], [0.605, 0.125], [0.632, 0.15]], lapel: 0.3 },
+  denim: { open: [[-0.02, 0.036], [0.03, 0.036], [0.12, 0.04], [0.24, 0.044], [0.34, 0.05], [0.42, 0.06], [0.48, 0.072], [0.53, 0.09], [0.575, 0.108], [0.605, 0.125], [0.632, 0.15]] },
+  work: { open: [[-0.09, 0.03], [-0.03, 0.022], [0.06, 0.012], [0.16, 0.008], [0.26, 0.012], [0.36, 0.028], [0.44, 0.05], [0.49, 0.068], [0.53, 0.086], [0.575, 0.108], [0.605, 0.125], [0.632, 0.15]] },
+  knit: { open: [[-0.07, 0.02], [-0.03, 0.008], [0.05, -0.003], [0.29, -0.003], [0.36, 0.022], [0.43, 0.045], [0.49, 0.066], [0.53, 0.084], [0.575, 0.108], [0.605, 0.128], [0.632, 0.15]], band: 0.018 },
+  hivis: { open: [[-0.04, 0.012], [0.02, 0.004], [0.3, 0.004], [0.38, 0.018], [0.45, 0.036], [0.5, 0.055], [0.54, 0.075], [0.575, 0.1], [0.605, 0.128], [0.632, 0.15]], band: 0.008, bare: true },
+  waistcoat: { open: [[-0.035, 0.034], [0.0, 0.014], [0.03, -0.003], [0.29, -0.003], [0.36, 0.028], [0.43, 0.054], [0.49, 0.074], [0.53, 0.09], [0.575, 0.11], [0.605, 0.13], [0.632, 0.155]], band: 0.012, bare: true },
+};
 const jacketGeo = (sex, kind) => cached('jacket' + sex + kind, () => {
-  const base = TORSO[sex], Y = [-0.03, 0.1, 0.24, 0.36, 0.46, 0.53, 0.575, 0.605, 0.632], open = [0.045, 0.05, 0.058, 0.074, 0.09, 0.102, 0.11, 0.125, 0.15], sides = 14, L = [];
-  const sec = (y) => { const r = lerpRing(base, Math.max(0.03, y)), k = y > 0.57 ? 0.010 : 0.014; return { rx: r.rx + k, rz: r.rz + k + 0.002, cz: r.cz || 0 }; };
-  const at = (y, u, off = 0) => { const r = sec(y), th = (u - 0.5) * Math.PI * 2; return [-Math.sin(th) * (r.rx + off), y, r.cz + Math.cos(th) * (r.rz + off)]; };
-  const pos = [], uv = [], idx = [];
-  Y.forEach((y, i) => { for (let j = 0; j <= sides; j++) { const u = 0.5 + open[i] + (1 - 2 * open[i]) * j / sides; pos.push(...at(y, u)); uv.push(u, (y + 0.03) / 0.662); } });
-  for (let i = 0; i < Y.length - 1; i++) for (let j = 0; j < sides; j++) { const a = i * (sides + 1) + j, b = a + 1, c = a + sides + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const K = CUT[kind] || CUT.blazer, base = COAT[sex], tight = kind === 'waistcoat' ? 0.007 : 0, sides = 20, L = [], up = K.open.filter((o) => o[0] >= 0.3).length; void up;
+  const at = (y, u, off = 0) => { const r = lerpRing(base, y), th = (u - 0.5) * Math.PI * 2; return [-Math.sin(th) * (r.rx + off - tight), y, (r.cz || 0) + Math.cos(th) * (r.rz + off - tight)]; };
+  const rows = [[K.open[0][0], K.open[0][1], -0.014], ...K.open.map(([y, o]) => [y, o, 0])], pos = [], uv = [], idx = [], V = (y) => 1 - Math.min(40, (0.632 - y) * 51.1) / 48;
+  rows.forEach(([y, o, off]) => { for (let j = 0; j <= sides; j++) { const u = 0.5 + o + (1 - 2 * o) * j / sides; pos.push(...at(y, u, off)); uv.push(u, V(y)); } });
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < sides; j++) { const a = i * (sides + 1) + j, b = a + 1, c = a + sides + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const O = (y) => { let i = 1; while (i < Y.length - 1 && y > Y[i]) i++; const k = (y - Y[i - 1]) / (Y[i] - Y[i - 1]); return open[i - 1] + (open[i] - open[i - 1]) * k; };
+  const O = (y) => { const Y = K.open; let i = 1; while (i < Y.length - 1 && y > Y[i][0]) i++; const k = (y - Y[i - 1][0]) / (Y[i][0] - Y[i - 1][0]); return Y[i - 1][1] + (Y[i][1] - Y[i - 1][1]) * k; };
   for (const s of [-1, 1]) {
-    const e = (y, w, off) => at(y, 0.5 + s * (O(y) + w), off), ref = [0, 0.35, -0.2];
-    const rows = kind === 'lapel' ? [[0.2, 0.004], [0.3, 0.03], [0.4, 0.056], [0.475, 0.08], [0.49, 0.054], [0.56, 0.06], [0.605, 0.05]] : [[0.5, 0.004], [0.512, 0.06], [0.56, 0.085], [0.605, 0.07]];
-    for (let i = 0; i < rows.length - 1; i++) { const [y0, w0] = rows[i], [y1, w1] = rows[i + 1]; L.push([e(y1, -0.004, 0.008), e(y1, w1, 0.007), e(y0, -0.004, 0.006), e(y0, w0, 0.007), ref]); }
-    if (kind === 'lapel') for (const y of [0.0]) L.push([e(y + 0.2, 0, 0.004), e(y + 0.2, 0.012, 0.003), e(y - 0.03, 0, 0.004), e(y - 0.03, 0.012, 0.003), ref]); // front edge
+    const e = (y, w, off) => at(y, 0.5 + s * (O(y) + w), off), ref = [0, 0.35, -0.2], y0 = K.lapel;
+    const R = K.band ? K.open.filter(([y]) => y > (K.bare ? 0.25 : -0.09)).map(([y]) => [y, K.band]) : y0 ? [[y0, 0.002], [y0 + 0.1, 0.028], [0.4, 0.05], [0.475, 0.074], [0.49, 0.05], [0.56, 0.058], [0.605, 0.05]] : [[0.5, 0.004], [0.512, 0.06], [0.56, 0.085], [0.605, 0.07]];
+    for (let i = 0; i < R.length - 1; i++) { const [a, wa] = R[i], [b, wb] = R[i + 1], h = K.band ? 0.004 : 0.008; L.push([e(b, -0.004, h), e(b, wb, h - 0.001), e(a, -0.004, h - 0.001), e(a, wa, h - 0.001), ref]); }
   }
-  const C = [], N = 10; // collar standing round the back of the neck, folded over
-  for (let i = 0; i <= N; i++) { const u = 0.63 + 0.74 * i / N, th = (u - 0.5) * Math.PI * 2, f = Math.max(0, Math.cos(th)), p = (r, y) => [-Math.sin(th) * r * 1.04, y - 0.03 * f, Math.cos(th) * r * 0.98 - 0.006]; C.push([p(0.078, 0.61), p(0.083, 0.662), p(0.106, 0.606)]); }
-  for (let i = 0; i < N; i++) { L.push([C[i][1], C[i + 1][1], C[i][2], C[i + 1][2], [0, 0.5, 0]]); L.push([C[i][1], C[i + 1][1], C[i][0], C[i + 1][0], [C[i][1][0] * 3, 0.63, C[i][1][2] * 3]]); }
-  return merge([g, quads(L, [0.462, 0.1, 0.076, 0.8])]);
+  if (!K.bare && kind !== 'knit') { const C = [], N = 14; // collar standing round the back of the neck, folded over
+    for (let i = 0; i <= N; i++) { const u = 0.63 + 0.74 * i / N, th = (u - 0.5) * Math.PI * 2, f = Math.max(0, Math.cos(th)), p = (r, y) => [-Math.sin(th) * r * 1.04, y - 0.03 * f, Math.cos(th) * r * 0.98 - 0.006]; C.push([p(0.078, 0.61), p(0.083, 0.662), p(0.108, 0.604)]); }
+    for (let i = 0; i < N; i++) { L.push([C[i][1], C[i + 1][1], C[i][2], C[i + 1][2], [0, 0.5, 0]]); L.push([C[i][1], C[i + 1][1], C[i][0], C[i + 1][0], [C[i][1][0] * 3, 0.63, C[i][1][2] * 3]]); } }
+  return merge([g, quads(L, [0.03, 0.02, 0.95, 0.1])]);
 });
 
 function part(geo, material, x = 0, y = 0, z = 0) {
@@ -406,19 +420,23 @@ export function makeHumanoid(opts = {}) {
   hips.add(part(pelvisGeo(sex), M.hipsPants || M.pants));
 
   const torso = new THREE.Group(); hips.add(torso);
-  const collared = opts.top === 'dress-shirt' || opts.collar === true || (!opts.top && opts.shirt != null && !M.jacket);
+  const collared = opts.top === 'dress-shirt' || opts.top === 'polo' || opts.collar === true || (!opts.top && opts.shirt != null && !M.jacket);
   const extra = collared ? 'collar' : opts.top === 'hoodie' && opts.hairStyle !== 'hood' ? 'hood' : '';
-  torso.add(part(torsoGeo(sex, extra), top));
+  torso.add(part(torsoGeo(sex, extra, M.out), top));
   if (M.jacket) {
     M.jacket.side = THREE.DoubleSide;
-    torso.add(part(jacketGeo(sex, M.jacketKind || 'lapel'), M.jacket));
+    torso.add(part(jacketGeo(sex, M.jacketKind === 'plain' ? 'blazer' : M.jacketKind || 'blazer'), M.jacket));
   }
 
   // things worn over the clothes: one mesh (opts.wear: see style/wear.js)
-  const pad = M.jacket ? 0.016 : 0;
-  const on = (y, u, off = 0) => { const r = lerpRing(TORSO[sex], Math.max(0.03, y)), th = (u - 0.5) * Math.PI * 2; return [-Math.sin(th) * (r.rx + pad + off), y, r.cz + Math.cos(th) * (r.rz + pad + off)]; };
-  let wear = null;
-  if (opts.wear && opts.wear.length) { wear = propMesh(wearParts(opts.wear, on)); torso.add(wear); }
+  const over = (T, pad) => (y, u, off = 0) => { const r = lerpRing(T, Math.max(0.03, y)), th = (u - 0.5) * Math.PI * 2; return [-Math.sin(th) * (r.rx + pad + off), y, (r.cz || 0) + Math.cos(th) * (r.rz + pad + off)]; };
+  const cloth = (M.out ? LOOSE : TORSO)[sex], on = over(M.jacket ? COAT[sex] : cloth, M.jacket ? 0.002 : 0), parts = opts.wear && opts.wear.length ? wearParts(opts.wear, on) : [];
+  if (M.tie != null) { // the tie: knot, blade, two stripes in a lighter thread
+    const d = M.looseTie ? -0.05 : 0, lt = new THREE.Color(M.tie).multiplyScalar(1.7).getHex(), dk = new THREE.Color(M.tie).multiplyScalar(0.72).getHex(), L = (pts, w, color, off) => ({ kind: 'patch', pts, w, color, off });
+    const W = (y) => 0.022 + 0.026 * Math.min(1, (0.575 + d - y) / 0.36); parts.push(...wearParts([L([[0.57 + d, 0.5], [0.47, 0.5], [0.38, 0.5], [0.28, 0.5], [0.19, 0.5], [0.145, 0.5], [0.112, 0.5]], [0.022, W(0.47), W(0.38), W(0.28), 0.048, 0.05, 0.004], M.tie, 0.004), L([[0.603 + d, 0.5], [0.585 + d, 0.5], [0.563 + d, 0.5]], [0.036, 0.034, 0.022], dk, 0.009), ...[0.44, 0.33, 0.22].map((y) => L([[y + 0.011, 0.5], [y, 0.5]], W(y) - 0.003, lt, 0.0078))], over(cloth, 0)));
+  }
+  if (M.cord != null) for (const s of [-1, 1]) parts.push(...wearParts([{ kind: 'patch', pts: [[0.592, 0.5 + s * 0.055], [0.54, 0.5 + s * 0.046], [0.47, 0.5 + s * 0.042], [s > 0 ? 0.42 : 0.4, 0.5 + s * 0.044]], w: 0.009, color: M.cord, off: 0.004 }], over(cloth, 0)));
+  let wear = null; if (parts.length) { wear = propMesh(parts); torso.add(wear); }
 
   const neck = new THREE.Group(); neck.position.y = 0.6; torso.add(neck);
   neck.add(sized(neckGeo(sex), M.skinV, 0.04, 0.1)); // must stay the first child (monsters stretch it)
@@ -429,9 +447,9 @@ export function makeHumanoid(opts = {}) {
 
   function makeArm(side) {
     const shoulder = new THREE.Group(); shoulder.position.set(0.235 * side, 0.56, 0); torso.add(shoulder);
-    const upper = sized(upperArmGeo(sex, side), M.upperArm || top, -0.15, 0.3); shoulder.add(upper);
+    const upper = sized(upperArmGeo(sex, side, M.upperArmKind), M.upperArm || top, -0.15, 0.3); shoulder.add(upper);
     const elbow = new THREE.Group(); elbow.position.y = -0.3; shoulder.add(elbow);
-    const fore = sized(foreArmGeo(sex, M.foreArmKind), M.foreArm || top, -0.135, 0.27); elbow.add(fore);
+    const fore = sized(foreArmGeo(sex, M.foreArmKind), (side > 0 && M.foreArmR) || M.foreArm || top, -0.135, 0.27); elbow.add(fore);
     const hand = part(handGeo(side), M.hands, 0, -0.30, 0);
     hand.scale.setScalar(sex === 'f' ? 1.04 : 1.16);
     hand.rotation.y = -side * 1.35;   // palm toward the thigh, thumb forward

@@ -183,7 +183,7 @@ export function create(ctx) {
     if (!S || !['opening', 'open', 'closing'].includes(game.state)) return true;
     S.t += dt; const { front, behind } = S;
     if (S.hush > 0) { S.hush -= dt; if (S.hush <= 0) ctx.hush(); }
-    if (!told && game.doorT > 0.6) { told = true; ctx.ahead(tr('ONLY ONE OF THEM GETS IN', 'SOLO UNO PUEDE ENTRAR')); S.hush = 2.4; }
+    if (!told && game.doorT > 0.6) { told = true; ctx.ahead(tr('ONLY ONE OF THEM GETS IN', 'SÓLO UNO PUEDE ENTRAR')); S.hush = 2.4; }
     if (S.stage === 'doom') return doom(dt);
     if (S.stage === 'behind') return last(dt);
 
@@ -193,7 +193,7 @@ export function create(ctx) {
       if (S.twist) return shutOut();
       S.stage = 'doom'; S.doomT = 0; S.at = 0; if (front.z <= -9) game.stats.leftBehind++; // (you saw them running)
       front.weak = front.z < -8 ? 1.4 : 2.2; front.cad = 3.6; // (far away they give up running: it has them sooner)
-      front.run = 0; front.slam.freeze = 0; talk(front, front.z > -8 ? tr('NO! OPEN! OPEN!', 'NO! ABRE! ABRE!') : tr('NO! WAIT!', 'NO! ESPERA!')); sfx.cry(at(front), pitchOf(front)); return doom(dt);
+      front.run = 0; front.slam.freeze = 0; talk(front, front.z > -8 ? tr('NO! OPEN! OPEN!', '¡NO! ¡ABRE! ¡ABRE!') : tr('NO! WAIT!', '¡NO! ¡ESPÉRATE!')); sfx.cry(at(front), pitchOf(front)); return doom(dt);
     }
     if (inHall) frontRun(v, dt);
     const boarded = !inHall && game.passengers.find((p) => p.inst === front.inst);
@@ -201,7 +201,7 @@ export function create(ctx) {
       S.stage = 'behind'; S.saved = boarded; game.autoCloseAt = null; inside.push(boarded); boarded.calm = front.calm; boarded.rig.want = 0; // they do not shut by themselves this time
       const c = boarded.crew; if (c) { c.tellIn = 7; c.eye = behind.inst.object; c.eyeT = 3; c.eyeIn = 0.1; }
       for (const p of game.passengers) if (p.crew && p !== boarded) { p.crew.eye = behind.inst.object; p.crew.eyeT = 2.5; p.crew.eyeIn = 0.1 + S.rng() * 0.3; }
-      behindRun(behind, dt, 0); promote(false); S.boardT = S.t; talk(boarded, tr('CLOSE IT! CLOSE IT!', 'CIERRA! CIERRA!'), 0.9);
+      behindRun(behind, dt, 0); promote(false); S.boardT = S.t; talk(boarded, tr('CLOSE IT! CLOSE IT!', '¡CIERRA! ¡CIERRA!'), 0.9);
       if (front.pressed && game.state === 'open') game.pressClose();
       return false;
     }
@@ -226,7 +226,7 @@ export function create(ctx) {
     S.lookT += dt; h.back = clamp(S.lookT < 0.75 ? S.lookT / 0.2 : 1 - (S.lookT - 0.75) / 0.25, 0, 1);
     if (S.trip && S.tripT < 0 && v.z > S.trip) { S.tripT = 0; sfx.cry(at(v), pitchOf(v) * 1.15); audio.thud(at(v), 0.4); }
     if (S.tripT >= 0) { S.tripT += dt; h.trip = Math.min(1, S.tripT / 0.95); k = 1 - 0.55 * Math.sin(h.trip * Math.PI); }
-    if (v.z > S.waves && S.waveT > 8) { S.waveT = 0; talk(v, tr('WAIT! HOLD THE DOOR!', 'ESPERA! NO CIERRES!')); }
+    if (v.z > S.waves && S.waveT > 8) { S.waveT = 0; talk(v, tr('WAIT! HOLD THE DOOR!', '¡ESPERA! ¡NO CIERRES!')); }
     S.waveT += dt; h.wave = S.waveT < 1.6 ? clamp(S.waveT / 0.25, 0, 1) : clamp(1 - (S.waveT - 1.6) / 0.3, 0, 1); if (S.lookT < 1) h.wave *= 1 - h.back;
     v.run = pace(v.z, S.top) * k; v.cad = cadence(v.run); if (S.twist) v.cad *= 0.9;
     v.x = lane(S.side, v.z) * straight(v.z);
@@ -239,7 +239,7 @@ export function create(ctx) {
     if (S.twist) {
       const d = f.z - v.z; want = clamp(S.top + (d - 2.9) * 1.6, 0, 3.4); if (v.z > -4.4) want = 0; // stays out of its reach
       v.rig.point = clamp((v.rig.point || 0) + (S.line > 0 && want > 0.4 ? dt : -dt) * 4, 0, 1); v.yaw = 0;
-      const lines = [[-14.6, wrongLine()], [-8.8, tr('DO NOT LET IT IN!', 'NO LO DEJES ENTRAR!')]], l = lines[S.line]; if (l && f.z > l[0]) { S.line++; talk(v, l[1], 1.5); sfx.cry(at(v), pitchOf(v)); }
+      const lines = [[-14.6, wrongLine()], [-8.8, tr('DO NOT LET IT IN!', '¡NO LO DEJES ENTRAR!')]], l = lines[S.line]; if (l && f.z > l[0]) { S.line++; talk(v, l[1], 1.5); sfx.cry(at(v), pitchOf(v)); }
     } else {
       want = v.hits ? 2.1 * (v.weak || 1) : clamp((-1.5 - v.z) / Math.max(0.12, left + S.margin), 1.7, 4.6);
       if (f.z - v.z < 1.5) want = Math.min(want, Math.max(0, f.run || 0)); // never through the one in front
@@ -252,13 +252,13 @@ export function create(ctx) {
   /** Whose face it is wearing. */
   function wrongLine() {
     const f = S.front, fem = f.inst.h.sex === 'f';
-    return f.def.id === 'schoolgirl' ? tr('THAT IS NOT MY DAUGHTER!', 'ESA NO ES MI HIJA!') : fem ? tr('THAT IS NOT MY WIFE!', 'ESA NO ES MI ESPOSA!') : tr('THAT IS NOT MY BROTHER!', 'ESE NO ES MI HERMANO!');
+    return f.def.id === 'schoolgirl' ? tr('THAT IS NOT MY DAUGHTER!', '¡ÉSA NO ES MI HIJA!') : fem ? tr('THAT IS NOT MY WIFE!', '¡ÉSA NO ES MI ESPOSA!') : tr('THAT IS NOT MY BROTHER!', '¡ÉSE NO ES MI HERMANO!');
   }
 
   // ---------------------------------------------------------------- one is in (or dead): only the other is left
   function last(dt) {
     const v = game.visitor; S.pass = (S.pass || 0) + dt;
-    if (S.thanks > 0) { S.thanks -= dt; if (S.thanks <= 0 && v === S.behind) { if (v.calm) v.calm(); v.calm = null; } if (S.thanks <= 0 && v === S.behind) talk(v, tr('IS IT DEAD? LET ME IN.', 'YA SE MURIO? DEJAME ENTRAR.')); }
+    if (S.thanks > 0) { S.thanks -= dt; if (S.thanks <= 0 && v === S.behind) { if (v.calm) v.calm(); v.calm = null; } if (S.thanks <= 0 && v === S.behind) talk(v, tr('IS IT DEAD? LET ME IN.', '¿YA SE MURIÓ? DÉJAME ENTRAR.')); }
     if (v !== S.behind || v.entered) return true; // shot, or on board
     if (v.phase === 'rejected') {
       if (v.def.kind === 'monster') { lead = { v, side: -S.side, wide: 0 }; v.rig.want = 0; v.cad = 0; v.run = 0; if (!S.paid) { S.paid = true; if (S.saved && game.passengers.includes(S.saved)) game.score.bonus(TWO.bonus); } } else { v.rig.want = 0; v.run = 0; v.cad = 0; }

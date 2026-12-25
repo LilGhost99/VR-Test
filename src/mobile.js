@@ -21,6 +21,7 @@ const CSS = `
 #touch #t-push { right: calc(var(--r) + 162px); bottom: calc(var(--b) + 92px); width: 68px; height: 68px; }
 #touch #t-take { right: calc(var(--r) + 80px); bottom: calc(var(--b) + 180px); width: 80px; height: 80px; }
 #touch #t-grab { right: calc(var(--r) + 168px); bottom: calc(var(--b) + 168px); width: 176px; height: 60px; }
+#touch #t-yes, #touch #t-no { bottom: max(16px, env(safe-area-inset-bottom)); width: 104px; height: 48px; margin: 0; opacity: 0.86; animation: task 0.18s ease-out; } #touch #t-yes { left: calc(50% - 112px); } #touch #t-no { left: calc(50% + 8px); } @keyframes task { from { opacity: 0; transform: translateY(8px); } }
 #touch #t-pause { left: calc(12px + env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); width: 46px; height: 46px; opacity: 0.75; }
 #touch #t-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: rgba(250,236,200,0.85); box-shadow: 0 0 0 1px rgba(0,0,0,0.6); display: none; } #touch #t-dot.show { display: block; }
 #touch #t-mult { position: absolute; left: calc(70px + env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 2px 9px 8px; background: #140a04; box-shadow: 0 0 0 2px #0a0806, 0 0 0 4px #6a5a34; display: none; line-height: 0; } #touch #t-mult.show { display: block; } #touch #t-mult .px { position: relative; display: inline-block; } #touch #t-mult .px i { position: absolute; font-size: 1px; opacity: 0; }
@@ -47,6 +48,7 @@ export function createMobile({ canvas, look, tap, act, turned }) {
   const key = (id, d, pic, text, o = {}) => { const e = el('div', id, 'b ' + (o.cls || '')), w = el('i', '', 'w', '', e); let c = null; const paint = (t) => { const L = t.split('<br>').filter(Boolean); w.textContent = L.join(' '); if (c) c.remove(); c = pushButton(d, { pic, lines: L, ...o }); e.prepend(c); }; e.name = { set textContent(t) { paint(t); }, set innerHTML(t) { paint(t); } }; paint(text); return e; };
   const B = { close: key('t-close', 52, 'close', 'CLOSE', { cap: '#a62a1a', ring: '#c8a040', big: 2, font: '5x7' }), fire: key('t-fire', 40, 'aim', 'FIRE', { cap: '#3a3c34' }), load: key('t-load', 34, 'drum', 'OPEN'), light: key('t-light', 34, 'torch', 'LIGHT'),
     push: key('t-push', 34, 'hand', 'PUSH'), take: key('t-take', 40, 'take', 'TAKE'), grab: key('t-grab', 30, 'drag', 'HOLD: DRAG<br>THE BODY', { cap: '#6a4a18', w: 88, cls: 'amber' }), go: key('t-go', 46, 'walk', 'PLAY', { cap: '#a62a1a', ring: '#c8a040', big: 2, font: '5x7' }), pause: key('t-pause', 23, 'pause', '', { cap: '#2c2c26' }) };
+  B.yes = key('t-yes', 24, null, 'YES', { cap: '#2c3a2c', w: 52, font: '5x7' }); B.no = key('t-no', 24, null, 'NO', { cap: '#3a2c26', w: 52, font: '5x7' }); // somebody asked you something (talk.js)
   const bar = el('span', '', 'bar', '<i></i>', B.light).firstChild;
   const mult = el('div', 't-mult'), led = pix('x1', { k: 3, color: '#ff9a3c' }); mult.append(led); let es = null;
   const dot = document.getElementById('t-dot');
@@ -86,7 +88,7 @@ export function createMobile({ canvas, look, tap, act, turned }) {
       b.classList.add('down'); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, far: 99, t: 0, btn: b, up }); down(); });
   }
   button(B.close, () => { m.hold = true; act.close(); }, () => { m.hold = false; });
-  button(B.go, () => {}, act.go); button(B.fire, act.fire); button(B.load, act.load); button(B.light, act.light); button(B.push, act.push); button(B.take, act.take); button(B.pause, act.pause);
+  button(B.go, () => {}, act.go); button(B.fire, act.fire); button(B.load, act.load); button(B.light, act.light); button(B.push, act.push); button(B.take, act.take); button(B.pause, act.pause); button(B.yes, () => act.answer(true)); button(B.no, () => act.answer(false));
   button(B.grab, () => act.grab(true), () => act.grab(false));
   // no zooming, scrolling, long-press menus or double-tap zoom while playing
   for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, stop, { passive: false });
@@ -119,12 +121,12 @@ export function createMobile({ canvas, look, tap, act, turned }) {
     /** Every frame. s: { menu, gun, open, torch, charge, lit, body, held, person, jam } */
     update(s) {
       if (s.menu !== menuUp) { menuUp = s.menu; drop(); }
-      const key = [s.menu, s.gun, s.open, s.torch, Math.round(s.charge * 20), s.lit, s.body, s.held, s.person, s.take, s.jam, s.mult, s.es, s.hub].join(); if (key === last) return; last = key;
+      const key = [s.menu, s.gun, s.open, s.torch, Math.round(s.charge * 20), s.lit, s.body, s.held, s.person, s.take, s.jam, s.ask, s.mult, s.es, s.hub].join(); if (key === last) return; last = key;
       const on = !s.menu; stick.style.display = on ? '' : 'none';
-      show(B.close, on && !s.hub); show(B.go, on && s.hub > 0); show(B.pause, on); show(B.fire, on && s.gun); show(B.load, on && s.gun); show(B.light, on && s.torch); show(B.push, on && s.person && !s.body); show(B.grab, on && (s.body || s.held)); show(B.take, on && s.take); show(dot, on && s.gun);
+      show(B.close, on && !s.hub); show(B.go, on && s.hub > 0); show(B.pause, on); show(B.fire, on && s.gun); show(B.load, on && s.gun); show(B.light, on && s.torch); show(B.push, on && s.person && !s.body); show(B.grab, on && (s.body || s.held)); show(B.take, on && s.take); show(dot, on && s.gun); show(B.yes, on && s.ask); show(B.no, on && s.ask);
       show(mult, on && !s.hub && s.mult > 1); if (s.mult > 1) led.write('x' + s.mult); const T = (a, b) => (s.es ? b : a);
       if (s.hub > 0 && B.go.night !== s.hub + s.es) { B.go.night = s.hub + s.es; B.go.name.innerHTML = T('PLAY', 'JUGAR'); }
-      if (es !== s.es) { es = s.es; B.fire.name.textContent = T('FIRE', 'TIRAR'); B.push.name.textContent = T('PUSH', 'EMPUJA'); B.light.name.textContent = T('LIGHT', 'LUZ'); turn.lastChild.nodeValue = T('SIDEWAYS', 'DE LADO'); turn.childNodes[1].nodeValue = T('TURN YOUR PHONE', 'PON TU CEL'); }
+      if (es !== s.es) { es = s.es; B.fire.name.textContent = T('FIRE', 'TIRAR'); B.push.name.textContent = T('PUSH', 'EMPUJA'); B.light.name.textContent = T('LIGHT', 'LUZ'); B.yes.name.textContent = T('YES', 'SÍ'); turn.lastChild.nodeValue = T('SIDEWAYS', 'DE LADO'); turn.childNodes[1].nodeValue = T('TURN YOUR PHONE', 'PON TU CEL'); }
       if (s.take) { B.take.name.innerHTML = { take: T('TAKE', 'QUITAR'), give: T('GIVE<br>BACK', 'DEVOLVER'), wear: T('WEAR IT', 'PONER-<br>MELA'), hat: T('HAT OFF', 'QUITAR-<br>MELA'), drop: T('THROW', 'AVENTAR') }[s.take]; B.take.classList.toggle('amber', s.take === 'give'); }
       B.close.name.innerHTML = s.jam ? T('HOLD!', 'EMPUJA') : T('CLOSE', 'CERRAR'); B.close.classList.toggle('pulse', !!s.jam); B.load.name.textContent = s.open ? T('SHUT', 'LISTA') : T('LOAD', 'CARGAR'); B.load.classList.toggle('amber', !!s.open);
       B.grab.name.innerHTML = s.held ? T('LOOK AT THE<br>DOORS, LET GO', 'MIRA A LA PUERTA<br>Y SUELTA') : T('HOLD: DRAG<br>THE BODY', 'DEJA APRETADO:<br>ARRASTRAR');

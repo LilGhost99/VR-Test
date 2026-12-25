@@ -405,7 +405,7 @@ export function create(ctx) {
       if (ev.stage === 'stutter') { game.cabin(stutter(game.t)); if (ev.t > 0.85) { ev.stage = 'look'; ev.t = 0; ctx.ahead(tr('LOOK IN THE MIRROR', 'MIRA EL ESPEJO')); sfx.ringing(); } }
       else if (ev.stage === 'look') {
         ev.gaze = looking() ? ev.gaze + dt : 0; game.cabin(0.72);
-        if (ev.t > 2.4 && !ev.told) { ev.told = 1; ctx.hush(); if (!looking()) { ctx.ahead(tr('BEHIND YOU', 'DETRAS DE TI')); sfx.creak(); } }
+        if (ev.t > 2.4 && !ev.told) { ev.told = 1; ctx.hush(); if (!looking()) { ctx.ahead(tr('BEHIND YOU', 'ATRÁS DE TI')); sfx.creak(); } }
         if ((ev.gaze > 0.35 && ev.t > 0.8) || ev.t > LOOK) { ctx.hush(); ev.stage = 'scare'; start(ev.rng); }
       } else if (ev.stage === 'scare') { game.cabin(0.72 - 0.12 * Math.sin(ev.t * 3)); if (scare(dt)) { ev.stage = 'gone'; ev.t = 0; audio.lightPop(); } }
       else if (ev.stage === 'gone') { const k = ev.t < 0.12 ? 0.04 : stutter(game.t); game.cabin(k); if (ev.t > 0.06 && !ev.clean) { ev.clean = true; gone(); } if (ev.t > 0.7) { ev.stage = 'over'; ev.clean = false; } }

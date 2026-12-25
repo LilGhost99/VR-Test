@@ -12,7 +12,7 @@ human({
     const { rng } = ctx;
     // a third of commuters are office workers on their way home (the reference look, varied shirts/ties)
     const { skin, hair, hairStyle, ...office } = OFFICE_OUTFIT;
-    const look = rng.chance(0.35)
+    const look = rng.chance(0.2)
       ? ctx.outfit(rng, { ...office, shirt: rng.pick([OFFICE_OUTFIT.shirt, 0x9aa08a, 0xa89a84]),
         tie: rng.pick([OFFICE_OUTFIT.tie, 0x5a3a30, 0x3a4048, false]), jacket: false, skirt: false })
       : ctx.outfit(rng);
@@ -35,7 +35,7 @@ human({
     const { rng } = ctx;
     // the user's reference: rolled-sleeve beige shirt, olive tie, charcoal slacks, brown loafers. Neat side part, glasses,
     // tired eyes at the end of a long day
-    const h = ctx.makeHumanoid(ctx.outfit(rng, { ...OFFICE_OUTFIT, jacket: false, female: false, hairStyle: 'side',
+    const h = ctx.makeHumanoid(ctx.outfit(rng, { ...OFFICE_OUTFIT, jacket: false, female: false, pattern: 'stripes', patternColor: 0x5a6a80, hairStyle: 'side',
       hair: rng.pick([0x4a3424, 0x3a2a20, 0x6e4426]), glasses: 0x2a2622, glassesShape: 'square', watch: true, wear: ['pens'], sleeves: 'rolled',
       faceOpts: { age: 0.42, beard: null, brow: 'flat', lid: 1, tired: true, lips: 0, curl: 0, nose: 'straight', jaw: 'long', freckles: false } }));
     const bag = briefcase(); bag.userData.thing = 'briefcase'; h.holdInHand('R', bag);

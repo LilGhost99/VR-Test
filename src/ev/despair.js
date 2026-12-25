@@ -36,9 +36,9 @@ export function create(ctx) {
   const button = (out) => elev.closeHit.getWorldPosition(out);
   function open() { // the doors come back
     game.doorTarget = DESPAIR.wide; D.n++; D.wait = 0.4; game.doorShake = 0.3; audio.door(0.8); haptics.play('jam');
-    if (D.who === 'bounce') { sfx.jam(v.set(0, 1.4, -1)); } else { audio.click(); if (D.p && ctx.crew) ctx.crew.say(D.p.inst, D.n === 1 ? tr('OPEN IT! LET ME OUT!', 'ABRE! DEJAME SALIR!') : D.n === 2 ? tr('I WANT OUT!', 'QUIERO SALIR!') : tr('PLEASE! OPEN!', 'POR FAVOR! ABRE!'), { mood: 'scared', hold: 1 }); audio.gasp(D.p ? D.p.inst.object.position : v); }
+    if (D.who === 'bounce') { sfx.jam(v.set(0, 1.4, -1)); } else { audio.click(); if (D.p && ctx.crew) ctx.crew.say(D.p.inst, D.n === 1 ? tr('OPEN IT! LET ME OUT!', '¡ABRE! ¡DÉJAME SALIR!') : D.n === 2 ? tr('I WANT OUT!', '¡YA ME QUIERO SALIR!') : tr('PLEASE! OPEN!', '¡POR FAVOR! ¡ABRE!'), { mood: 'scared', hold: 1 }); audio.gasp(D.p ? D.p.inst.object.position : v); }
     audio.heartbeat(0.8); game.fearPulse = Math.max(game.fearPulse || 0, 0.6);
-    ahead(D.who === 'panic' ? (D.n === 1 ? tr('STOP THEM! CLOSE AGAIN!', 'EMPUJALO! CIERRA OTRA VEZ!') : tr('CLOSE AGAIN!', 'CIERRA OTRA VEZ!')) : tr('AGAIN! CLOSE!', 'OTRA VEZ! CIERRA!'));
+    ahead(D.who === 'panic' ? (D.n === 1 ? tr('STOP THEM! CLOSE AGAIN!', '¡EMPÚJALO! ¡CIERRA OTRA VEZ!') : tr('CLOSE AGAIN!', '¡CIERRA OTRA VEZ!')) : tr('AGAIN! CLOSE!', '¡OTRA VEZ! ¡CIERRA!'));
   }
   function letGo(line) { const p = D && D.p; if (!p) return; if (p.crew) p.crew.act = null; if (line && ctx.crew && game.passengers.includes(p)) ctx.crew.say(p.inst, line, { mood: 'scared' }); D.p = null; }
   function undo() { if (!D || !D.saved) return; for (const [j, x, y, z] of D.saved) j.rotation.set(x, y, z); D.saved = null; }
@@ -56,7 +56,7 @@ export function create(ctx) {
     update(dt) {
       if (game.state !== 'closing') return true; const w = it(); D.t += dt; D.wait -= dt; const p = D.p;
       if (p && (!game.passengers.includes(p) || p.state !== 'standing')) letGo();
-      if (D.p && game.shoved && game.shoved(D.p)) { D.max = D.n; letGo(tr('SORRY... SORRY...', 'PERDON... PERDON...')); hush(); ahead(tr('NOW CLOSE!', 'AHORA CIERRA!')); }
+      if (D.p && game.shoved && game.shoved(D.p)) { D.max = D.n; letGo(tr('SORRY... SORRY...', 'PERDÓN... PERDÓN...')); hush(); ahead(tr('NOW CLOSE!', '¡AHORA CIERRA!')); }
       if (D.p) { // at the buttons, quicker than anybody walks, an arm out
         const dx = D.to[0] - p.x, dz = D.to[1] - p.z, d = Math.hypot(dx, dz), q = Math.min(d, dt * 1.5); if (d > 0.02) { p.x += dx / d * q; p.z += dz / d * q; } const h = arms(p), a = full(h.armR) ? h.armL : h.armR, k = clamp(1.2 - d * 1.6), hit = clamp(1 - Math.abs(D.wait - 0.2) * 5);
         D.saved = [a.shoulder, a.elbow, h.torso, h.head].map((j) => [j, j.rotation.x, j.rotation.y, j.rotation.z]); a.shoulder.rotation.x += (-1.5 - 0.15 * hit - a.shoulder.rotation.x) * k; a.shoulder.rotation.z *= 1 - k; a.elbow.rotation.x += (-0.5 + 0.35 * hit - a.elbow.rotation.x) * k; h.torso.rotation.x += 0.1 * k; h.torso.rotation.z += Math.sin(D.t * 23) * 0.02; h.head.rotation.x += Math.sin(D.t * 31) * 0.03;
@@ -101,7 +101,7 @@ export function create(ctx) {
         S.breath -= dt; if (S.breath < 0) { S.breath = 2.3; audio.breath(above(R(-0.2, 0.2), 0.2)); if (S.t > 2.5) hush(); }
         S.beat = (S.beat || 0) - dt; if (S.beat < 0) { S.beat = 1.15 - 0.5 * clamp(S.heard); audio.heartbeat(0.35 + 0.5 * clamp(S.heard)); }
         if (S.bang && S.t > S.bang) { S.bang = 0; sfx.roofStep(above(0, 0.1), 1.3); game.doorShake = 0.25; haptics.play('jam'); } // (it wants to know whether you jump)
-        if (S.heard > DESPAIR.warn && !S.warned) { S.warned = true; ahead(tr('IT HEARD YOU. STILL!', 'TE OYO. QUIETO!')); sfx.rattle(above(0, 0.2)); audio.growl(above(0, 0.2), 1); game.flicker(0.25, 0.6); }
+        if (S.heard > DESPAIR.warn && !S.warned) { S.warned = true; ahead(tr('IT HEARD YOU. STILL!', 'TE OYÓ. ¡NO TE MUEVAS!')); sfx.rattle(above(0, 0.2)); audio.growl(above(0, 0.2), 1); game.flicker(0.25, 0.6); }
         if (S.heard >= 1) { S.stage = 'over'; attack('The one that listens', 'You moved while it was right above you.', new THREE.Vector3(0, 0.4, 0.75)); return true; }
         if (S.t > S.T) { S.stage = 'done'; S.t = 0; hush(); for (let i = 0; i < 4; i++) audio.later(() => sfx.roofStep(above(i * 0.45, 0.2 - i * 0.3), 0.8 - i * 0.17), 150 + i * 260); audio.later(() => audio.setMoving(true), 1300); }
       } else if (ctx.events.rate > 0.97) return true;
@@ -123,7 +123,7 @@ export function create(ctx) {
     ready: (e) => !!e.of && game.state === 'open' && game.doorT > 0.9 && !!game.visitor,
     begin(e) { W = { t: 0, e, said: false }; game.flicker(0.5, 0.8); audio.lightPop(); audio.setDread(0.6); },
     update(dt) {
-      W.t += dt; if (!W.said && W.t > 0.7) { W.said = true; const p = game.passengers.find((q) => q.state === 'standing' && !q.impostor && q.crew); if (p && ctx.crew) ctx.crew.say(p.inst, W.e.level ? tr('AGAIN?! NO! NO!', 'OTRA VEZ?! NO! NO!') : tr('WE WERE JUST HERE', 'YA PASAMOS POR AQUI'), { mood: 'scared' }); }
+      W.t += dt; if (!W.said && W.t > 0.7) { W.said = true; const p = game.passengers.find((q) => q.state === 'standing' && !q.impostor && q.crew); if (p && ctx.crew) ctx.crew.say(p.inst, W.e.level ? tr('AGAIN?! NO! NO!', '¿OTRA VEZ? ¡NO! ¡NO!') : tr('WE WERE JUST HERE', 'YA PASAMOS POR AQUÍ'), { mood: 'scared' }); }
       return W.t > 1.6 || game.state !== 'open';
     },
     robot() {}, end() { W = null; },

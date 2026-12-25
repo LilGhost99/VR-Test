@@ -84,7 +84,7 @@ export function pushButton(d, { cap = '#4c4e42', ring = '#8c7a44', pic = null, b
     for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) { if (!in2(x, y, R - 0.2)) continue; const t = (x / w + y / d) / 2; let c = '#0c0a08'; if (in2(x, y, R - 1.3)) c = mul(ring, t < 0.36 ? 1.45 : t < 0.62 ? 1 : 0.62); if (in2(x, y, R - 3.4)) c = '#15120e'; if (in2(x, y, R - 4.4)) c = mul(cap, y < d * 0.24 ? 1.32 : y > d * 0.8 ? 0.7 : 1); if (in2(x, y, R - 4.4) && !in2(x, y - 1, R - 4.4)) c = mul(cap, 1.75); g.fillStyle = c; g.fillRect(x, y, 1, 1); }
     const fh = font === '5x7' ? 7 : 5, lh = fh + 2, th = lines.length * lh - 2, ph = pic ? 13 * big : 0, wide = w > d, H = wide ? 0 : ph + (lines.length ? 2 : 0) + Math.max(0, th); let y = Math.round((d - H) / 2) - (big > 1 ? 3 : 0), dark = mul(cap, 0.4);
     if (pic) { const x = wide ? 9 : Math.round((w - 13 * big) / 2), py = wide ? Math.round((d - 13) / 2) : y; bitmap(g, pic, x + 1, py + 1, '#000000', big); bitmap(g, pic, x, py, ink, big); y += ph + 2; } if (wide) y = Math.round((d - th) / 2);
-    lines.forEach((s, i) => { const x = wide ? 9 + 15 + (w - 33) / 2 : w / 2; letters(g, s, x, y + i * lh + 1, dark, { font, align: 'center' }); letters(g, s, x, y + i * lh, ink, { font, align: 'center' }); });
+    lines.forEach((s, i) => { const x = wide && pic ? 9 + 15 + (w - 33) / 2 : w / 2; letters(g, s, x, y + i * lh + 1, dark, { font, align: 'center' }); letters(g, s, x, y + i * lh, ink, { font, align: 'center' }); });
   });
 }
 /** Ink round something: a red pencil went over it twice. */

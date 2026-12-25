@@ -4,6 +4,7 @@
 //   change their mind, or let whoever is coming get in first. Press CLOSE before they are through the doors and they stay.
 //   Getting off with a monster in the hall ends badly. Whoever got off can be waiting at a later stop: safe and sound, or
 //   (if the hall went dark on them, from the nights with impostors on) wearing the same face with something else behind it.
+//   They talk to you too, and you can answer: talk.js.
 //   They also give advice about who is at the doors, talk on the ride, accuse each other, and lean on the doors when these jam.
 //
 // NOTHING HERE IS PROOF. Advice comes from a temperament (sharp: usually right, panicky: always "shut it", kind: always "let
@@ -16,6 +17,7 @@ import { makeRng, canvasTex } from './psx.js';
 import { pixelText, pixelTextWidth } from './cabin/panel.js';
 import { audio } from './audio.js';
 import { spanish } from './platform.js';
+import { createTalk } from './talk.js';
 import { sfx } from './sfx_crew.js';
 import { sfx as evSfx } from './sfx_events.js';
 
@@ -48,26 +50,26 @@ const EN = {
   letin: ['LET IT IN.', 'IT IS COLD OUT THERE.'],
   horror: ['OH GOD. SHUT IT!', 'IT TOOK THEM!', 'CLOSE IT! CLOSE IT!'],
 };
-// The same lines, one by one, for a phone in Spanish (the pixel font has no accents; at most 28 letters).
+// The same lines, one by one, for a phone in Spanish (at most two rows of 32 letters).
 const ES = {
-  floor: ['AL %, POR FAVOR.', 'PISO %.', 'VIVO EN EL %.', 'AL %. RAPIDO.', 'YO VOY AL %.', 'PUEDES PARAR EN EL %?'],
-  ground: ['HASTA ABAJO.', 'PLANTA BAJA. POR FAVOR.', 'SOLO SACAME DE AQUI.', 'ABAJO. LO MAS ABAJO.'],
+  floor: ['AL %, POR FAVOR.', 'PISO %.', 'YO VIVO EN EL %.', 'AL %. RÁPIDO.', 'YO VOY AL %.', '¿ME DEJAS EN EL %?'],
+  ground: ['HASTA ABAJO.', 'A LA PLANTA BAJA, POR FAVOR.', 'NADA MÁS SÁCAME DE AQUÍ.', 'ABAJO. LO MÁS ABAJO QUE SE PUEDA.'],
   silent: ['...'],
-  mine: ['AQUI ES.', 'MI PISO.', 'AQUI ME BAJO.', 'AQUI. ES ESTE.'],
-  bye: ['GRACIAS.', 'SUERTE.', 'CUIDATE.', 'NO PARES POR NADIE.'],
-  no: ['NO. AQUI NO.', 'ESTE NO.', 'YA NO ME BAJO.', 'SIGUE. POR FAVOR.', 'ALGO ANDA MAL AFUERA.'],
-  after: ['PASALE.', 'QUE ENTRE PRIMERO.', 'ESPERA. VIENE ALGUIEN.'],
-  missed: ['ESE ERA MI PISO!', 'OYE! AHI VIVO!', 'POR QUE HICISTE ESO?'],
-  full: ['TE DEJO MI LUGAR.', 'YA NO CABEMOS. YO CAMINO.'],
-  open: ['DEJALO ENTRAR.', 'NECESITA AYUDA.', 'YO LO CONOZCO!', 'ABRE. TIENE MIEDO.', 'NO LO PODEMOS DEJAR.'],
-  shut: ['CIERRA. CIERRA!', 'ESO NO ES UNA PERSONA.', 'NO DEJES ENTRAR A ESO.', 'MIRA COMO CAMINA.', 'CIERRA LA PUERTA!'],
-  chat: ['QUE NOCHE TAN LARGA.', 'OISTE ESO?', 'MI HERMANA ESTA ABAJO.', 'SIEMPRE ES TAN LENTO?', 'OI GRITOS ALLA ARRIBA.', 'NO PARES. POR FAVOR.', 'CUANTOS QUEDAN?', 'SABIA MI NOMBRE.', 'YA MERO LLEGAMOS?'],
-  odd: ['HUELES CALIENTITO.', 'ME GUSTA AQUI ADENTRO.', 'YA MERO LLEGAMOS?', 'TU CORAZON HACE RUIDO.', 'YO YA ESTUVE AQUI.'],
-  accuse: ['NO CONFIES EN ESE.', 'ESE NO DEJA DE MIRAR.', 'QUIEN ES ESE?', 'ESE NO RESPIRA.'],
-  back: ['SOY YO. PISO EQUIVOCADO.', 'ME CONOCES. ABREME.', 'TUVE QUE REGRESAR.', 'TE ACUERDAS DE MI?'],
-  push: ['EMPUJA!', 'AYUDAME A EMPUJAR!', 'YO TENGO ESTE LADO!'],
-  letin: ['DEJALO ENTRAR.', 'HACE FRIO ALLA AFUERA.'],
-  horror: ['DIOS MIO. CIERRA!', 'SE LO LLEVO!', 'CIERRALE! CIERRALE!'],
+  mine: ['AQUÍ ES.', 'ÉSTE ES MI PISO.', 'AQUÍ ME BAJO.', 'YA. AQUÍ MERO.'],
+  bye: ['GRACIAS.', 'SUERTE.', 'CUÍDATE.', 'NO TE PARES POR NADIE.'],
+  no: ['NO. AQUÍ NO.', 'NO, ÉSTE NO ES.', 'SIEMPRE NO ME BAJO.', 'SÍGUELE. POR FAVOR.', 'ALGO ANDA MAL ALLÁ AFUERA.'],
+  after: ['PÁSALE TÚ PRIMERO.', 'DEJA QUE ENTRE PRIMERO.', 'ESPÉRATE. AHÍ VIENE ALGUIEN.'],
+  missed: ['¡ÉSE ERA MI PISO!', '¡OYE! ¡AHÍ VIVO!', '¿POR QUÉ HICISTE ESO?'],
+  full: ['TE DEJO MI LUGAR.', 'YA NO CABEMOS. YO ME VOY A PIE.'],
+  open: ['DÉJALO ENTRAR.', 'NECESITA AYUDA.', '¡YO LO CONOZCO!', 'ÁBRELE. TIENE MIEDO.', 'NO LO PODEMOS DEJAR AHÍ.'],
+  shut: ['¡CIERRA! ¡CIÉRRALE!', 'ESO NO ES UNA PERSONA.', 'NO DEJES QUE ENTRE ESO.', 'MIRA CÓMO CAMINA.', '¡CIERRA LA PUERTA!'],
+  chat: ['QUÉ NOCHE TAN LARGA.', '¿OÍSTE ESO?', 'MI HERMANA ESTÁ ALLÁ ABAJO.', '¿SIEMPRE BAJA ASÍ DE LENTO?', 'OÍ GRITOS ALLÁ ARRIBA.', 'NO TE PARES. POR FAVOR.', '¿CUÁNTOS PISOS FALTAN?', 'SE SABÍA MI NOMBRE.', '¿YA MERO LLEGAMOS?'],
+  odd: ['HUELES CALIENTITO.', 'ME GUSTA AQUÍ ADENTRO.', '¿YA MERO LLEGAMOS?', 'SE OYE MUCHO TU CORAZÓN.', 'YO YA HABÍA ESTADO AQUÍ.'],
+  accuse: ['NO TE FÍES DE ÉSE.', 'ÉSE NO DEJA DE MIRAR.', '¿Y ÉSE QUIÉN ES?', 'ÉSE NO ESTÁ RESPIRANDO.'],
+  back: ['SOY YO. ME EQUIVOQUÉ DE PISO.', 'YA ME CONOCES. ÁBREME.', 'ME TUVE QUE REGRESAR.', '¿TE ACUERDAS DE MÍ?'],
+  push: ['¡EMPUJA!', '¡AYÚDAME A EMPUJAR!', '¡YO TENGO ESTE LADO!'],
+  letin: ['DÉJALO ENTRAR.', 'HACE FRÍO ALLÁ AFUERA.'],
+  horror: ['¡DIOS MÍO! ¡CIERRA!', '¡SE LO LLEVÓ!', '¡CIÉRRALE! ¡CIÉRRALE!'],
 };
 const L = new Proxy(EN, { get: (o, k) => (spanish() ? ES : o)[k] });
 const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -85,25 +87,29 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
   const chance = (k) => rng() < k || busy(); // (always one draw, so the dev switch keeps the rest of the run)
   const standing = (f = () => true) => game.passengers.filter((p) => p.crew && p.state === 'standing' && !p.unmasked && f(p));
   const free = (p) => !p.crew.off && !p.crew.help && !p.caught;
+  const talk = createTalk({ game, camera, inVR, haptics, crewOf: () => api });
 
   // ---------------------------------------------------------------- what they say: a plate over the head, typed out
-  const PW = 184, PH = 22, X = 2, plates = [0, 1].map(() => {
+  const PW = 204, PH = 46, X = 2, WIDE = 32, plates = [0, 1].map(() => {
     const tex = canvasTex(PW * X, PH * X, () => {}); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; // text has to be readable from any angle
     const m = new THREE.Mesh(new THREE.PlaneGeometry(PW / 400, PH / 400), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
     m.renderOrder = 1390; m.visible = false; m.userData.keep = true; scene.add(m); return { m, tex, who: null };
   });
+  /** One row if it fits, otherwise two of about the same length. */
+  function rows(text) { if (text.length <= WIDE) return [text]; let cut = -1; for (let i = 0; i < text.length; i++) if (text[i] === ' ' && i <= WIDE && text.length - i - 1 <= WIDE && (cut < 0 || Math.abs(i - text.length / 2) - (text[i - 1] === '.' || text[i - 1] === ',' ? 6 : 0) < Math.abs(cut - text.length / 2) - (text[cut - 1] === '.' || text[cut - 1] === ',' ? 6 : 0))) cut = i; return cut < 0 ? [text] : [text.slice(0, cut), text.slice(cut + 1)]; }
   function draw(pl) {
-    const g = pl.tex.image.getContext('2d'); g.setTransform(X, 0, 0, X, 0, 0); g.clearRect(0, 0, PW, PH);
-    const s = (pl.side < 0 ? '< ' : '') + pl.text + (pl.side > 0 ? ' >' : ''), w = Math.min(PW, pixelTextWidth(s) + 12), x = Math.round((PW - w) / 2);
-    g.fillStyle = 'rgba(11,12,8,0.82)'; g.fillRect(x, 2, w, PH - 4); g.fillStyle = '#5a5f4a'; g.fillRect(x, PH - 3, w, 1);
-    pixelText(g, (pl.side < 0 ? '< ' : '') + pl.text.slice(0, pl.n).padEnd(pl.text.length) + (pl.side > 0 ? ' >' : ''), PW / 2, 8, pl.mood === 'scared' ? '#e8a23a' : '#d8d0ac', { align: 'center' });
+    const g = pl.tex.image.getContext('2d'); g.setTransform(X, 0, 0, X, 0, 0); g.clearRect(0, 0, PW, PH); const R = pl.rows, a = pl.side < 0 ? '< ' : '', b = pl.side > 0 ? ' >' : '';
+    const w = Math.min(PW, Math.max(...R.map((t) => pixelTextWidth(t)), pl.sub ? pixelTextWidth(pl.sub, '3x5') : 0) + 12 + (a || b ? 12 : 0)), x = Math.round((PW - w) / 2), h = 11 * R.length + 7 + (pl.sub ? 9 : 0), y0 = Math.round((PH - h) / 2);
+    g.fillStyle = 'rgba(11,12,8,0.82)'; g.fillRect(x, y0, w, h); g.fillStyle = pl.ask ? '#a88a42' : '#5a5f4a'; g.fillRect(x, y0 + h - 1, w, 1); let left = pl.n;
+    R.forEach((t, i) => { const last = i === R.length - 1; pixelText(g, (i ? '' : a) + t.slice(0, Math.max(0, left)).padEnd(t.length) + (last ? b : ''), PW / 2, y0 + 5 + i * 11, pl.mood === 'scared' ? '#e8a23a' : '#d8d0ac', { align: 'center' }); left -= t.length + 1; });
+    if (pl.sub && pl.n >= pl.text.length) pixelText(g, pl.sub, PW / 2, y0 + 7 + R.length * 11, '#a88a42', { font: '3x5', align: 'center' });
     pl.tex.needsUpdate = true;
   }
   /** inst: a visitor / passenger instance. */
-  function say(inst, text, { mood = 'calm', hold = 1.5, up = 0 } = {}) {
+  function say(inst, text, { mood = 'calm', hold = 1.5, up = 0, sub = '', ask = false } = {}) {
     const pl = plates.find((q) => q.who === inst) || plates.find((q) => !q.who) || plates.reduce((a, b) => (a.t > b.t ? a : b));
     const hgt = inst.h ? inst.h.height / 1.72 : 1;
-    Object.assign(pl, { who: inst, text, up, n: 0, t: 0, side: 0, mood, end: text.length * 0.045 + hold, pitch: Math.max(0.85, Math.min(1.7, 1 + (1.02 - hgt) * 5)), at: null });
+    Object.assign(pl, { who: inst, text, rows: rows(text), sub, ask, up, n: 0, t: 0, side: 0, mood, end: text.length * 0.045 + hold, pitch: Math.max(0.85, Math.min(1.7, 1 + (1.02 - hgt) * 5)), at: null });
     pl.m.visible = true; pl.m.material.opacity = 1; draw(pl); quiet = 0; crew.log.push([game.floor, text]); if (crew.log.length > 200) crew.log.shift();
     if (inst.h) inst.h._talk = 0;
   }
@@ -122,13 +128,16 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
       if (side !== pl.side) { pl.side = side; pl.dirty = true; }
       if (pl.dirty) { pl.dirty = false; draw(pl); }
       const d = side ? 1 : Math.max(0.75, Math.min(far, 2.2)), y = side ? v2.y - 0.22 : v2.y + (v.y + 0.24 - v2.y) * (d / far);
-      v.set(v2.x + Math.sin(yaw0 + c) * d, Math.max(v2.y - d * 0.35, Math.min(v2.y + d * 0.22, y)) + (side ? 0 : pl.up) + (plates.indexOf(pl) && plates[0].who ? d * 0.095 : 0), v2.z + Math.cos(yaw0 + c) * d);
+      v.set(v2.x + Math.sin(yaw0 + c) * d, Math.max(v2.y - d * 0.35, Math.min(v2.y + d * 0.22, y)) + (side ? 0 : pl.up) + (plates.indexOf(pl) && plates[0].who ? d * (0.06 + 0.02 * (plates[0].rows.length + pl.rows.length) + (plates[0].sub || pl.sub ? 0.02 : 0)) : 0), v2.z + Math.cos(yaw0 + c) * d);
       if (!pl.at) pl.at = v.clone(); else pl.at.lerp(v, Math.min(1, dt * 7)); // trails after the head a little: nothing glued to the eyes
       pl.m.position.copy(pl.at); pl.m.lookAt(v2); pl.m.scale.setScalar(Math.max(0.75, pl.at.distanceTo(v2)) * 1.55 * (0.6 + 0.4 * ease(pl.t / 0.12)));
       pl.m.material.opacity = 1 - ease((pl.t - pl.end) / 0.25);
       if (pl.t > pl.end + 0.25) { pl.who = null; pl.m.visible = false; }
     }
   }
+
+  const api = { say, standing, free, hushOne(inst) { for (const pl of plates) if (pl.who === inst) pl.end = Math.min(pl.end, pl.t); }, accuse };
+  function accuse(p, who) { say(p.inst, pick(L.accuse), { mood: 'whisper', hold: 2 }); p.crew.point = { t: 0, dur: 2.4, at: who }; heads(who.inst.object, 2, p); crew.accused = who.impostor; }
 
   // ---------------------------------------------------------------- where they are going
   function newDest(p, first) {
@@ -192,7 +201,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
   }
   function leave(p, line) {
     const o = p.crew.off || (p.crew.off = { stage: 'go', t: 0 }); o.stage = 'go'; o.t = 0;
-    if (line && rng() < 0.7) say(p.inst, line); p.crew.nod = 0.9; game.passengerLeave(p); heads(p.inst.object, 1.6, p);
+    const said = rng() < 0.7, kind = line && talk.bye(p); if (line && (said || kind)) say(p.inst, kind || line); p.crew.nod = 0.9; game.passengerLeave(p); heads(p.inst.object, 1.6, p);
   }
   function refuse(p) {
     const o = p.crew.off; o.stage = 'no'; o.t = 0; o.until = 1.6; say(p.inst, pick(L.no), { mood: 'scared' }); p.crew.shake = 1.1; newDest(p);
@@ -246,13 +255,14 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
 
   // ---------------------------------------------------------------- the ride
   function updateRide(dt) {
-    if (!ride) ride = { chat: chance(CREW.chat) && !calm(), at: 0.9 + rng() * 1.8 };
+    if (!ride) { ride = { chat: chance(CREW.chat) && !calm(), at: 0.9 + rng() * 1.8 }; talk.roll(ride, calm()); }
+    if (ride.talk && game.stateT > ride.at && !game.gearHold && !events.active && !game.outage && quiet > 2.5 && !busy()) { if (talk.begin(ride)) { ride.chat = false; return; } }
     if (!ride.chat || game.stateT < ride.at || game.gearHold || events.active || game.outage || quiet < 2.5) return;
     ride.chat = false; const p = pick(standing(free)); if (!p) return;
     const others = standing((q) => q !== p), imp = others.find((q) => q.impostor && q.floors >= 1), r = rng(), r2 = rng();
     if (others.length && r < CREW.accuse) {
       const people = others.filter((q) => !q.impostor), who = !p.impostor && imp && (r2 < 0.65 || !people.length) ? imp : pick(people.length ? people : others);
-      say(p.inst, pick(L.accuse), { mood: 'whisper', hold: 2 }); p.crew.point = { t: 0, dur: 2.4, at: who }; heads(who.inst.object, 2, p); crew.accused = who.impostor;
+      accuse(p, who);
     } else { say(p.inst, pick(p.impostor && p.floors >= 2 && r2 < 0.6 ? L.odd : L.chat), { mood: r2 < 0.3 ? 'whisper' : 'calm' }); p.crew.eye = 'you'; p.crew.eyeT = 2.6; p.crew.eyeIn = 0; }
   }
 
@@ -262,20 +272,22 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     if (on && !jam) { jam = { t: 0, p: null, said: false, r: rng(), r2: rng() }; }
     if (!on) { if (jam && jam.p) jam.p.crew.help = 0; jam = null; return; }
     jam.t += dt;
-    if (!jam.p && jam.t > 0.7) { const c = standing((p) => !p.impostor && p.crew.temper !== 'panicky' && p.inst.h && !full(p.inst.h.armL) && !full(p.inst.h.armR)); if (c.length && jam.r < CREW.help) { jam.p = c[Math.floor(jam.r2 * c.length)]; jam.p.crew.help = 1; jam.p.crew.off = null; say(jam.p.inst, pick(L.push), { mood: 'scared' }); } else jam.t = -99; }
+    if (!jam.p && jam.t > 0.7) { const c = standing((p) => !p.impostor && p.crew.temper !== 'panicky' && p.inst.h && !full(p.inst.h.armL) && !full(p.inst.h.armR)); if (c.length && (jam.r < CREW.help || c.some((p) => p.crew.sure))) { jam.p = c.find((p) => p.crew.sure) || c[Math.floor(jam.r2 * c.length)]; jam.p.crew.help = 1; jam.p.crew.off = null; say(jam.p.inst, pick(L.push), { mood: 'scared' }); } else jam.t = -99; }
     if (!jam.said && jam.t > 2.4 && quiet > 1.5) { jam.said = true; const i = standing((p) => p.impostor && p.floors >= 2)[0]; if (i) say(i.inst, pick(L.letin), { mood: 'whisper' }); }
   }
 
   const crew = {
-    on: true, log: [], CREW, say,
+    on: true, log: [], CREW, say, talk,
+    /** Yes or no to whoever is asking (phone buttons, Y / N). */
+    answer: (yes) => talk.answer(yes), get asking() { return talk.open; },
     get killing() { return !!kill; }, get returns() { return planned; }, get plates() { return plates; },
     reset(seed = 1) {
       rng = makeRng(Math.imul(seed ^ 0x2c9f17, 0x9e3779b1) >>> 0); for (let i = 0; i < 5; i++) rng();
       if (kill) { kill.p.caught = false; if (kill.c && kill.c.setPower) kill.c.setPower(1); } kill = null;
-      t = quiet = taken = 0; stop = ride = jam = null; planned = false; crew.log.length = 0; crew.accused = null; crew.hush();
+      t = quiet = taken = 0; stop = ride = jam = null; planned = false; crew.log.length = 0; crew.accused = null; talk.reset(seed); crew.hush();
     },
     settle: (dt) => updatePlates(dt), // (pictures: only the plates move)
-    hush() { for (const pl of plates) { pl.who = null; pl.m.visible = false; } },
+    hush() { talk.stop(); for (const pl of plates) { pl.who = null; pl.m.visible = false; } },
     show(on) { for (const pl of plates) pl.m.visible = on && !!pl.who; },
     /** Somebody just got on. */
     board(p, w) {
@@ -362,7 +374,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
       if (game.state === 'open' && (!stop || stop.floor !== game.floor)) arrive();
       if (stop && stop.floor === game.floor && game.state !== 'descending') { ride = null; updateStop(dt); }
       if (game.state === 'descending') updateRide(dt);
-      updateJam(dt);
+      updateJam(dt); talk.update(dt, !!events.active || !!game.outage || !!kill || !!game.gearHold || (game.state === 'open' && game.stateT > 0.6));
       if (kill) updateKill(dt); else meets();
       updatePlates(dt);
     },

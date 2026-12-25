@@ -86,3 +86,4 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 - `reset.py`: SETTINGS > START FROM ZERO (asks once, wipes the `dlii-` keys, reloads; PLAY shows the arrival again).
 - `hub.py`: the courtyard as the first screen: clock, mirror, walking into the elevator, quick button, menu, hints, happenings, phones, and the page as a player opens it.
 - `story.py`: notes, the telephone, the finale after night 7, the three endings, DEV > ENDINGS, notes on phones.
+- `talk.py`: conversations with the passengers (asking, answering on every device, silence, interruptions, consequences).

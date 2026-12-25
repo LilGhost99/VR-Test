@@ -50,8 +50,8 @@ human({
   build(ctx) {
     const { rng } = ctx;
     // two plaits with ribbons, freckles, a blazer two sizes too big, knee socks, satchel
-    const o = { seed: rng.int(1, 9e4), female: true, skin: PAL.skinLight, hair: 0x7c4226, hairStyle: 'braids', hairBand: 0x6a2e2a, top: 'dress-shirt', shirt: 0xbab49c, tie: 0x6a2e2a,
-      jacket: 0x34384a, jacketStyle: 'blazer', skirt: 0x4a3634, pants: 0x3a3236, socks: 0x8e8c80, shoes: 0x2a2018, height: 0.9, width: 0.92, wear: [{ kind: 'messenger', color: 0x5a3e26 }],
+    const o = { seed: rng.int(1, 9e4), female: true, skin: PAL.skinLight, hair: 0x7c4226, hairStyle: 'braids', hairBand: 0x6a2e2a, top: 'dress-shirt', shirt: 0xbab49c, tie: 0x7a2e2a,
+      jacket: 0x34384a, jacketStyle: 'blazer', skirt: 0x5a3634, skirtPattern: 'plaid', skirtColor: 0x2e3448, pants: 0x3a3236, socks: 0x8e8c80, shoes: 0x2a2018, height: 0.9, width: 0.92, wear: [{ kind: 'messenger', color: 0x5a3e26 }],
       faceOpts: { age: 0, freckles: true, mole: null, brow: 'thin', lid: 0, lips: 1, mouthW: 6, curl: 0, cheek: 0, nose: 'button', jaw: 'round', ears: 'mid', irisCss: '#5e5a34' } };
     const h = ctx.makeHumanoid(o);
     const fc = faceCtl(ctx, h, null, { glances: 1.6 });
@@ -80,7 +80,7 @@ human({
     const { rng } = ctx;
     // hard hat, moustache going grey, hi-vis vest over a work shirt, gloves, tool belt
     const o = { seed: rng.int(1, 9e4), female: false, skin: 0xb07a52, hair: 0x4a3a2c, hairStyle: 'helmet', helmetColor: 0x9a7a2e, beard3d: 'moustache', beardColor: 0x54442f,
-      top: 'sweater', shirt: 0x5c4a3a, jacket: 0x9a7434, jacketStyle: 'hivis', vest: true, gloves: 0x7a6a4a, denim: true, pantsStyle: 'jeans', pants: 0x434f60, shoes: 0x5a4028, shoeStyle: 'boot', wear: ['toolbelt'], height: 1.04, width: 1.12,
+      top: 'sweater', shirt: 0x5c4a3a, jacket: 0xb8701e, jacketStyle: 'hivis', vest: true, gloves: 0x7a6a4a, denim: true, pantsStyle: 'jeans', pants: 0x434f60, shoes: 0x5a4028, shoeStyle: 'boot', wear: ['toolbelt'], height: 1.04, width: 1.12,
       faceOpts: { age: 0.55, beard: 'stubble', brow: 'thick', lid: 0, cheek: 0, nose: 'wide', jaw: 'square', ears: 'big', curl: 0 } };
     const h = ctx.makeHumanoid(o);
     const dirt = tone(0xb07a52, 0.74);
@@ -104,7 +104,7 @@ human({
   build(ctx) {
     const { rng } = ctx;
     // long wavy auburn hair, slate hoodie, backpack
-    const o = { seed: rng.int(1, 9e4), female: true, skin: 0xdcae88, hair: 0x8a4a2a, hairStyle: 'wavy', hairLen: 0.17, top: 'hoodie', shirt: 0x46525c, print: 'none', wear: [{ kind: 'backpack', color: 0x5a5238 }],
+    const o = { seed: rng.int(1, 9e4), female: true, skin: 0xdcae88, hair: 0x8a4a2a, hairStyle: 'wavy', hairLen: 0.17, top: 'hoodie', shirt: 0x5a3a44, ringer: 0xb8b09a, undershirt: 0xb0aa98, print: 'none', wear: [{ kind: 'backpack', color: 0x5a5238 }],
       jacket: false, denim: true, pantsStyle: 'jeans', pants: 0x3a424e, shoes: 0xa8a492, shoeStyle: 'sneaker', height: 0.95,
       faceOpts: { age: 0, freckles: false, mole: [22, 26], brow: 'arch', lid: 0, lips: 2, mouthW: 6, curl: 1, cheek: 0, nose: 'straight', jaw: 'slim', irisCss: '#48605c' } };
     const h = ctx.makeHumanoid(o);
@@ -233,7 +233,7 @@ human({
     const { rng } = ctx;
     // cap, goatee, denim jacket over a hoodie-coloured tee, never off his phone
     const o = { seed: rng.int(1, 9e4), female: false, skin: 0xa87048, hair: 0x332822, hairStyle: 'cap', capColor: 0x5a3a30, capBadge: 0xa8904a, top: 'tee', print: 'text', shirt: 0x8e8c80,
-      jacket: 0x434f60, jacketStyle: 'denim', pantsStyle: 'slacks', pants: 0x33342e, shoes: 0xa8a492, shoeStyle: 'sneaker', height: 1.0,
+      jacket: 0x46587a, jacketStyle: 'denim', pantsStyle: 'jeans', denim: true, pants: 0x363a4c, shoes: 0xa8a492, shoeStyle: 'sneaker', height: 1.0,
       faceOpts: { age: 0, beard: 'goatee', brow: 'thick', lid: 1, cheek: 0, nose: 'wide', jaw: 'square', curl: 0, lips: 1 } };
     const h = ctx.makeHumanoid(o);
     const phone = new ctx.THREE.Group(), SCREEN = 0xb8c4a6; // dim greenish-white, not cold blue
@@ -274,7 +274,7 @@ human({
   build(ctx) {
     const { rng } = ctx;
     // hair gone at the temples, tie pulled loose, flushed, three days without shaving
-    const o = { seed: rng.int(1, 9e4), female: false, skin: PAL.skin, hair: 0x6e4426, hairStyle: 'receding', top: 'dress-shirt', shirt: 0xb0aa96, tie: 0x6a2e2a,
+    const o = { seed: rng.int(1, 9e4), female: false, skin: PAL.skin, hair: 0x6e4426, hairStyle: 'receding', top: 'dress-shirt', shirt: 0xb0aa96, tie: 0x7a2e2a, looseTie: true,
       jacket: 0x5a4632, jacketStyle: 'plain', pantsStyle: 'slacks', pants: 0x3a342c, shoes: PAL.shoeBrown, height: 1.02, width: 1.1,
       faceOpts: { age: 0.5, beard: 'stubble', brow: 'flat', cheek: 0, nose: 'wide', jaw: 'round', ears: 'mid', curl: 1, tired: true } };
     const h = ctx.makeHumanoid(o);

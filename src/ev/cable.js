@@ -232,7 +232,7 @@ export function create(ctx) {
     camera.getWorldPosition(cam); camera.getWorldDirection(v); wall.getWorldPosition(v2); let a = Math.atan2(v2.x - cam.x, v2.z - cam.z) - Math.atan2(v.x, v.z); a = Math.atan2(Math.sin(a), Math.cos(a)); // (+ = to the left)
     const mode = Math.abs(a) < (S.sign === 'wall' ? 0.72 : 0.5) ? 'wall' : a > 0 ? '<' : '>'; if (mode === S.sign && (mode === 'wall' || S.signT > 0)) return;
     S.sign = mode; S.signT = 0.7; // (follows a turning head)
-    if (mode === 'wall') say(L.n ? tr('AGAIN! ALL THE WAY DOWN', 'OTRA VEZ! HASTA ABAJO') : tr('PULL THE RED BRAKE', 'JALA EL FRENO ROJO'), new THREE.Vector3(0.93, 1.78, AT.z), -Math.PI / 2, 0.52);
+    if (mode === 'wall') say(L.n ? tr('AGAIN! ALL THE WAY DOWN', '¡OTRA VEZ! ¡HASTA ABAJO!') : tr('PULL THE RED BRAKE', 'JALA EL FRENO ROJO'), new THREE.Vector3(0.93, 1.78, AT.z), -Math.PI / 2, 0.52);
     else { const t = tr('PULL THE RED BRAKE', 'JALA EL FRENO ROJO'); ahead(mode === '<' ? '< ' + t : t + ' >'); }
   }
 
@@ -262,7 +262,7 @@ export function create(ctx) {
         const hit = [0.12, 1.45], since = S.t - (S.t >= hit[1] ? hit[1] : hit[0]), rate = since < 0 ? 1 : since < 0.12 ? 1 - 0.95 * ease(since / 0.12) : 0.05 + 0.4 * ease((since - 0.12) / 0.7); ev.rate = rate;
         if (crossed(hit[0])) { sfx.ping(new THREE.Vector3(0.3, 2.9, 0.3), 0.7); }
         if (crossed(hit[0] + 0.1) || crossed(hit[1] + 0.1)) { const k = S.t > 1 ? 1 : 0.6; sfx.jerk(); sfx.dust(new THREE.Vector3(0, 2.4, 0)); dust(k > 0.8 ? 26 : 14); game.doorShake = 0.3 * k; haptics.play('jam'); slam.v += 3.5 * k; if (k > 0.8) sfx.groan(); }
-        if (crossed(0.75) && S.rng() < 0.6) shout(tr('WHAT WAS THAT?', 'QUE FUE ESO?'));
+        if (crossed(0.75) && S.rng() < 0.6) shout(tr('WHAT WAS THAT?', '¿QUÉ FUE ESO?'));
         if (crossed(hit[1])) sfx.ping(new THREE.Vector3(-0.35, 2.9, 0), 1);
         const b = since > 0.1 && since < 0.5 ? 0.35 + 0.65 * ease((since - 0.1) / 0.4) * (Math.sin(S.t * 47) > -0.3 ? 1 : 0.6) : 1; game.cabin(b);
         S.was = Math.max(0, (game.travel - S.last) / Math.max(dt, 1e-3)); S.last = game.travel;
@@ -278,7 +278,7 @@ export function create(ctx) {
         if (every(dt, 'sparkT', 0.05)) doorSparks(1 + Math.floor(f * 3.2), 1); if (every(dt, 'rumbleT', 0.24)) haptics.play('fall', 'both', f); if (every(dt, 'tossT', 0.7)) toss(0.35);
         game.doorShake = Math.max(game.doorShake || 0, 0.12 + 0.1 * f);
         if (S.screams > 0 && S.t > 0.25 && every(dt, 'screamT', 1.3)) { S.screams--; const a = pickRider((q) => !q.cold); if (a) sfx.scream(headOf(a[0]), a[1].pitch * rnd(0.94, 1.08)); }
-        if (crossed(3) && L.n === 0) shout(tr('THE BRAKE! PULL IT!', 'EL FRENO! JALALO!'), true);
+        if (crossed(3) && L.n === 0) shout(tr('THE BRAKE! PULL IT!', '¡EL FRENO! ¡JÁLALO!'), true);
         if (S.t > TUNE.limit - 3.4 && every(dt, 'beatT', 0.75)) audio.heartbeat(0.9);
         // the lamp: a dying stutter, never so dark that the lever is lost
         S.dark = Math.max(0, S.dark - dt); const st = Math.sin(clock * 13.7) + Math.sin(clock * 8.3 + 1.7) + Math.sin(clock * 21.1) * 0.6; game.cabin(S.dark > 0 ? 0.04 : clamp(0.62 + st * 0.16, 0.24, 0.95));

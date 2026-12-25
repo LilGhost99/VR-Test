@@ -36,13 +36,13 @@ export const COPY = {
   lag: 0.6, at: [-0.46, -0.4], bonus: 200, clearOut: 8,
 };
 const LINES = {
-  point: [['THAT IS NOT ME!', 'ESE NO SOY YO!'], ['DO NOT LET IT IN!', 'NO LO DEJES ENTRAR!'], ['IT STOLE MY FACE!', 'ME ROBO LA CARA!']],
-  heart: [['IT IS ME!', 'SOY YO!'], ['I AM THE REAL ONE!', 'SOY EL DE VERDAD!'], ['YOU KNOW ME!', 'TU ME CONOCES!']],
-  plead: [['LOOK AT ME. PLEASE.', 'MIRAME. POR FAVOR.'], ['YOU HAVE TO BELIEVE ME.', 'TIENES QUE CREERME.'], ['PLEASE. NOT ME.', 'POR FAVOR. A MI NO.']],
-  no: [['NO. NO. NO!', 'NO. NO. NO!'], ['IT IS LYING!', 'ESTA MINTIENDO!'], ['DO NOT LISTEN TO IT!', 'NO LE HAGAS CASO!']],
+  point: [['THAT IS NOT ME!', '¡ÉSE NO SOY YO!'], ['DO NOT LET IT IN!', '¡NO LO DEJES ENTRAR!'], ['IT STOLE MY FACE!', '¡ME ROBÓ LA CARA!']],
+  heart: [['IT IS ME!', '¡SOY YO!'], ['I AM THE REAL ONE!', '¡YO SOY EL DE VERDAD!'], ['YOU KNOW ME!', '¡TÚ ME CONOCES!']],
+  plead: [['LOOK AT ME. PLEASE.', 'MÍRAME. POR FAVOR.'], ['YOU HAVE TO BELIEVE ME.', 'ME TIENES QUE CREER.'], ['PLEASE. NOT ME.', 'POR FAVOR. A MÍ NO.']],
+  no: [['¡NO! ¡NO! ¡NO!', '¡NO! ¡NO! ¡NO!'], ['IT IS LYING!', '¡ESTÁ MINTIENDO!'], ['DO NOT LISTEN TO IT!', '¡NO LE HAGAS CASO!']],
 };
 const SPOT = SPOTS;
-const TWO = [['THERE ARE TWO OF THEM!', 'SON DOS!'], ['THEY ARE THE SAME!', 'SON IGUALES!']];
+const TWO = [['THERE ARE TWO OF THEM!', '¡SON DOS!'], ['THEY ARE THE SAME!', '¡SON IGUALITOS!']];
 const STRONG = ['lag', 'smile', 'tilt'], SOFT = ['blink', 'calm'];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -131,7 +131,7 @@ export function create(ctx) {
     if (how) { resolve(how); return; }
     if (!S.stepped && v.z > COPY.step && game.state === 'open') { S.stepped = true; p.crew.act = { at: [p.x, p.z, false], yaw: Math.PI, i: 0, t: 0 }; }
     if (S.T < 0) { if (v.z > COPY.meet) meet(); return; }
-    S.T += dt; if (S.W < 0 && v.phase === 'wait') S.W = S.T; if (S.T > 0.5 && !S.told) { S.told = true; ahead(tr('WHICH ONE IS REAL?', 'CUAL ES EL DE VERDAD?')); } if (S.T > 3 && !S.hushed) { S.hushed = true; hush(); }
+    S.T += dt; if (S.W < 0 && v.phase === 'wait') S.W = S.T; if (S.T > 0.5 && !S.told) { S.told = true; ahead(tr('WHICH ONE IS REAL?', '¿CUÁL ES EL DE VERDAD?')); } if (S.T > 3 && !S.hushed) { S.hushed = true; hush(); }
     const others = game.passengers.filter((q) => q !== p && q.crew && q.state === 'standing');
     if (S.T > 0.8 && !S.gasped) { S.gasped = true; const q = others[Math.floor(S.rng() * others.length)]; if (q) crew.say(q.inst, tr(...TWO[Math.floor(S.rng() * TWO.length)]), { mood: 'scared', hold: 0.6 }); }
     S.look -= dt; if (S.look <= 0) { S.look = 1.9; S.turn = !S.turn; for (const q of others) { q.crew.eye = (S.turn ? v : p).inst.object; q.crew.eyeT = 1.9; q.crew.eyeIn = 0.1 + S.rng() * 0.5; } }

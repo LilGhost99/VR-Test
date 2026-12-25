@@ -219,7 +219,7 @@ const mobile = TOUCH ? createMobile({
   tap(x, y) { if (!renderer.xr.isPresenting) useAt(x, y); },
   act: {
     go() { audio.init(); game.goUp(); }, close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
-    light() { audio.init(); game.toggleFlash(); }, push() { pcPunch(); }, take() { steal.use(centre().ray); }, pause() { game.pause(); },
+    light() { audio.init(); game.toggleFlash(); }, push() { pcPunch(); }, take() { steal.use(centre().ray); }, answer(yes) { crew.answer(yes); }, pause() { game.pause(); },
     grab(down) { if (down) game.grabPhone(centre().ray); else game.dropPhone(); },
   },
   turned(p) { if (p) game.pause(); }, // held upright: wait
@@ -237,7 +237,7 @@ function mobileState() {
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
   mobile.update({ hub: !busy && game.outside ? (game.owed ? -1 : game.corridor.hub.sel) : 0, menu: busy || !!game.boarding, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
-    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', mult: game.score.mult, es: tr(0, 1) });
+    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', ask: crew.asking, mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
 const keys = new Set();
@@ -250,6 +250,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !e.repeat) pcGrab(null);
   if (e.code === 'KeyQ' && !e.repeat) pcPunch();
   if (e.code === 'KeyX' && !e.repeat && !renderer.xr.isPresenting && !menu.visible) steal.use(centre().ray); // take / give back / throw (steal.js)
+  if ((e.code === 'KeyY' || e.code === 'KeyN') && !e.repeat && !menu.visible && !game.paused) crew.answer(e.code === 'KeyY'); // (somebody asked you something: talk.js)
   if (e.code === 'KeyF' && !e.repeat) { audio.init(); game.toggleFlash(); }
   if (e.code === 'KeyG' && !e.repeat) { audio.init(); game.toggleWorn('gun'); }
   if (e.code === 'KeyT' && !e.repeat) { audio.init(); game.toggleWorn('torch'); }
@@ -858,7 +859,7 @@ const game = {
       v.pace = 1; v.z = z = DESPAIR.close[entry.level || 0]; v.inst.object.position.z = z; v.shown.copy(v.inst.object.position); return; }
     if (off) { z = -12.5; k = 1.1; } else if (this.night === 1 && i < 2) { z = -9.5; k = 1.1; } else if (entry.dark) { z = -(7.5 + a * 2); k = 1.1; }
     // ...and more often than not they come out of a room: its door opens, the light falls across the hall, and then they are there
-    const L = this.corridor.life, fits = !['butcher', 'twins', 'crawler', 'spider-arms', 'stare', 'novia', 'recien-casada', 'festejado', 'nino'].includes(v.def.id) || !!v.inst.mask; // (too wide or too long for the bend)
+    const L = this.corridor.life, fits = !['butcher', 'twins', 'crawler', 'spider-arms', 'stare', 'novia', 'recien-casada', 'festejado', 'nino'].includes(v.def.id) || (!!v.inst.mask && v.def.id !== 'twins'); // (too wide or too long for the bend; the twins not even dressed up as one: unmasked in the bend they came out one behind the other)
     if (L && L.rooms.length && fits && !off && (!entry.event || entry.event === 'door' || entry.event === 'peek') && !(this.night === 1 && i < 1) && r() < 0.7) {
       let o = L.rooms.slice().sort((p, q) => Math.abs(p.zm - PATH - z) - Math.abs(q.zm - PATH - z))[0]; if (entry.event === 'peek') o = L.rooms[1]; z = o.zm - PATH;
       v.room = o; v.life = L; v.wrap = new THREE.Group(); v.wrap.name = 'way out'; this.corridor.group.add(v.wrap); v.wrap.add(v.inst.object); v.wrap.visible = false; hallPath(o, z, v.x, v.wrap);

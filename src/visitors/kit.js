@@ -44,19 +44,22 @@ const UNDER = [PAL.olive, 0x3c4a34, 0x2e3238, 0x333330, 0x56302a, 0x6a6a60, 0x3a
 const RINGER = [0x7a3a34, 0x6a2e2a, 0x34405a, 0x333330, 0xb3ae97, 0x3c4a34];   // brick / oxblood / slate...
 const HOODIE = [0x34405a, 0x3a3b36, 0x6b6b62, 0x5a3a30, 0x3e4a3a, 0x8a8170];
 const SWEATER = [0x5a4a3a, 0x48485a, 0x63362e, 0x8a8170, 0x3a4a3c, 0x9a8e6e];
-const DRESS = [PAL.beige, 0xa9aea0, 0xbab49c, 0x97a0a0];
+const DRESS = [PAL.beige, 0xa9aea0, 0xbab49c, 0x97a0a0, 0xc0a89c, 0x8c9cae, 0xb8a878];
+const CHECKED = [[0x8a3a30, 0x22242c], [0x3a5a4a, 0x1e2430], [0x34507a, 0xb0aa94], [0xa8904a, 0x5a3426], [0x6a4a3a, 0xb0a070], [0x9a9684, 0x7a3a30]]; // plaid: cloth, bars
+const BLOUSE = [[0xc0b8a0, 'flowers', 0x8a3a3a], [0x3a4a62, 'dots', 0xc8c2ac], [0x7a3038, 'dots', 0xc8bc9c], [0x4a6a5c, 'flowers', 0xc8a05a], [0xb8b4a4, 'stripes', 0x3a5a78], [0xa8603a, 'flowers', 0xd8c89a]];
+const POLO = [0x7a3830, 0x34506a, 0x4a6248, 0xb09a5a, 0x5a4a62, 0xa8a490];
 const PRINT_INK = [PAL.ink, PAL.bone, 0x8a3a30, 0xa8904a, 0x3a3e5a];
-const DENIM = [0x4f5d6e, 0x5c6a78, 0x434f60, 0x6a7684, 0x38414e, 0x707a86]; // dull grey-blue
+const DENIM = [0x4f5d78, 0x54688a, 0x43506a, 0x62789a, 0x343e54, 0x6a82a4, 0x363a4c]; // dull blue, and black
 const SLACKS = [PAL.charcoal, 0x3d3a35, 0x2e3034, 0x4a4a44, 0x3e3628, 0x34342e];
-const JACKET = { leather: [0x2a2420, 0x34261c, 0x3e2c20], denim: [0x434f60, 0x5c6a78], work: [0x5a4c3a, 0x4a3c2c, 0x3e4434, 0x665436], plain: [0x34383c, 0x3e3e3a, 0x4a3a2e, 0x2e3a30] };
-const SKIRTS = [0x4a3634, 0x34384a, 0x4e4644, 0x3a4636, 0x2e2e32];
+const JACKET = { leather: [0x2a2420, 0x34261c, 0x3e2c20], denim: [0x434f60, 0x5c6a78], work: [0x5a4c3a, 0x6a5434, 0x3e4a34, 0x665436], plain: [0x44484c, 0x5a4a38, 0x5e4c3a, 0x3e4a3e], blazer: [0x2e3a52, 0x34383c, 0x4a2e30, 0x5a5444], knit: [0x6a3a30, 0x4a5a44, 0x7a6640, 0x44506a] };
+const SKIRTS = [0x5a3634, 0x34405a, 0x6a5a44, 0x3a5040, 0x2e2e32, 0x7a5a34];
 const SHOES = [0x2a2620, 0x241e18, PAL.shoeBrown, 0xa8a492, 0x3a4250];
 
 /** Random but believable person in the game's muted palette. `extra` overrides anything. */
 export function outfit(rng, extra = {}) {
   const female = rng.chance(0.5);
   const who = person(rng, female);
-  const top = rng.pick(['tee', 'tee', 'tee-long', 'tee-long', 'hoodie', 'sweater', 'dress-shirt', 'office']);
+  const top = rng.pick(['tee', 'tee', 'tee-long', 'tee-long', 'hoodie', 'sweater', 'dress-shirt', 'office', 'plaid', 'nice', 'polo']);
   if (top === 'office') { // the reference office worker, with small variations
     return {
       ...OFFICE_OUTFIT,
@@ -69,6 +72,14 @@ export function outfit(rng, extra = {}) {
       ...fit(extra),
     };
   }
+  if (top === 'plaid' || top === 'nice' || top === 'polo') { // the ordinary clothes of the street: a checked shirt, a guayabera or a blouse, a polo
+    const [shirt, pattern, patternColor] = top === 'plaid' ? (([a, b]) => [a, 'plaid', b])(rng.pick(CHECKED)) : top === 'polo' ? [rng.pick(POLO), 'none', 0] : female ? rng.pick(BLOUSE) : [rng.pick([0xc4beaa, 0xb8c0b8, 0xc0b094, 0x9ab0b8]), 'none', 0];
+    const guay = top === 'nice' && !female, skirt = female && rng.chance(0.5) ? rng.pick(SKIRTS) : false, jeans = !guay && rng.chance(0.55), coat = top !== 'polo' && !guay && rng.chance(0.3) ? rng.pick(top === 'plaid' ? ['denim', 'work', 'leather'] : ['knit', 'blazer']) : null;
+    return { seed: rng.int(1, 99999), female, ...who, ...headwear(rng, female, top), wear: extras(rng, !!coat), watch: rng.chance(0.35), top: top === 'polo' ? 'polo' : 'dress-shirt', shirt, pattern, patternColor, guayabera: guay, untucked: top === 'plaid' ? rng.chance(0.6) : undefined, print: 'none', tie: false,
+      rolledSleeves: top === 'plaid' && !coat && rng.chance(0.6), sleeves: guay && rng.chance(0.6) ? 'short' : undefined, jacket: coat ? rng.pick(JACKET[coat]) : false, jacketStyle: coat || undefined, pantsStyle: jeans ? 'jeans' : 'slacks', denim: jeans, pants: jeans ? rng.pick(DENIM) : rng.pick(SLACKS), pantsPattern: !jeans && rng.chance(0.25) ? 'check' : 'none', belt: rng.pick([0x2a2018, 0x5a3a22, 0x24201a]),
+      shoes: jeans ? rng.pick(SHOES) : rng.pick([PAL.shoeBrown, 0x2a2620, 0x5a3a22]), shoeStyle: jeans ? rng.pick(['sneaker', 'boot']) : 'dress', skirt, skirtPattern: skirt && top !== 'plaid' && pattern === 'none' && rng.chance(0.5) ? 'plaid' : 'none', socks: skirt ? rng.pick([null, 0x3a3436, 0x4a463e, 0x8e8c80]) : null, sockHigh: rng.chance(0.6),
+      height: female ? rng.range(0.92, 1.0) : rng.range(0.97, 1.07), width: rng.range(0.94, 1.08), ...fit(extra) };
+  }
   const shirt = top === 'hoodie' ? rng.pick(HOODIE) : top === 'sweater' ? rng.pick(SWEATER)
     : top === 'dress-shirt' ? rng.pick(DRESS) : rng.pick(TEE);
   const printable = top === 'tee' || top === 'tee-long' || top === 'hoodie';
@@ -78,7 +89,7 @@ export function outfit(rng, extra = {}) {
   const denim = pantsStyle === 'jeans' || pantsStyle === 'baggy';
   let jacket = false, jacketStyle;
   if (rng.chance(top === 'dress-shirt' ? 0.6 : 0.25)) {
-    jacketStyle = top === 'dress-shirt' ? 'plain' : rng.pick(['leather', 'denim', 'work', 'plain']);
+    jacketStyle = top === 'dress-shirt' ? rng.pick(['plain', 'blazer', 'knit']) : rng.pick(['leather', 'denim', 'work']);
     jacket = rng.pick(JACKET[jacketStyle]);
   }
   const darkTop = (shirt & 0xff) + ((shirt >> 8) & 0xff) + ((shirt >> 16) & 0xff) < 300;
@@ -106,12 +117,13 @@ export function outfit(rng, extra = {}) {
   };
 }
 /** Overrides from a visitor: a forced bald head is one that gets taken apart or hidden, so nothing is put on it. */
-const fit = (extra) => (extra.hairStyle === 'bald' ? { glasses: false, wear: null, ...extra } : extra);
+const PLAIN = { pattern: 'none', guayabera: false, untucked: undefined };
+const fit = (extra) => ({ ...(extra.shirt != null || extra.top ? PLAIN : {}), ...(extra.hairStyle === 'bald' ? { glasses: false, wear: null } : {}), ...extra }); // (a shirt of its own comes without the pattern of another)
 
 /** The user's reference office worker: beige rolled-sleeve shirt, olive tie, charcoal pleated slacks,
  *  two-tone brown loafers. */
 export const OFFICE_OUTFIT = {
-  top: 'dress-shirt', shirt: PAL.beige, rolledSleeves: true, sleeves: 'rolled', collar: true, tie: PAL.olive, print: 'none',
+  top: 'dress-shirt', shirt: PAL.beige, rolledSleeves: true, sleeves: 'rolled', collar: true, tie: PAL.olive, print: 'none', pattern: 'none', guayabera: false, untucked: false, pantsPattern: 'none', skirtPattern: 'none',
   pantsStyle: 'slacks', denim: false, pants: PAL.charcoal, belt: 0x24201a,
   shoes: PAL.shoeBrown, shoeStyle: 'dress', jacket: false, skirt: false,
   hairStyle: 'swoop', hair: 0x4a3424, skin: PAL.skin,
