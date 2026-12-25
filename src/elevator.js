@@ -56,8 +56,6 @@ export function buildElevator() {
   const cw = CABIN.x - 1, cupM = mat({ map: tiled(steel, 0.5, 1) }); g.add(box(cupM, cw, h, 0.5, -1 - cw / 2, h / 2, -0.61));
   for (const z of [-0.61 - 0.25, -0.61 + 0.25]) g.add(box(trimM, 0.02, h, 0.022, -1.0, h / 2, z)); for (const y of [0.03, 0.62, 1.62, h - 0.03]) g.add(box(trimM, 0.012, 0.02, 0.5, -0.997, y, -0.61));
   for (let i = 0; i < 6; i++) g.add(box(trimM, 0.01, 0.012, 0.3, -0.997, 0.24 + i * 0.045, -0.61)); // louvres
-  // and on the right a duct down from the ceiling: the brake sits on it, the note is taped to it
-  g.add(box(cupM, cw, h - 0.98, 0.3, 1 + cw / 2, 0.98 + (h - 0.98) / 2, 0.33)); for (const y of [0.985, h - 0.02]) g.add(box(trimM, cw + 0.012, 0.03, 0.32, 1 + cw / 2 - 0.006, y, 0.33));
   // front wall with door opening
   const sideW = (w - doorW) / 2;
   const fz = frontZ;

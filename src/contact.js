@@ -84,6 +84,7 @@ export function createContact({ game, glass, camera, haptics }) {
   }
 
   // ---------------------------------------------------------------- arms
+  let beat = 0; // frames
   /** Two-bone solve: the hand's `local` point at world T, the hand turned to q, the elbow towards `pole`. */
   function reach(arm, T, q, local, pole) {
     const { shoulder, elbow, hand } = arm, par = shoulder.parent; par.updateWorldMatrix(true, false);
@@ -97,7 +98,7 @@ export function createContact({ game, glass, camera, haptics }) {
     if (e.lengthSq() > 1e-6 && p.lengthSq() > 1e-6) { e.normalize(); p.normalize(); const a = Math.atan2(_d.crossVectors(e, p).dot(dir), clamp(e.dot(p), -1, 1)); qs.premultiply(_q2.setFromAxisAngle(dir, a)); }
     par.getWorldQuaternion(_q2); shoulder.quaternion.copy(_q2.invert()).multiply(qs); elbow.rotation.set(-bend, 0, 0);
     // the hand: undo everything above it
-    const qe = qs.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -bend)); if (q) hand.quaternion.copy(qe.invert()).multiply(q);
+    const qe = qs.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -bend)); if (q) { const w = arm.wrist || (arm.wrist = { q: new THREE.Quaternion(), at: -9 }); if (beat - w.at > 1) w.q.copy(hand.quaternion); w.at = beat; w.q.rotateTowards(qe.invert().multiply(q), 0.24); hand.quaternion.copy(w.q); } // (a wrist turns, it does not flip)
     if (arm.carry && q) { // what it holds hangs on the forearm: turn it with the hand
       const c = arm.carry, g = c.node, dq = hand.quaternion.clone().multiply(c.hand); g.quaternion.copy(dq).multiply(c.q); g.position.copy(c.p).sub(hand.position).applyQuaternion(dq).add(hand.position);
     }
@@ -218,7 +219,7 @@ export function createContact({ game, glass, camera, haptics }) {
     /** Does it have hold of the doors? */
     get prying() { return !!st && st.on > 0.9 && st.rigs.some((R) => R.arms.some((A) => A.plan === 'pry' && A.t > 0.3)); },
     /** Back to the visitor's own pose. */
-    undo(v) {
+    undo(v) { beat++;
       if (!st || st.v !== v || !st.saved) return; const o = v.inst.object; o.position.sub(st.saved.off);
       for (const [n, x, y, z, w] of st.saved.rot) n.quaternion.set(x, y, z, w); if (st.saved.pos) st.saved.pos[0].position.copy(st.saved.pos[1]); st.saved = null;
     },

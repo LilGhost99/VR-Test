@@ -1,0 +1,7 @@
+CAB([],6);MKEV();EV.cable({seed:21,ids:['hoodie','salaryman','schoolgirl','worker']});EV.to('fall');EV.step(40);DBG.camera.parent.position.set(0,0,0);HEAD(0,1.62,.15,-1.3,-.1);const T=DBG.THREE,h=EV.C.handle?EV.C.handle(new T.Vector3()):null;HAND('right',.72,1.5,.32,-1.4,.3);HAND('left',.3,1.1,.5,-1.3,0);return [EV.stage(),h&&h.toArray()]
+---
+HEAD(0,1.62,.1,2.5,-.1);EV.step(20);return EV.stage()
+---
+const E=DBG.events;E.stop&&E.stop();DBG.game.toTitle();CAB(['nurse'],6);DBG.game.eventsOn=true;const g=DBG.game;g.setState('descending');g.entry=g.schedule[2]||g.schedule[0];g.entry.event='roof';g.entry.eventDone=false;const c=E.KINDS.roof;for(let i=0;i<60*12&&c.stage!=='open';i++){DBG.camera.updateMatrixWorld();g.update(1/60)}for(let i=0;i<40;i++)g.update(1/60);HEAD(0,1.62,.3,-.3,.7);HAND('right',.3,1.75,-.1,0,.5);HAND('left',-.3,1.2,0,0,0);return [E.active,c.stage]
+---
+const E=DBG.events;E.stop&&E.stop();DBG.game.toTitle();CAB(['nurse'],6);DBG.game.eventsOn=true;const g=DBG.game;g.setState('descending');g.stateT=0;g.entry=g.schedule[2]||g.schedule[0];g.entry.event='fuse';g.entry.eventDone=false;for(let i=0;i<60*12&&E.active!=='fuse';i++){DBG.camera.updateMatrixWorld();g.update(1/60)}for(let i=0;i<60;i++)g.update(1/60);HEAD(0,1.6,.35,3.14,-.2);HAND('right',-.15,1.25,.75,3.14,0);HAND('left',.2,1.2,.7,3.14,.1);return E.active

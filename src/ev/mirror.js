@@ -214,7 +214,7 @@ export function create(ctx) {
       }
       const g = new THREE.BufferGeometry(), n = I.length, S = new Uint16Array(n * 4), Wt = new Float32Array(n * 4); for (let i = 0; i < n; i++) { S[i * 4] = I[i]; Wt[i * 4] = 1; }
       g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); if (packed || src.map || src.emissiveMap) g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(S, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(Wt, 4));
-      const m = src.clone(); m.vertexColors = true; if (packed) m.map = atlas; if (m.color) m.color.set(0xffffff); const k = new THREE.SkinnedMesh(g, m); k.frustumCulled = false; k.matrixAutoUpdate = false; k.bind(skeleton, ONE); k.userData.src = packed ? null : src; group.add(k);
+      const m = src.clone(); m.vertexColors = true; if (m.isMeshLambertMaterial) m.flatShading = true; /* (no normals in here) */ if (packed) m.map = atlas; if (m.color) m.color.set(0xffffff); const k = new THREE.SkinnedMesh(g, m); k.frustumCulled = false; k.matrixAutoUpdate = false; k.bind(skeleton, ONE); k.userData.src = packed ? null : src; group.add(k);
     }
     s = { o, L, G: L.map((m) => m.geometry), R: L.map(sizeOf), group, skeleton, atlas }; stand.set(o, s); return s;
   }

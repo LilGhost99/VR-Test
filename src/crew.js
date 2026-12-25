@@ -319,6 +319,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
       if (c.act) return c.act.yaw;
       if (p.caught && c.fright) return Math.atan2(c.fright.position.x - p.x, c.fright.position.z - p.z);
       if (c.point && c.point.at) return Math.atan2(c.point.at.x - p.x, c.point.at.z - p.z);
+      if (c.turned > 0 && !c.off) { camera.getWorldPosition(v2); const dx = v2.x - p.x, dz = v2.z - p.z; if (dx * dx + dz * dz > 0.09) return Math.atan2(dx, dz); } // talking to you: the whole body, not only the eyes
       return null;
     },
     /** Something to look at right now (world position), or null. */
@@ -352,6 +353,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
         mix(h.torso, 'x', 0.15 + sh * 0.06, k); mix(h.head, 'x', 0.12 + sh * 0.08, k);
         if (h.legL) { mix(h.legL.hip, 'x', -0.38, k); mix(h.legL.knee, 'x', 0.42, k); mix(h.legR.hip, 'x', 0.34, k); mix(h.legR.knee, 'x', 0.1, k); }
       }
+      if (c.turned > 0) c.turned -= dt;
       if (c.shake > 0) { c.shake -= dt; const k = Math.min(1, c.shake * 3); h.head.rotation.y += Math.sin(t * 13) * 0.3 * k; h.armL.shoulder.rotation.x = toward(h.armL.shoulder.rotation.x, -0.55, k * 0.8); mix(h.armL.elbow, 'x', -1.35, k * 0.8); } // no, no
       if (c.nod > 0) { c.nod -= dt; h.head.rotation.x += Math.max(0, Math.sin((0.9 - c.nod) / 0.45 * Math.PI)) * 0.22; }
       // stepping up to look out: leans over to see down the hall

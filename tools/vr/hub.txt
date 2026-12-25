@@ -1,0 +1,7 @@
+return [DBG.game.state,DBG.menu.visible&&DBG.menu.screen]
+---
+HEAD(0,1.62,.3,1.2,0)
+---
+HEAD(0,1.62,.3,-1.2,-.1)
+---
+HEAD(0,1.62,.3,3.14,0)

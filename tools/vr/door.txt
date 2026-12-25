@@ -1,0 +1,7 @@
+CAB(['nurse','worker'],5);const g=DBG.game;g.schedule=[{floor:10,to:9,kind:'monster',def:DBG.MONSTERS.find(m=>m.id==='smiler'),theme:'hotel',seed:9},...[9,7,5].map(f=>({floor:f,to:f-1,kind:'human',def:DBG.HUMANS[0],theme:'hotel',seed:f}))];g.floor=11;g.toFloor=10;g.arrive();HEAD(0,1.62,.2,0,0);HAND('right',.2,1.2,-.25,0,.2);HAND('left',-.2,1.2,-.25,0,.2);for(let i=0;i<150;i++)g.update(1/60);return [g.state,g.visitor&&g.visitor.z]
+---
+const g=DBG.game;for(let i=0;i<150;i++)g.update(1/60);return [g.state,g.visitor&&g.visitor.z]
+---
+const g=DBG.game;g.pressClose();for(let i=0;i<150;i++)g.update(1/60);HEAD(0,1.6,-.4,0,0);return [g.state,g.visitor&&g.visitor.phase]
+---
+HEAD(.2,1.4,0,-1.0,-.1);HAND('right',.62,1.25,-.6,-.6,0);HAND('left',.2,1.1,-.4,-.6,0)

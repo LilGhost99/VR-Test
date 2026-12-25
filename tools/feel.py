@@ -22,7 +22,7 @@ window.FL = (() => {
     for (const [o, w] of [[DBG.gun.root, 'gun'], [DBG.flash.body, 'torch']]) if (o.parent && DBG.hands.slots.some((s) => { for (let q = o; q; q = q.parent) if (q === s.grip) return true; return false; })) o.traverse((n) => { if (n.isMesh && n.visible && n !== DBG.gun.flash) { const P = n.geometry.attributes.position; n.updateWorldMatrix(true, false); for (let i = 0; i < P.count; i += 3) see(v.fromBufferAttribute(P, i).applyMatrix4(n.matrixWorld), w); } });
     return { bad: +bad.toFixed(4), where }; };
   /** Shoot passenger q from the eyes. */
-  F.shoot = (q, high = 1.25) => { DBG.camera.updateMatrixWorld(); const c = DBG.camera.getWorldPosition(V()), o = q.inst.object.position, r = new T.Raycaster(c, V(o.x, high, o.z).sub(c).normalize()); DBG.scene.updateMatrixWorld(true); return g.tryKick(r); };
+  F.shoot = (q, high = 1.25) => { DBG.camera.updateMatrixWorld(); const c = DBG.camera.getWorldPosition(V()), o = q.inst.object.position, r = new T.Raycaster(c, (q.inst.h ? q.inst.h.torso.localToWorld(V(0, high - 0.95, 0)) : V(o.x, high, o.z)).sub(c).normalize()); DBG.scene.updateMatrixWorld(true); return g.tryKick(r); };
   F.aim = (side, at, from) => { const C = TT.C[side]; C.position.copy(C.parent.worldToLocal(from.clone())); C.updateMatrixWorld(true); const m = new T.Matrix4().lookAt(from, at, V(0, 1, 0)), q = new T.Quaternion().setFromRotationMatrix(m), pq = C.parent.getWorldQuaternion(new T.Quaternion()).invert(); C.quaternion.copy(pq.multiply(q)); C.updateMatrixWorld(true); };
   return F;
 })();
@@ -74,7 +74,7 @@ async def main():
         check('battery: once dead it stays dead, the box does not charge it; DEV: endless', r['press'][0] == 0 and r['press'][1] == 0 and not r['press'][2] and r['box'] == .2 and r['dev'] == 1, r)
         # ---- blood + dragging ----
         r = await ev('''() => { const g = DBG.game, T = DBG.THREE, { V } = FL, res = []; g.eventsOn = false;
-          for (let k = 0; k < 14; k++) { const imp = k % 2 === 0, near = k % 3 === 2; TT.vr(true); const [q] = TT.cabin([{ spot: k % 4, imp, seed: 20 + k, id: DBG.HUMANS[k % DBG.HUMANS.length].id }], 2); const hit = FL.shoot(q); const o = { spot: k % 4, near, hit, drops: DBG.gore.flying, wounds: DBG.gore.wounds.length };
+          for (let k = 0; k < 14; k++) { const imp = k % 2 === 0, near = k % 3 === 2; TT.vr(true); const [q] = TT.cabin([{ spot: k % 4, imp, seed: 20 + k, id: DBG.HUMANS[k % DBG.HUMANS.length].id }], 2); if (near) for (const m of [q.inst.h.hair, q.inst.h.wear]) if (m) m.userData.items = null; /* (a hand right over a satchel takes the satchel) */ const hit = FL.shoot(q); const o = { spot: k % 4, near, hit, drops: DBG.gore.flying, wounds: DBG.gore.wounds.length };
             TT.step(72 * 3); o.stains = DBG.gore.stains; const b = g.bodies[0]; o.tip = DBG.events.tipping; const P = DBG.gore.mesh.geometry.attributes.position, n = DBG.gore.mesh.geometry.drawRange.count; let far = 0; for (let i = 0; i < n; i++) far = Math.max(far, Math.abs(P.getX(i)) - 1.25, P.getZ(i) - 1.25, -1.0 - P.getZ(i), -P.getY(i), P.getY(i) - 2.4); o.far = +far.toFixed(3);
             // stand in the middle, squeeze, one arm's movement towards the doors, let go
             const C = TT.C.left, c = b.rd.center(), cam = DBG.camera.getWorldPosition(V()); const from = near ? c.clone().add(V(0, 0.33, 0)) : V(cam.x - 0.15, 1.15, cam.z - 0.2); FL.aim('left', c, from); if (near) { for (let j = 0; j < 8; j++) { C.position.add(c.clone().add(V(0, 0.2, 0)).sub(DBG.hands.rawPalm('left'))); C.updateMatrixWorld(true); TT.step(1); } } TT.step(1);

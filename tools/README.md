@@ -87,3 +87,4 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 - `hub.py`: the courtyard as the first screen: clock, mirror, walking into the elevator, quick button, menu, hints, happenings, phones, and the page as a player opens it.
 - `story.py`: notes, the telephone, the finale after night 7, the three endings, DEV > ENDINGS, notes on phones.
 - `talk.py`: conversations with the passengers (asking, answering on every device, silence, interruptions, consequences).
+- `vrtour.py`: pictures and a seven-night soak inside an emulated headset session.

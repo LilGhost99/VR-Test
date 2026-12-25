@@ -1,0 +1,7 @@
+DBG.arrival.stop();DBG.game.toTitle();HEAD(0,1.62,.3,0,0);DBG.menu.show('title',{});DBG.game.placeMenu();HAND('left',-.25,1.2,-.1,0,.2);HAND('right',.25,1.2,-.1,0,.2)
+---
+DBG.menu.show('settings',{});DBG.game.placeMenu()
+---
+DBG.menu.show('how',{});DBG.game.placeMenu();return DBG.menu.screen
+---
+DBG.menu.hide();CAB(['nurse'],5);DBG.game.pause();return DBG.menu.screen

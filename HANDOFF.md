@@ -118,6 +118,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - `src/talk.js`: somebody asks you a yes / no question on the way down (phone: two buttons only meanwhile; PC: Y / N; headset: nod or shake). Not answering is fine. At most one a ride (`CHAT`). Answers can change where they get off, whether they push jammed doors, whether they tell on somebody. An impostor asks the same things: never write a line only one of them would say. Two of them also talk to each other (`DUO`). Lines: two rows of 32 letters, `[English, Spanish]`; the 5x7 font has accents, the 3x5 one does not.
    - The twins never come out of a room, not even dressed up as one person: in the bend they walked one behind the other.
 
+27. [DONE, untested on a real phone / headset] Big check, flat and in an emulated Quest (`tools/vrtour.py`): the bride holds her bouquet with both hands and has a real gown and lace; the duct on the lift's right wall is gone (Josh does not want a column or notes there: the brake now stands on its own box, only on its night); people in the mirror were black since the new clothes (the stand-ins have no normals: flatShading on); whoever asks you something turns round to you; nobody of the cabin stays in the arrival film; wrists and bodies no longer flip in one frame (`contact.js` wrist, `keepContinuous` 0.16, `cable.js` tame).
+
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"

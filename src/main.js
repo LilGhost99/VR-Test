@@ -1047,7 +1047,7 @@ const game = {
     _cv.subVectors(o.position, v.shown);
     const len = _cv.length();
     if (len > cap) o.position.copy(v.shown).addScaledVector(_cv, cap / len);
-    const dr = angDiff(v.shownRy, o.rotation.y), rcap = 0.3;
+    const dr = angDiff(v.shownRy, o.rotation.y), rcap = 0.16; // (nobody spins round in a frame)
     if (Math.abs(dr) > rcap) o.rotation.y = v.shownRy + Math.sign(dr) * rcap;
   },
 
@@ -2112,7 +2112,7 @@ const arrival = createArrival({
     tilted = false; if (!renderer.xr.isPresenting) { yaw = 0; pitch = p; player.rotation.set(0, w, 0); player.position.set(x, (y ?? 1.62) - camera.position.y, z); camera.rotation.set(pitch, 0, 0, 'YXZ'); player.updateMatrixWorld(true); return; }
     player.updateMatrixWorld(true); const d = camera.getWorldDirection(new THREE.Vector3()); turnPlayer(angDiff(Math.atan2(-d.x, -d.z), w)); player.updateMatrixWorld(true); camera.getWorldPosition(headW); player.position.x += x - headW.x; player.position.z += z - headW.z; player.position.y += y == null ? -player.position.y : y - headW.y; player.updateMatrixWorld(true);
   },
-  world(on) { elev.group.visible = on; if (game.corridor) game.corridor.group.visible = on; if (on) { player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); yaw = pitch = 0; game.hazed = true; game.fogFrom = null; game.fogP = null; shifted = '?'; } else { nightCard.hide(); panel.mesh.visible = false; menu.hide(); camera.clearViewOffset(); shifted = ''; } },
+  world(on) { elev.group.visible = on; if (game.corridor) game.corridor.group.visible = on; for (const q of [...game.passengers, ...game.bodies]) q.inst.object.visible = on; /* (nobody of the cabin walks into the film) */ if (on) { player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); yaw = pitch = 0; game.hazed = true; game.fogFrom = null; game.fogP = null; shifted = '?'; } else { nightCard.hide(); panel.mesh.visible = false; menu.hide(); camera.clearViewOffset(); shifted = ''; } },
   dark(k) { blackout.visible = k > 0.002; blackout.material.opacity = k; },
   menu(on) { if (!on) { menu.hide(); return; } menu.show('look', {}); const at = new THREE.Vector3(0.58, 1.5, -0.98); if (!menu.group.visible) return; camera.getWorldPosition(camWorld); at.y = camWorld.y - 0.1; menu.group.position.copy(at); menu.group.lookAt(camWorld.x, at.y, camWorld.z); },
 });

@@ -134,7 +134,7 @@ export function createTalk({ game, camera, crewOf, inVR, haptics }) {
     const left = ANY.filter((q) => !used.has(q.q[0]) && !(q.fx && q.fx.y === 'next' && game.floor < 4)); if (!left.length) return null; const q = pick(left); used.add(q.q[0]); return q;
   }
   function start(p, q) { ask = { p, q, t: 0, end: 0 }; still(); const o = crewOf(), sub = inVR() ? (hintsLeft() ? 'NOD OR SHAKE YOUR HEAD' : '') : TOUCH ? '' : 'Y  YES     N  NO'; o.say(p.inst, L(q.q), { hold: CHAT.wait, sub, ask: true }); eyes(p, CHAT.wait + 1.5); ask.end = L(q.q).length * 0.045 + CHAT.wait; }
-  const eyes = (p, s) => { p.crew.eye = 'you'; p.crew.eyeT = s; p.crew.eyeIn = 0; };
+  const eyes = (p, s) => { p.crew.eye = 'you'; p.crew.eyeT = s; p.crew.eyeIn = 0; p.crew.turned = s; };
   const here = (p) => game.passengers.includes(p) && p.state === 'standing' && !p.unmasked && p.crew && !p.caught;
   function after(p, fx) {
     const c = p.crew; if (!fx) return; if (fx === 'help') c.temper = c.temper === 'panicky' ? 'kind' : c.temper; if (fx === 'help') c.sure = true; if (fx === 'stay') c.dest = 1; if (fx === 'watch') c.watch = 1 + Math.floor(rng() * 2);

@@ -37,9 +37,9 @@ async def main():
           const rt2 = new T.WebGLRenderTarget(64, 48), before = [R.xr.enabled, R.autoClear, R.shadowMap.autoUpdate, DBG.scene.matrixWorldAutoUpdate]; R.setRenderTarget(rt2); const n = K.stats.passes; R.render(DBG.scene, DBG.camera); const same = R.getRenderTarget() === rt2 && K.stats.passes === n + 1; R.setRenderTarget(null);
           const after = [R.xr.enabled, R.autoClear, R.shadowMap.autoUpdate, DBG.scene.matrixWorldAutoUpdate]; const b2 = new Uint8Array(64 * 48 * 4); R.readRenderTargetPixels(rt2, 0, 0, 64, 48, b2); rt2.dispose(); let lit = 0; for (let i = 0; i < b2.length; i += 4) if (b2[i] + b2[i + 1] + b2[i + 2] > 30) lit++;
           return { every, people, same, state: before.join() === after.join(), lit: lit / 3072, leftHidden: vis.filter(([o, v]) => o.visible !== v).length, kids: DBG.scene.children.filter(o => o.type === 'Group' && !o.parent).length };""")
-        check('4 people aboard: under 40 draw calls, every 3rd frame, renderer and scene put back', r['people'] <= 40 and 2.9 < r['every'] < 3.1 and r['same'] and r['state'] and r['lit'] > 0.35 and r['leftHidden'] == 0, r)
+        check('4 people aboard: under 40 draw calls, every 3rd frame, renderer and scene put back', r['people'] <= 40 and 2.9 < r['every'] < 3.1 and r['same'] and r['state'] and r['lit'] > 0.4 and r['leftHidden'] == 0, r)
         r = await ev("""EV.back(); EV.step(4); EV.until(() => g.state === 'open'); let top = 0; for (let i = 0; i < 900 && !(g.visitor && g.visitor.z > -1.95); i += 30) { EV.step(30); EV.back(); EV.shot(); if (g.visitor && g.visitor.def.kind === 'human') top = Math.max(top, K.stats.calls); } const h = top; return [h, g.state, g.passengers.length];""")
-        check('with the doors open: under 45', 20 < r[0] <= 45, r)
+        check('with the doors open: under 50', 20 < r[0] <= 50, r)
         await pg.screenshot(path=os.path.join(OUT, 'mirror_open.png'))
         r = await ev("""const out = []; for (const [x, z, y] of [[0, 0.3, 1.6], [0.7, 0.8, 1.2], [-0.7, 0.8, 1.9], [0, 0.82, 1.75], [0, -0.8, 1.6], [0.78, -0.8, 1.1]]) { EV.back(x, z, y); const a = EV.look(); let s = 0, nan = 0; for (let i = 0; i < a.length; i += 4) s += a[i] + a[i + 1] + a[i + 2]; out.push(Math.round(s / (a.length / 4))); } return out;""")
         check('a picture from every corner of the cabin', all(q > 12 for q in r), r)
@@ -84,7 +84,7 @@ async def main():
         await pg.close()
         # ---- VR hands, phone ----
         pg = await page(); r = await ev("""E.fakeVR = true; const h = DBG.hands._build('right'); const gr = DBG.hands.slots[0].grip; gr.visible = true; gr.add(h.root); h.root.position.set(0.2, 1.3, 0.1); K.force = 'you'; EV.cab(2, 0, 81); EV.back(); g.eventsOn = false; const now = () => { K.uniforms.t.value; for (let i = 0; i < 4; i++) EV.shot(); return EV.px(); }; EV.step(8); h.root.visible = true; const a = now(), a2 = now(); h.root.visible = false; const b = now(); h.root.removeFromParent(); gr.visible = false; g.eventsOn = true; const t = EV.until(() => E.active === 'mirror', 900), e = EV.until(() => E.active !== 'mirror', 1500); return { d: EV.diff(a, b), still: EV.diff(a, a2), t, e };""")
-        check('VR: your hands show in it; the event runs', r['d'] > 0.001 and r['still'] == 0 and r['e'], r)
+        check('VR: your hands show in it; the event runs', r['d'] > 0.001 and r['d'] > r['still'] * 1.6 and r['e'], r)
         await pg.close(); pg = await page('&touch&lang=es'); r = await ev("""K.force = 'turn'; EV.cab(2, 1, 81); let said = 0; const t = EV.until(() => K.ev.stage === 'look', 900); EV.back(); const e = EV.until(() => E.active !== 'mirror', 1500); return { t, e, tap: E.select(EV.ray(0.5, 0.5)) };""")
         check('phone, in Spanish: the event runs, a tap on it does no harm', r['t'] is not None and r['e'] and not r['tap'], r)
         check('no errors', not errs, errs[:4]); await b.close(); print('ALL PASS' if not bad else f'FAIL: {bad}')

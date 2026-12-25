@@ -172,6 +172,9 @@ function topTexture(o) {
       } else if (!polo) { pocket(g, x - 11.4, 9.2, 5.8, 6.2, c, { st: shade(c, 0.8) }); both(W, (q) => { R(g, q - 13, 5.4, 26, 0.3, shade(c, 0.74)); R(g, q - 0.9, 5.7, 0.3, H, shade(c, 0.84)); R(g, q + 0.7, 5.7, 0.3, H, shade(c, 0.84)); }); } // (yoke and box pleat behind)
       if (o.tie) for (let i = 0; i < 4; i++) { g.globalAlpha = 0.09; poly(g, [[x - 0.2 - i * 0.12, 5], [x + 1.1 + i * 0.2, 5], [x + 2.2 + i * 0.25, H - 6], [x + 0.4, H - 4 + i * 0.3], [x - 0.8, H - 6]], 0x16120e); g.globalAlpha = 1; } // the tie itself lies on it (humanoid.js)
       if (out) { R(g, 0, H - 1, W, 0.25, shade(c, 0.72)); R(g, 0, H - 0.35, W, 0.35, shade(c, 0.6)); }
+    } else if (top === 'bodice') { // of a wedding dress: lace to the throat, small buttons, darts to a narrow waist
+      const nk = shade(c, 0.9); neckline(g, W, nk, o.skin, 3.4, 2.2, true); for (let y = 0.6; y < 9; y += 1.25) for (let i = 0; i < W; i += 1.7) { const e = y > 7 ? 0.5 + 0.5 * Math.sin(i * 0.74) : 1; if (e < 0.4) continue; g.globalAlpha = 0.5; g.sq = 0.7; dot(g, i + (Math.round(y / 1.25) % 2) * 0.85, y, 0.5, shade(c, 0.74)); dot(g, i + (Math.round(y / 1.25) % 2) * 0.85, y, 0.24, shade(c, 1.2)); g.sq = 1; g.globalAlpha = 1; }
+      for (let i = 0; i < W; i += 2) poly(g, [[i, 9], [i + 1, 10.1], [i + 2, 9], [i + 2, 9.5], [i + 1, 10.6], [i, 9.5]], shade(c, 0.72)); for (const s of [-1, 1]) for (const u of [4.5, 9.5]) { line(g, [[x + s * u, 13], [x + s * u * 0.7, H]], shade(c, 0.76), 0.3); line(g, [[x + s * u + 0.3, 13], [x + s * u * 0.7 + 0.3, H]], shade(c, 1.15), 0.25); } for (let y = 3.6; y < H - 1; y += 1.9) button(g, x, y, shade(c, 1.4), 0.34); both(W, (q) => { for (let y = 2; y < H - 1; y += 1.4) button(g, q, y, shade(c, 1.4), 0.34); });
     } else if (top === 'scrubs') {
       if (o.under) neckline(g, W, c, o.under, 4, 6.6); else neckline(g, W, c, o.skin, 4, 6.6); line(g, [[x - 4.6, 0], [x, 7.6], [x + 4.6, 0]], shade(c, 1.1), 0.9); line(g, [[x - 5.3, 0], [x, 8.6], [x + 5.3, 0]], shade(c, 0.7), 0.25);
       pocket(g, x - 12, 10, 6, 6, c, { point: 0, st: shade(c, 0.8) }); for (const s of [-1, 1]) pocket(g, x + s * 9 - 3.7, 25, 7.4, 8, c, { point: 0, st: shade(c, 0.8) }); R(g, 0, H - 1.6, W, 0.3, shade(c, 0.74)); R(g, 0, H - 0.4, W, 0.4, shade(c, 0.6)); for (const sx of [W / 4, W * 3 / 4]) R(g, sx - 0.2, H - 4, 0.6, 4, shade(c, 0.45));
@@ -240,7 +243,7 @@ function sleeveTexture(kind, o) {
     } else {
       R(g, 0, 0, W, H, c); weave(g, W, H, o.knit ? 'knit' : o.pattern, c, o.wc, 1, 1.1); seam(g, o.st != null ? 1 : 0.2, 0, H, c); if (o.st != null) stitch(g, [[1.9, 0], [1.9, H]], o.st);
       if (seg === 'fore') {
-        if (o.cuff === 'rib') { rib(g, W, 13.2, 3, c, 0.8); }
+        if (o.cuff === 'lace') { for (let y = 9; y < 16; y += 1.4) for (let i = 0; i < W; i += 1.6) { g.globalAlpha = 0.5; dot(g, i + (Math.round(y / 1.4) % 2) * 0.8, y, 0.45, shade(c, 0.74)); g.globalAlpha = 1; } R(g, 0, 15.5, W, 0.5, shade(c, 0.7)); for (let y = 9; y < 15; y += 1.3) button(g, 12, y, shade(c, 1.4), 0.3); } else if (o.cuff === 'rib') { rib(g, W, 13.2, 3, c, 0.8); }
         else if (o.cuff === 'peek') { for (let i = 0; i < 3; i++) dot(g, 11.4, 10.4 + i * 1.2, 0.34, o.st2 ?? shade(c, 0.5)); R(g, 0, 14.1, W, 0.4, shade(c, 0.5)); if (o.peek != null) { R(g, 0, 14.5, W, 1.5, o.peek); R(g, 0, 15.6, W, 0.4, shade(o.peek, 0.7)); } }
         else if (o.cuff) { R(g, 0, 13, W, 3, shade(c, 1.06)); R(g, 0, 12.8, W, 0.35, shade(c, 0.62)); stitch(g, [[0, 13.7], [W, 13.7]], o.st ?? shade(c, 0.8)); button(g, 11.6, 14.6, o.st != null ? 0xa09070 : shade(c, 1.4), 0.5); R(g, 0, 15.6, W, 0.4, shade(c, 0.6)); }
       }
@@ -355,7 +358,7 @@ export function makeClothing(opts = {}) {
   if (top === 'tee' || top === 'tee-long' || top === 'scrubs' || top === 'polo' || opts.sleeves === 'short') {
     upperArm = sleeve('tee-upper', { color: shirtC, under, ringer, skin: skinC, ...pk }); upperArmKind = 'short'; foreArm = under != null ? sleeve('long', { color: under, cuff: 'rib' }) : bare(null);
   } else if (rolled) { upperArm = sleeve('long', { seg: 'upper', color: shirtC, ...pk }); foreArm = bare(shirtC); }
-  else { const knit = top === 'sweater'; upperArm = sleeve('long', { seg: 'upper', color: shirtC, knit, ...pk }); foreArm = sleeve('long', { color: shirtC, knit, cuff: top === 'dress-shirt' ? 'shirt' : 'rib', ...pk }); }
+  else { const knit = top === 'sweater'; upperArm = sleeve('long', { seg: 'upper', color: shirtC, knit, ...pk }); foreArm = sleeve('long', { color: shirtC, knit, cuff: top === 'dress-shirt' ? 'shirt' : top === 'bodice' ? 'lace' : 'rib', ...pk }); }
 
   let foreArmR = opts.watch && foreArmKind !== 'sleeve' ? sleeve('bare', { color: foreArmKind === 'rolled' ? shirtC : null, skin: skinC, watch: false, ...(foreArmKind === 'rolled' ? pk : {}) }) : null, jacket = null, jacketKind = null; // (the watch is on one wrist)
   if (opts.jacket) {

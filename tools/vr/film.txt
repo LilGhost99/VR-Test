@@ -1,0 +1,11 @@
+DBG.menu.hide();DBG.menu.onAction('arrival');HEAD(0,1.6,0,0,0);HAND('left',-.3,.9,.1);HAND('right',.3,.9,.1);await new Promise(r=>setTimeout(r,5000));return DBG.arrival.shot
+---
+for(let i=0;i<60*21&&DBG.arrival.shot==='taxi';i++)DBG.arrival.update(1/60);for(let i=0;i<150;i++)DBG.arrival.update(1/60);return DBG.arrival.shot
+---
+HEAD(0,1.6,0,0,.5);for(let i=0;i<240;i++)DBG.arrival.update(1/60)
+---
+for(let i=0;i<60*21&&DBG.arrival.shot==='hotel';i++)DBG.arrival.update(1/60);HEAD(0,1.6,0,0,0);for(let i=0;i<400;i++)DBG.arrival.update(1/60);return DBG.arrival.shot
+---
+BTN('right','trigger',1);await new Promise(r=>setTimeout(r,700));return [DBG.arrival.held,DBG.arrival.shot]
+---
+await new Promise(r=>setTimeout(r,9000));BTN('right','trigger',0);await new Promise(r=>setTimeout(r,2500));return [DBG.arrival.held,DBG.arrival.shot]

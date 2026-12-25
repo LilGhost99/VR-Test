@@ -6,11 +6,15 @@ import * as THREE from 'three';
 import { monster, human } from './registry.js';
 import { faceLife } from './kit.js';
 import { propMesh } from '../style/wear.js';
+import { closeHand, FIST } from '../humanoid.js';
+import { reachTo } from '../acting.js';
 import { css, clamp, smooth, damp, px, paint, openMouth, tornCheeks, voidEyes, bloodTears, makeMaw, makeGlints, makeClaws, rig, handsOnGlass, resetPose, wrap, scareClock, WIN_X, INK, BONE, SOCKET, OXBLOOD, OXDARK, BRUISE } from './monsters_subtle.js';
 
 const cone = (r0, r1, h, n = 9) => new THREE.CylinderGeometry(r0, r1, h, n, 1, true);
 /** Lace: a net with flowers in it, drawn, with real holes. */
-const lace = (ctx, w, h, hem) => { const t = ctx.canvasTex(w, h, (g) => { g.clearRect(0, 0, w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const net = hem == null ? (x + y) % 5 === 0 || (x - y + 100) % 5 === 0 : (x + y) % 3 === 0 || (x - y + 99) % 3 === 0, edge = x < 2 || x > w - 3 || y > h - 4, bloom = Math.hypot((x % 10) - 5, (y % 12) - 6) < 2.1; if (net || edge || bloom) { g.fillStyle = edge ? '#aaa28a' : bloom ? '#b8b096' : '#8f8872'; g.fillRect(x, y, 1, 1); } } if (hem) for (let i = 0; i < w; i++) { const q = 3 + (i * 7) % 9; g.fillStyle = OXDARK; g.fillRect(i, h - q, 1, q); } }); return t; };
+const lace = (ctx, w0, h0, hem) => { const w = w0 * 3, h = h0 * 3, P = 27, t = ctx.canvasTex(w, h, (g) => { g.clearRect(0, 0, w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  const net = hem == null ? (x + y) % 5 === 0 || (x - y + 1000) % 5 === 0 : (x + y) % 3 === 0 || (x - y + 999) % 3 === 0, e = Math.min(x, w - 1 - x, h - 1 - y), scal = e < 4 + 2 * Math.abs(Math.sin((e === h - 1 - y ? x : y) * 0.35)), row = Math.floor(y / P), u = ((x + (row % 2) * P / 2) % P) - P / 2, v = (y % P) - P / 2, r = Math.hypot(u, v), bloom = r < 5 + 2.4 * Math.cos(Math.atan2(v, u) * 5) && r > 1.4, leaf = Math.abs(r - 9.5) < 1 && Math.abs(Math.sin(Math.atan2(v, u) * 1.5)) > 0.6;
+  if (net || scal || bloom || leaf) { g.fillStyle = scal ? '#aaa28a' : bloom ? '#b8b096' : leaf ? '#a49c84' : '#8f8872'; g.fillRect(x, y, 1, 1); } } if (hem) for (let i = 0; i < w; i++) { const q = 9 + (Math.floor(i / 2) * 7) % 27; g.fillStyle = OXDARK; g.fillRect(i, h - q, 1, q); } }); return t; };
 /** Forward run with the arms where fn puts them; the walk's own swing is replaced. */
 const run = (ctx, h, cyc, k) => ctx.walkCycle(h, cyc, k, { bob: 0.06, armSwing: 0 });
 
@@ -19,20 +23,37 @@ const run = (ctx, h, cyc, k) => ctx.walkCycle(h, cyc, k, { bob: 0.06, armSwing: 
 const GOWN = { clean: 0xaaa28a, fresh: [0xb8a890, 0x9a5a52, 0xc0b69c, 0xa87a6a], dead: [0x3a2418, 0x4a3a28, 0x2c1a14, 0x54462e] };
 /** Everything a bride wears. */
 function bridal(ctx, h, { dead = false, hem = false } = {}) {
-  const skirt = (foot) => propMesh([[cone(0.15, 0.27, 0.42), 0xb2aa92, 0, -0.17, 0], [cone(0.27, 0.4, 0.4), GOWN.clean, 0, -0.57, 0], [cone(0.4, 0.45, 0.13), foot, 0, -0.835, 0], ...Array.from({ length: 9 }, (_, i) => { const a = i * 0.698; return [[0.035, 0.6, 0.02], i % 2 ? 0x9c947c : 0xbab29a, Math.sin(a) * 0.29, -0.5, Math.cos(a) * 0.29, -Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2]; }), [[0.3, 0.05, 0.26], 0x8c846c, 0, 0.03, 0]], { side: THREE.DoubleSide }), gown = new THREE.Group(), white = skirt(0xa29a82), red = skirt(0x6a2c22); gown.add(white, red); h.hips.add(gown); // (over the skirt)
+  const skirt = (foot, k = 1) => { // a full skirt in deep folds, to the floor
+    const N = 72, R = [[0.045, 0.156, 0.108], [0.0, 0.166, 0.12], [-0.12, 0.2, 0.158], [-0.3, 0.262, 0.226], [-0.5, 0.325, 0.296], [-0.7, 0.382, 0.358], [-0.8, 0.41, 0.388], [-0.905, 0.442, 0.42]], P = [], C = [], I = [], a = new THREE.Color(GOWN.clean), z = new THREE.Color(foot), c = new THREE.Color();
+    R.forEach(([y, rx, rz]) => { const d = clamp((0.02 - y) / 0.5, 0, 1); for (let j = 0; j <= N; j++) { const t = j / N * 6.2832, f = 0.62 * Math.sin(t * 12) + 0.38 * Math.sin(t * 7 + 1), q = 1 + 0.055 * d * f; P.push(Math.sin(t) * rx * q, y, Math.cos(t) * rz * q); c.copy(a).lerp(z, smooth(0.62, 0.86, -y)).multiplyScalar((0.9 + 0.2 * d * f + (y < -0.79 && y > -0.82 ? -0.12 : 0)) * k); C.push(c.r, c.g, c.b); } });
+    for (let i = 0; i < R.length - 1; i++) for (let j = 0; j < N; j++) { const p = i * (N + 1) + j; I.push(p, p + N + 1, p + 1, p + 1, p + N + 1, p + N + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return new THREE.Mesh(g, ctx.mat({ vertexColors: true, flatShading: false, side: THREE.DoubleSide }));
+  }, gown = new THREE.Group(), white = skirt(0xa29a82), red = skirt(0x6a2c22); if (h.skirt) h.skirt.visible = false;
+  const sash = propMesh([[cone(0.163, 0.165, 0.055, 18).scale(1, 1, 0.71), 0x8c846c, 0, 0.032, 0.001], [[0.075, 0.05, 0.025], 0x9a927a, -0.045, 0.03, -0.128, 0, 0, 0.35], [[0.075, 0.05, 0.025], 0x9a927a, 0.045, 0.03, -0.128, 0, 0, -0.35], [[0.03, 0.036, 0.034], 0x7c745e, 0, 0.03, -0.13], [[0.03, 0.34, 0.008], 0x8c846c, -0.03, -0.14, -0.19, 0.32, 0, 0.08], [[0.03, 0.38, 0.008], 0x928a72, 0.03, -0.16, -0.196, 0.32, 0, -0.08]], { side: THREE.DoubleSide }); // (a bow behind)
+  gown.add(white, red, sash); h.hips.add(gown);
   const train = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.0, 3, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.62), ctx.mat({ map: lace(ctx, 40, 50, hem), alphaTest: 0.5, side: THREE.DoubleSide })); train.position.y = 0.02; h.root.add(train);
   // the veil: a front that turns on the crown of her head, and what hangs behind
   const vm = ctx.mat({ map: lace(ctx, 36, 40), alphaTest: 0.5, side: THREE.DoubleSide }), veil = new THREE.Group(); veil.position.set(0, 0.25, 0.03); h.head.add(veil);
   const front = new THREE.CylinderGeometry(0.125, 0.165, 0.33, 9, 1, true, -1.35, 2.7).translate(0, -0.165, -0.02); veil.add(new THREE.Mesh(front, vm)); const back = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.26, 0.75, 9, 1, true, 1.3, 3.68).translate(0, -0.12, -0.01), vm); h.head.add(back);
   const crown = (c) => propMesh([[new THREE.CylinderGeometry(0.108, 0.125, 0.05, 9), 0x9a927a, 0, 0.255, 0], ...Array.from({ length: 11 }, (_, i) => { const a = i * 0.571; return [new THREE.IcosahedronGeometry(0.021, 0), i % 3 ? 0x9a927a : c, Math.sin(a) * 0.125, 0.262, Math.cos(a) * 0.125]; })]); h.head.add(crown(0x8a4a42));
-  const bunch = (c, stem) => propMesh([...Array.from({ length: 10 }, (_, i) => { const a = i * 2.4, q = 0.02 + i * 0.0075; return [new THREE.IcosahedronGeometry(0.032, 0), c[i % 4], Math.cos(a) * q, 0.05 + (i % 3) * 0.012, Math.sin(a) * q]; }), [[0.03, 0.17, 0.03], stem, 0, -0.05, 0], [[0.012, 0.2, 0.004], 0x8a826a, 0.03, -0.14, 0.01, 0, 0, 0.2], [[0.012, 0.24, 0.004], 0x8a826a, -0.02, -0.15, 0.01, 0, 0, -0.1]]);
-  const posy = new THREE.Group(), live = bunch(GOWN.fresh, 0x4a5a34), gone = bunch(GOWN.dead, 0x2e2a1c); posy.add(live, gone); h.torso.add(posy); posy.position.set(0, 0.17, 0.33);
+  // the flowers: a tight dome on a wrapped handle. Its origin is where the hands close on it
+  const bunch = (c, stem, ribbon) => propMesh([...Array.from({ length: 19 }, (_, i) => { const a = i * 2.4, q = Math.sqrt(i / 19) * 0.082, y = 0.13 - q * q * 5; return [new THREE.IcosahedronGeometry(0.026 + (i % 3) * 0.003, 0), c[i % 4], Math.cos(a) * q, y, Math.sin(a) * q]; }), ...Array.from({ length: 9 }, (_, i) => { const a = i * 0.698; return [[0.034, 0.05, 0.006], stem, Math.sin(a) * 0.078, 0.078, Math.cos(a) * 0.078, 0.9, a, 0]; }),
+    [new THREE.CylinderGeometry(0.036, 0.015, 0.07, 8), stem, 0, 0.062, 0], [new THREE.CylinderGeometry(0.0145, 0.0135, 0.15, 8), ribbon, 0, -0.03, 0], [new THREE.CylinderGeometry(0.017, 0.012, 0.03, 7), stem, 0, -0.118, 0], [[0.012, 0.22, 0.004], ribbon, 0.012, -0.2, 0.012, 0, 0, 0.1], [[0.012, 0.27, 0.004], ribbon, -0.012, -0.22, 0.01, 0, 0, -0.07]]);
+  const posy = new THREE.Group(), live = bunch(GOWN.fresh, 0x4a5a34, 0xa89f86), gone = bunch(GOWN.dead, 0x2e2a1c, 0x5a523e); posy.add(live, gone); h.torso.add(posy);
   const rot = (d, b) => { live.visible = !d; gone.visible = d; white.visible = !b; red.visible = b; }; rot(dead, hem);
-  const hold = (q) => { h.armL.shoulder.rotation.set(-0.62 * q, 0, -0.1 + 0.38 * q); h.armR.shoulder.rotation.set(-0.62 * q, 0, 0.1 - 0.38 * q); h.armL.elbow.rotation.x = h.armR.elbow.rotation.x = -1.05 * q; h.armL.elbow.rotation.z = 0.2 * q; h.armR.elbow.rotation.z = -0.2 * q; };
+  /** Both hands round the handle, in front of her: the right one above, the left one under it. q: 1 holding .. 0 let go. */
+  const pa = new THREE.Vector3(), pb = new THREE.Vector3(), grip = [h.armL, h.armR], own = (on) => { for (const [a, sd] of [[h.armL, -1], [h.armR, 1]]) { if (on) closeHand(a, sd, true); a.gripping = on; if (!on) closeHand(a, sd, false); } }; let has = true; own(true);
+  const hold = (q, t = 0) => {
+    if (q <= 0.35 && has) { has = false; own(false); } const y = 0.205 + Math.sin(t * 1.7) * 0.003; for (const a of grip) a.shoulder.rotation.set(-0.3 * q, 0, 0), a.elbow.rotation.set(-0.9 * q, 0, 0);
+    reachTo(h.armR, 0.02, y + 0.01, 0.235, 1, -0.55, -0.35, q); reachTo(h.armL, -0.02, y - 0.055, 0.235, -1, -0.55, -0.35, q); if (!posy.visible) return;
+    h.torso.updateWorldMatrix(true, true); h.torso.worldToLocal(h.armR.hand.localToWorld(pa.copy(FIST))); h.torso.worldToLocal(h.armL.hand.localToWorld(pb.copy(FIST))); posy.position.copy(pa).add(pb).multiplyScalar(0.5); posy.position.y += 0.004; posy.rotation.set(0.24, 0, 0); // (it leans away from her a little)
+  };
   const fold = (q) => { veil.rotation.x = -4.15 * q; veil.scale.set(1, 1 - 0.25 * q, 1 - 0.45 * q); }; // (up, over, and down her back)
-  return { gown, train, veil, posy, rot, hold, fold };
+  /** The flowers are gone and her hands are free. */
+  const letGo = () => { posy.visible = false; if (has) { has = false; own(false); } };
+  return { gown, train, veil, posy, rot, hold, fold, letGo };
 }
-const bride = (rng, skin) => ({ seed: rng.int(1, 9999), female: true, height: 1.0, width: 0.92, skin, hair: rng.pick([0x1c1612, 0x3a2418, 0x4a3220]), hairStyle: 'long', top: 'dress-shirt', shirt: 0xb4ac94, collar: false, tie: false, print: 'none', jacket: false, skirt: 0xb0a890, socks: null, wear: null, glasses: false, shoes: 0x8a8470, faceOpts: { age: 0.1 } });
+const bride = (rng, skin) => ({ seed: rng.int(1, 9999), female: true, height: 1.0, width: 0.92, skin, hair: rng.pick([0x1c1612, 0x3a2418, 0x4a3220]), hairStyle: 'long', top: 'bodice', shirt: 0xb4ac94, collar: false, tie: false, print: 'none', jacket: false, skirt: 0xb0a890, socks: null, wear: null, glasses: false, shoes: 0x8a8470, faceOpts: { age: 0.1 } });
 const SKINS = [0xb89a78, 0xa88462, 0xc0a486, 0x94704e];
 const HAT = () => propMesh([[new THREE.ConeGeometry(0.07, 0.2, 8), 0x7a2a26, 0.02, 0.35, 0, 0, 0, -0.16], [new THREE.CylinderGeometry(0.073, 0.073, 0.016, 8), 0xa8903c, 0.004, 0.258, 0, 0, 0, -0.16], [new THREE.IcosahedronGeometry(0.025, 0), 0xa8903c, 0.036, 0.455, 0], ...[0.3, 0.36, 0.41].map((y, i) => [[0.02, 0.02, 0.15 - i * 0.045], i % 2 ? 0x3c5668 : 0xa8903c, 0.012 + i * 0.008, y, 0])]);
 export const balloon = (c = 0x7e2420, d = 0x5e1c16) => propMesh([[new THREE.IcosahedronGeometry(0.17, 1).scale(1, 1.2, 1), c, 0, 0, 0], [new THREE.ConeGeometry(0.03, 0.05, 5), d, 0, -0.215, 0]]);
@@ -44,7 +65,7 @@ human({
   build(ctx) {
     const { rng } = ctx, h = ctx.makeHumanoid(bride(rng, rng.pick(SKINS))), B = bridal(ctx, h), life = faceLife(h, rng), nerves = rng.range(1.1, 1.9);
     return { object: h.root, h, speed: rng.range(0.85, 1.0), waitTime: 3.0,
-      update(dt, s) { life.update(dt); const inside = s.phase === 'inside'; B.train.visible = !inside; B.hold(1); B.veil.rotation.x = Math.sin(s.t * 2.1 + 0.6) * 0.035; // (it moves with her breath)
+      update(dt, s) { life.update(dt); const inside = s.phase === 'inside'; B.train.visible = !inside; B.hold(1, s.t); B.veil.rotation.x = Math.sin(s.t * 2.1 + 0.6) * 0.035; // (it moves with her breath)
         if (s.phase === 'wait') { h.head.rotation.y = Math.sin(s.t * nerves) * 0.22; h.head.rotation.x = 0.05; } /* set, never added: nothing puts it back */ B.gown.rotation.z = Math.sin(s.walkPhase || 0) * 0.02; } };
   },
 });
@@ -66,7 +87,7 @@ monster({
   build(ctx) {
     const { rng, audio } = ctx, skinHex = rng.pick(SKINS), skin = css(skinHex), tell = rng.pick(['flowers', 'hem', 'veil']), own = rng.chance(0.4);
     const h = ctx.makeHumanoid(bride(rng, skinHex)), outer = wrap(h), R = rig(outer, h.root), scareT = scareClock(), life = faceLife(h, rng);
-    const { gown, train, veil, posy, rot, hold, fold } = bridal(ctx, h, { dead: tell === 'flowers', hem: tell === 'hem' });
+    const { gown, train, veil, rot, hold, fold, letGo } = bridal(ctx, h, { dead: tell === 'flowers', hem: tell === 'hem' });
     const maw = makeMaw(ctx, h, skinHex, { n: 10, len: 1.25, drop: 0.19, seed: 6 }), glint = makeGlints(h, 0xd8d0b0, 0.007), cL = makeClaws(ctx, h.armL, 0.09, 0x2a1814), cR = makeClaws(ctx, h.armR, 0.09, 0x2a1814);
     let key = ''; const draw = (k) => { if (k === key) return; key = k; paint(ctx, h, skin, { age: 0.2 }, (g) => { voidEyes(g, 0.75, true); for (const cx of [10, 22]) for (let i = 0; i < 4; i++) { px(g, '#5c5240', cx - 5 + i * 3, 13, 1, 9); } px(g, '#5c5240', 6, 17, 9, 1); px(g, '#5c5240', 18, 17, 9, 1); bloodTears(g, 9); if (k === 'scream') { openMouth(g, 1, 2); tornCheeks(g, 6); } else { px(g, OXDARK, 11, 29, 11, 1); for (let i = 0; i < 5; i++) px(g, '#5c5240', 11 + i * 2, 27, 1, 5); } }); };
     let up = 0, cyc = 0, A = 0, k = 0, bash = 0, m = 0;
@@ -75,17 +96,17 @@ monster({
       hint: { flowers: 'Her flowers had been dead for years.', hem: 'The hem of her dress was soaked in blood.', veil: 'The veil never moved with her breath. She was not breathing.' }[tell],
       update(dt, s) {
         resetPose(h); const v = R.tick(dt, s); train.visible = s.phase !== 'jumpscare';
-        if (s.phase === 'jumpscare') { const t = scareT(s, dt), o = smooth(0.14, 0.34, t); R.slide(dt, null, 3); m = 1; rot(true, true); lift(dt, 1, 22); draw(t > 0.16 ? 'scream' : 'sewn'); posy.visible = false; glint.visible = true; cL.set(1); cR.set(1); maw.set(o * (0.9 + 0.1 * Math.sin(t * 41)), o > 0.6 ? (rng() - 0.5) * 0.007 : 0); h.head.rotation.x = 0.3 * (1 - o) - 0.15 * o; h.head.rotation.z = Math.sin(t * 27) * 0.09 * o; h.torso.rotation.x = 0.2 * o; for (const [a, sd] of [[h.armL, -1], [h.armR, 1]]) { a.shoulder.rotation.set(-1.5, 0, sd * (0.6 - 0.35 * o)); a.elbow.rotation.x = -0.3 - 0.2 * Math.sin(t * 22 + sd); } return; }
+        if (s.phase === 'jumpscare') { const t = scareT(s, dt), o = smooth(0.14, 0.34, t); R.slide(dt, null, 3); m = 1; rot(true, true); lift(dt, 1, 22); draw(t > 0.16 ? 'scream' : 'sewn'); letGo(); glint.visible = true; cL.set(1); cR.set(1); maw.set(o * (0.9 + 0.1 * Math.sin(t * 41)), o > 0.6 ? (rng() - 0.5) * 0.007 : 0); h.head.rotation.x = 0.3 * (1 - o) - 0.15 * o; h.head.rotation.z = Math.sin(t * 27) * 0.09 * o; h.torso.rotation.x = 0.2 * o; for (const [a, sd] of [[h.armL, -1], [h.armR, 1]]) { a.shoulder.rotation.set(-1.5, 0, sd * (0.6 - 0.35 * o)); a.elbow.rotation.x = -0.3 - 0.2 * Math.sin(t * 22 + sd); } return; }
         if (s.phase === 'rejected') {
-          A += dt; m = Math.min(1, m + dt * 1.8); lift(dt, 1, 5); if (up > 0.45) { draw(k > 0.6 ? 'scream' : 'sewn'); glint.visible = true; rot(true, true); } R.slide(dt, WIN_X, 1.5); if (A > 0.25) posy.visible = false; cL.set(1); cR.set(1);
+          A += dt; m = Math.min(1, m + dt * 1.8); lift(dt, 1, 5); if (up > 0.45) { draw(k > 0.6 ? 'scream' : 'sewn'); glint.visible = true; rot(true, true); } R.slide(dt, WIN_X, 1.5); if (A > 0.25) letGo(); cL.set(1); cR.set(1);
           if (!R.at) { cyc += dt * (3 + v * 2.4); const m = Math.min(1, Math.abs(v) / 0.3); run(ctx, h, cyc, 0.7 * m); h.torso.rotation.x = 0.1 + 0.2 * m; h.head.rotation.x = -0.2 * m; for (const [a, sd] of [[h.armL, -1], [h.armR, 1]]) { a.shoulder.rotation.set(-1.35 * m, 0, sd * 0.25); a.elbow.rotation.x = -0.25; } R.measure(); return; }
           k = Math.min(1, k + dt * 2.5); bash += dt; if (bash > 1.7) { bash = 0; audio.subtleHeadbutt(outer.position); } const q = smooth(0, 1, k); draw(k > 0.6 ? 'scream' : 'sewn'); maw.set(q * (0.6 + 0.25 * Math.sin(s.t * 3)), (rng() - 0.5) * 0.002); h.torso.rotation.x = 0.06 * q; h.head.rotation.z = Math.sin(s.t * 1.1) * 0.25 * q; h.head.rotation.x = (-0.05 - 0.14 * smooth(1.3, 1.7, bash)) * q; handsOnGlass(h, q, 0.2, 0.15); R.measure(); return;
         }
         // a bride like any other. Then her hands go up to the veil
         R.slide(dt, null); if (s.moving) { ctx.walkCycle(h, s.walkPhase, 0.75, { bob: 0.02, armSwing: 0 }); h.torso.rotation.set(0, 0, 0); } else ctx.idlePose(h, s.t);
         if (s.phase === 'turn' ? s.phaseT > 0.75 : m > 0 || (own && s.phase === 'wait' && s.phaseT > 0.7)) m = Math.min(1, m + dt / 1.45);
-        if (!m) { if (tell !== 'veil') { life.update(dt); veil.rotation.x = Math.sin(s.t * 2.1) * 0.035; } hold(1); h.head.rotation.set(0.05, tell === 'veil' ? 0 : s.phase === 'wait' ? Math.sin(s.t * 1.3) * 0.15 : 0, 0); }
-        else { const q = smooth(0.05, 0.5, m), g = smooth(0, 0.35, m) * (1 - smooth(0.55, 0.8, m)), o = smooth(0.7, 1, m), c = smooth(0.55, 0.9, m); up = q; fold(q); if (m > 0.2) { draw(m > 0.8 ? 'scream' : 'sewn'); glint.visible = true; } if (m > 0.35) rot(true, true); if (m > 0.62) posy.visible = false; cL.set(c); cR.set(c); maw.set(o * (0.55 + 0.1 * Math.sin(s.t * 5)));
+        if (!m) { if (tell !== 'veil') { life.update(dt); veil.rotation.x = Math.sin(s.t * 2.1) * 0.035; } hold(1, tell === 'veil' ? 0 : s.t); h.head.rotation.set(0.05, tell === 'veil' ? 0 : s.phase === 'wait' ? Math.sin(s.t * 1.3) * 0.15 : 0, 0); }
+        else { const q = smooth(0.05, 0.5, m), g = smooth(0, 0.35, m) * (1 - smooth(0.55, 0.8, m)), o = smooth(0.7, 1, m), c = smooth(0.55, 0.9, m); up = q; fold(q); if (m > 0.2) { draw(m > 0.8 ? 'scream' : 'sewn'); glint.visible = true; } if (m > 0.35) rot(true, true); if (m > 0.62) letGo(); cL.set(c); cR.set(c); maw.set(o * (0.55 + 0.1 * Math.sin(s.t * 5)));
           hold(1 - c); for (const [a, sd] of [[h.armL, -1], [h.armR, 1]]) { a.shoulder.rotation.x -= 1.45 * g + 0.45 * c; a.elbow.rotation.x -= 0.75 * g + 0.5 * c; a.shoulder.rotation.z += sd * 0.2 * c; } h.head.rotation.set(0.12 - 0.2 * q, 0, Math.sin(s.t * 1.1) * 0.3 * o + (m > 0.7 && m < 0.95 ? (rng() - 0.5) * 0.25 : 0)); }
         gown.rotation.z = Math.sin(s.walkPhase || 0) * 0.02;
       },

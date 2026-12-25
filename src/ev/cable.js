@@ -12,7 +12,7 @@
 // People: every human aboard panics; about a quarter are stoic (a hand on the rail, no more), and so is an impostor (the same
 // deliberate tell as its missing fear, and just as unreliable). Poses are laid over the others' and taken off in before().
 // game.falling (main.js, activeCorridor) = what the hall lights and the fog follow meanwhile.
-import { GROW } from '../room.js';
+import { GROW, CABIN } from '../room.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng } from '../psx.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
@@ -30,6 +30,7 @@ export const TUNE = {
   hush: 2.6, bonus: [250, 100, 3.5, 9.5],  // points: most, least, within s, from s
 };
 const AT = { x: 1.0, y: 1.4, z: 0.33 }, PIVOT = { y: -0.1, z: 0.032 }, ARM = 0.2, TH = [0.36, 2.2]; // on the wall; lever angle from straight up: rest, pulled
+const OUT = CABIN.x - AT.x; // how far it stands out of the wall
 const S0 = COR.storey, G = 9.8, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, mod = (a, n) => ((a % n) + n) % n;
 
 export function create(ctx) {
@@ -56,7 +57,7 @@ export function create(ctx) {
   const onTexel = (m, x, y) => { const A = m.geometry.attributes.uv, [a, b] = texel(x, y); for (let i = 0; i < A.count; i++) A.setXY(i, a, b); return m.geometry; };
   const plate = (() => {
     const iron = onTexel(build([['#3a3e36', 0.234, 0.514, 0.012, 0, 0, 0.007], ['#14150f', 0.034, 0.23, 0.006, 0, -0.115, 0.019], ['#4a4e45', 0.012, 0.09, 0.034, -0.026, PIVOT.y, 0.032], ['#4a4e45', 0.012, 0.09, 0.034, 0.026, PIVOT.y, 0.032],
-      ['#2c2f28', 0.05, 0.02, 0.03, 0, 0.215, 0.028], ['#4a4e45', 0.018, 0.744, 0.016, 0, 0.628, 0.01], ['#2c2f28', 0.034, 0.02, 0.022, 0, 0.6, 0.012]]), 50, 60); // (and its conduit up to the ceiling)
+      ['#2c2f28', 0.05, 0.02, 0.03, 0, 0.215, 0.028], ['#33372f', 0.25, 0.53, OUT, 0, 0, -OUT / 2], ['#23261f', 0.262, 0.016, OUT + 0.006, 0, 0.268, -OUT / 2], ['#23261f', 0.262, 0.016, OUT + 0.006, 0, -0.268, -OUT / 2], ['#4a4e45', 0.02, 0.73, 0.02, 0, 0.635, 0.014 - OUT], ['#2c2f28', 0.036, 0.02, 0.026, 0, 0.66, 0.016 - OUT]]), 50, 60); // (the box it stands out of the wall on, so that an arm gets there, and its conduit up to the ceiling)
     const lamp = onTexel(build([['#ffffff', 0.036, 0.03, 0.03, 0, 0.215, 0.054]]), 60, 4);
     const front = new THREE.PlaneGeometry(0.22, 0.5).translate(0, 0, 0.0145), U = front.attributes.uv; for (let i = 0; i < U.count; i++) U.setXY(i, U.getX(i) * FW / TW, 1 - (1 - U.getY(i)) * FH / TH_);
     front.setAttribute('color', new THREE.BufferAttribute(new Float32Array(U.count * 3).fill(1), 3));
@@ -155,9 +156,9 @@ export function create(ctx) {
   function pose(p, q, dt) {
     const h = p.inst.h, st = S ? S.stage : null, wild = st === 'fall' || st === 'brake', on = wild && S.t > q.late ? 1 : st === 'hush' && S.t < 0.5 ? 0.8 : 0, w = on > q.k ? 6.2 : 3.4;
     for (let t = dt; t > 1e-5; t -= 1 / 60) { const e = Math.min(t, 1 / 60); q.vk += ((on - q.k) * w * w - 2 * w * q.vk) * e; q.k = clamp(q.k + q.vk * e, 0, 1.02); }
-    const up = !q.shy && ((st === 'warn' && S.t > q.lookIn) || (st === 'hush' && S.t > 1 && S.t < 2.1)) ? 1 : 0; q.look += (up - q.look) * (1 - Math.exp(-dt * (up ? 7 : 4)));
+    const up = !q.shy && ((st === 'warn' && S.t > q.lookIn) || (st === 'hush' && S.t > 1 && S.t < 2.1)) ? 1 : 0; q.look += (up - q.look) * (1 - Math.exp(-dt * (up ? 6.3 : 4)));
     q.fl += ((st === 'fall' && S.t > 0.12 ? 1 : 0) - q.fl) * (1 - Math.exp(-dt * (st === 'fall' ? 2.2 : 12)));
-    const k = clamp(q.k, 0, 1), sl = slam.x, fl = q.fl; if (k + q.look + fl + Math.abs(sl) < 0.004) { q.k = q.look = q.fl = 0; return; }
+    const k = clamp(q.k, 0, 1), sl = slam.x, fl = q.fl; if (k + q.look + fl + Math.abs(sl) < 0.004 && !(q.lag > 0.04)) { q.k = q.look = q.fl = 0; return; }
     const legs = h.legL && h.legR && p.inst.gait !== 'custom', js = [h.head, h.torso, h.armL.shoulder, h.armL.elbow, h.armR.shoulder, h.armR.elbow]; if (legs) js.push(h.legL.hip, h.legR.hip, h.legL.knee, h.legR.knee, h.legL.foot, h.legR.foot); if (h.swing) js.push(h.swing);
     q.saved = js.map((j) => [j, j.rotation.x, j.rotation.y, j.rotation.z]); q.y = h.hips ? h.hips.position.y : null;
     const mix = (j, ax, val, c) => { j.rotation[ax] += (val - j.rotation[ax]) * c; }, T = clock, tr1 = Math.sin(T * 41 + q.ph) * 0.018 * k * (q.cold ? 0.15 : 1), slow = Math.sin(T * 2.3 + q.ph), low = q.style === 'low' ? k : 0;
@@ -183,6 +184,14 @@ export function create(ctx) {
       else if (q.style === 'low') { mix(a.shoulder, 'x', -2.0 + i, k); mix(a.shoulder, 'z', -sd * 0.2, k); mix(a.shoulder, 'y', 0, k); mix(a.elbow, 'x', -1.85, tuck); mix(a.elbow, 'z', -sd * 0.6, k); } // over the head
       else if (q.style === 'rail') { mix(a.elbow, 'x', -2.05 + i, tuck); mix(a.shoulder, 'x', (p.spot === 1 ? -0.45 : -1.0) + i, k * k); mix(a.shoulder, 'z', -sd * 0.28, k); mix(a.shoulder, 'y', 0, k); mix(a.elbow, 'z', -sd * 0.35, k); } // the other at the throat
       else { mix(a.elbow, 'x', -2.15 + 1.75 * out + i, tuck); mix(a.shoulder, 'x', -2.72 + i * 1.6, k * k); mix(a.shoulder, 'z', -sd * 0.1, k); mix(a.shoulder, 'y', 0, k); } // folded on the way up: no arm sweeps through the wall or the phone
+    }
+    tame(p, q, h, dt);
+  }
+  /** Hands stay under the ceiling, and nothing whips: an arm turns no faster than an arm can, whatever it was doing before the cable went. */
+  function tame(p, q, h, dt) {
+    q.lag = 0; for (const a of [h.armL, h.armR]) {
+      for (let i = 0; i < 4; i++) { const over = a.hand.localToWorld(v.set(0, -0.13, 0)).y - 2.33; if (over <= 0) break; a.elbow.rotation.x -= Math.min(0.5, over * 5 + 0.05); }
+      for (const j of [a.shoulder, a.elbow]) { const m = q.last || (q.last = new Map()), l = m.get(j); if (l && clock - l.at < 0.05) { WQ.copy(j.quaternion); j.quaternion.copy(l.q).rotateTowards(WQ, Math.max(1 / 60, dt) * 7.5); q.lag = Math.max(q.lag, j.quaternion.angleTo(WQ)); } if (l) { l.q.copy(j.quaternion); l.at = clock; } else m.set(j, { q: j.quaternion.clone(), at: clock }); }
     }
   }
   /** Start of the next frame: every joint back where the others left it. */

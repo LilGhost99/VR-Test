@@ -1,0 +1,7 @@
+CAB(['nurse','worker','old-man','recien-casada']);const g=DBG.game;const P=g.passengers[2],e=P.inst.object.position;HEAD(0,1.62,.1,Math.atan2(-e.x,-(e.z-.1)),-.05);HAND('left',-.3,1.0,.1);HAND('right',.3,1.0,.1);DBG.crew.talk.ask(P);return [g.state,P.crew.id]
+---
+await new Promise(r=>setTimeout(r,1500));return DBG.crew.asking
+---
+const w0=XD.quaternion.clone?XD.quaternion.clone():null;const P=DBG.game.passengers[2],e=P.inst.object.position,y=Math.atan2(-e.x,-(e.z-.1));for(let i=0;i<14;i++){HEAD(0,1.62,.1,y,-.05+(i%2?.16:-.16));await new Promise(r=>setTimeout(r,260))}return [DBG.crew.asking,DBG.crew.talk.log.at(-1)]
+---
+await new Promise(r=>setTimeout(r,1600));return DBG.crew.log.at(-1)

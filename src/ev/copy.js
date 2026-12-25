@@ -173,6 +173,7 @@ export function create(ctx) {
     const raw = js.map((j) => [j.rotation.x, j.rotation.y, j.rotation.z]);
     if (a.raw && raw.some((r, i) => r.some((n, c) => Math.abs(n - a.raw[i][c]) > dt * 8))) { a.from = a.shown; a.soft = 0; }
     if (a.from) { a.soft += dt / 0.32; const e = ease(a.soft); js.forEach((j, i) => { const f = a.from[i]; j.rotation.set(f[0] + (raw[i][0] - f[0]) * e, f[1] + (raw[i][1] - f[1]) * e, f[2] + (raw[i][2] - f[2]) * e); }); if (a.soft >= 1) a.from = null; }
+    for (const j of js.slice(2, 6)) { const m = a.arm || (a.arm = new Map()), l = m.get(j), q = j.quaternion.clone(); if (l) { j.quaternion.copy(l).rotateTowards(q, Math.max(dt, 1 / 60) * 7.5); l.copy(j.quaternion); } else m.set(j, q); } // (no arm is faster than that)
     a.raw = raw; a.shown = js.map((j) => [j.rotation.x, j.rotation.y, j.rotation.z]);
   }
   function act(a, who, dt, h, o, oth) {
