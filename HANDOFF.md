@@ -126,6 +126,7 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Known and old: in tools/copy.py a gesturing hand now and then goes 5-10 cm into the edge of an open door (also before this change).
 29. [DONE, untested on a real phone / headset] The mimic (`imitador`) is gone everywhere: on a phone you hardly move, so nobody could tell it (Josh asked for it). Mentions of it above are history. The upside-down hall stays for others.
    - A conversation slows the lift (`game.talkPace`, `talk.busy`): it does not arrive before you answered (or let it pass) and heard the reply. No small talk on a ride with an event due (`events.dueRide`); an impostor does not attack in the middle of a question. Test: tools/talk.py.
+30. [DONE, untested on a real phone / headset] Night 7 could not be won: the mirror switched the fuse box off (they used to hang in the same place), so a blown fuse could not be changed and you died in the dark. The box now hangs under the mirror and nobody hides it. tools/events.py checks it with the real nights (the old test forced the fuse alone and never saw it): test props with everything a night has, not one at a time.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

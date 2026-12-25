@@ -415,7 +415,7 @@ export function create(ctx) {
     end() { gone(); freeExtra(); ev.stage = null; ev.clean = false; if (game.state === 'descending') game.cabin(1); ctx.hush(); },
     reset(yes) {
       gone(); freeExtra(); for (const d of folk.values()) drop(d); folk.clear(); for (const s of stand.values()) unstand(s); smallList = null; pending = []; nImp = 0; winkT = 0; wink = 1; stats.passes = stats.calls = 0; since = 99; lastT = seenAt = -9; t = 0; ev.stage = null;
-      on = !!yes; hang.visible = on; { const f = root.getObjectByName('fuse box'); if (f) f.visible = !on; } /* (they hang in the same place) */ for (const q of hits) q.set(0, 0, 0); nHits = 0; if (on) { const r = makeRng((game.seed ^ 0x5d17) >>> 0); for (let i = 0; i < 4; i++) r(); filth(r); upload(); }
+      on = !!yes; hang.visible = on; for (const q of hits) q.set(0, 0, 0); nHits = 0; if (on) { const r = makeRng((game.seed ^ 0x5d17) >>> 0); for (let i = 0; i < 4; i++) r(); filth(r); upload(); }
     },
     frame(dt) {
       if (!on) return; t += dt; shown = t - seenAt < 0.1 ? shown + dt : 0; people(dt); placeYou(dt); player().live(dt);

@@ -170,7 +170,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   hatchAt.add(lurker);
 
   // ---- fuse box: back wall ----
-  const fuseAt = new THREE.Group(); fuseAt.position.set(0, 1.42, 1.0); fuseAt.rotation.y = Math.PI; fuseAt.name = 'fuse box'; root.add(fuseAt); fuseAt.add(propMesh([[[0.4, 0.46, CABIN.back - 1], 0x4a4f45, 0, 0, -(CABIN.back - 1) / 2 - 0.001], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, 0.235, -(CABIN.back - 1) / 2], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, -0.235, -(CABIN.back - 1) / 2], [[0.09, 0.76, 0.06], 0x3e4239, 0, 0.62, -(CABIN.back - 1) + 0.03]])); // local +Z = into the cabin
+  const fuseAt = new THREE.Group(); fuseAt.position.set(0, 1.29, 1.0); /* under the mirror: night 7 has both */ fuseAt.rotation.y = Math.PI; fuseAt.name = 'fuse box'; root.add(fuseAt); fuseAt.add(propMesh([[[0.4, 0.46, CABIN.back - 1], 0x4a4f45, 0, 0, -(CABIN.back - 1) / 2 - 0.001], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, 0.235, -(CABIN.back - 1) / 2], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, -0.235, -(CABIN.back - 1) / 2], [[0.09, 0.12, 0.06], 0x3e4239, 0, 0.29, -(CABIN.back - 1) + 0.03]])); // local +Z = into the cabin
   const glowM = mat({ vertexColors: true, emissive: 0x000000 });
   const fuseBox = build([['#3f4539', 0.34, 0.26, 0.03, 0, 0, 0.016], ['#565b4f', 0.36, 0.02, 0.07, 0, 0.13, 0.035], ['#565b4f', 0.36, 0.02, 0.07, 0, -0.13, 0.035], ['#565b4f', 0.02, 0.26, 0.07, -0.17, 0, 0.035], ['#565b4f', 0.02, 0.26, 0.07, 0.17, 0, 0.035],
     ['#1a1b16', 0.29, 0.075, 0.012, 0, 0.055, 0.034], ...[-0.09, 0, 0.09].flatMap((x) => [['#9a7a3a', 0.05, 0.012, 0.03, x, 0.087, 0.045], ['#9a7a3a', 0.05, 0.012, 0.03, x, 0.023, 0.045]]), ['#8a5a1e', 0.2, 0.05, 0.004, 0, -0.03, 0.034], ['#26281f', 0.2, 0.02, 0.03, 0, -0.105, 0.045]], glowM);
@@ -274,7 +274,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       const on = !!fuse.stage, s = fuse.slot; for (let i = 0; i < 3; i++) { good[i].position.copy(slotAt(i)); good[i].visible = !(on && i === s); }
       burnt.visible = on && (fuse.stage === 'burnt' || (fuse.fall > 0 && fuse.fall < 0.6)); burnt.position.copy(slotAt(s)); if (fuse.fall > 0) { burnt.position.z += fuse.fall * 0.25; burnt.position.y -= 4.9 * fuse.fall * fuse.fall; burnt.rotation.x = fuse.fall * 7; } else burnt.rotation.x = 0;
       for (let i = 0; i < 2; i++) { if (!(on && fuse.on === i)) spare[i].position.copy(clipAt(i)); else if (fuse.stage === 'done') spare[i].position.copy(slotAt(s)); }
-      const lit = on && fuse.stage !== 'done', b = lit && Math.sin(fuse.t * 9) > -0.2; lampM.color.setHex(b ? 0xff5a30 : lit ? 0x5a1a10 : 0x1d3a16); glowM.emissive.setHex(lit ? 0x4a2418 : 0x000000);
+      const lit = on && fuse.stage !== 'done', b = lit && Math.sin(fuse.t * 9) > -0.2; lampM.color.setHex(b ? 0xff5a30 : lit ? 0x5a1a10 : 0x1d3a16); glowM.emissive.setHex(lit ? 0x38200f : 0x000000);
     },
     end() { if (game.power < 1 && !game.outage) game.setPower(1); fuse.stage = null; fuse.on = null; fuse.fall = 0; fuse.pose(); },
   };
