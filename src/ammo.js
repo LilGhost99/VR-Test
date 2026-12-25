@@ -1,5 +1,6 @@
 // Loose rounds: the ones standing in the supply box, the one between the player's fingers, and the spent cases that
 // drop out of the cylinder and stay on the cabin floor for the rest of the run.
+import { GROW } from './room.js';
 import * as THREE from 'three';
 import { Posed } from './lowpoly.js';
 import { gunMaterial, livePart, spentPart, buildRound } from './gun.js';
@@ -48,8 +49,8 @@ export function createAmmo({ box, floor, at }) {
         if (c.rest && !force) continue;
         if (!c.rest) {
           c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.r.x += c.s * dt; c.yaw += c.s * 0.3 * dt;
-          if (Math.abs(c.p.x) > 0.95) { c.p.x = Math.sign(c.p.x) * 0.95; c.v.x *= -0.4; }
-          if (c.p.z > 0.95 || c.p.z < -0.93) { c.p.z = Math.max(-0.93, Math.min(0.95, c.p.z)); c.v.z *= -0.4; }
+          if (Math.abs(c.p.x) > 0.95 + GROW) { c.p.x = Math.sign(c.p.x) * (0.95 + GROW); c.v.x *= -0.4; }
+          if (c.p.z > 0.95 + GROW || c.p.z < -0.93) { c.p.z = Math.max(-0.93, Math.min(0.95 + GROW, c.p.z)); c.v.z *= -0.4; }
           if (c.p.y < 0.0068) {
             c.p.y = 0.0068; const hit = -c.v.y; c.bounce++;
             if (hit > 0.3) sfx.brass(v.copy(c.p), Math.min(1, hit / 3));

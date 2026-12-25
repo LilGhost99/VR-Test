@@ -1,6 +1,7 @@
 // Player hands: one skinned low-poly hand per controller (one mesh, one pixel atlas = one draw call), posed from the
 // buttons or from what it holds. With Quest hand tracking the same mesh is driven by the tracked joints.
 // Exposes fingertip positions for poking buttons and palm / knuckle positions for touching things.
+import { GROW } from './room.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
 import { look, handLook } from './look.js';
@@ -408,7 +409,7 @@ const _off = new THREE.Vector3();
 
 // ---------------------------------------------------------------- hands stay on this side of the walls
 // The cabin's inner faces. The real hand can go anywhere; the one you see stops at the surface and slides along it.
-const ROOM = { x: 0.985, back: 0.985, wall: -0.968, door: -1.036, outer: -1.115, post: 0.49, top: 2.08, ceil: 2.385 };
+const ROOM = { x: 0.985 + GROW, back: 0.985 + GROW, wall: -0.968, door: -1.036, outer: -1.115, post: 0.49, top: 2.08, ceil: 2.385 };
 /** Push point p (radius r) out of the walls. gap: half the width the doors leave open; out: that hand is already through the doorway. */
 function keepIn(p, r, gap, out, add) {
   let x = 0, y = 0, z = 0;

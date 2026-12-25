@@ -15,6 +15,7 @@
 // the cabin is black, where there is room (spot()), never in a wall or a person.
 // Everything it does is a script drawn from the entry's seed (plan()); K = tuning. Hooks: p.crew.cower (crew.js, main.js) = where a
 // passenger backs off to and what they stare at; attack(..., body) / attackFrom take an instance as the body.
+import { GROW } from '../room.js';
 import * as THREE from 'three';
 import { makeRng } from '../psx.js';
 import { tr } from '../platform.js';
@@ -59,7 +60,7 @@ export function create(ctx) {
   /** Half of what you see sideways / upwards. */
   const wide = () => (vr() ? 0.8 : Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect)), high = () => (vr() ? 0.75 : camera.fov * RAD / 2);
   /** A place behind you: side -1 / +1 = which ear, d = how far, up = from the ears. */
-  const rear = (side, d, up = 0, out = V()) => out.set(eye.x + side * (0.12 + 0.35 * d), eye.y + up, clamp(eye.z + d, eye.z + 0.12, 1.02));
+  const rear = (side, d, up = 0, out = V()) => out.set(eye.x + side * (0.12 + 0.35 * d), eye.y + up, clamp(eye.z + d, eye.z + 0.12, 1.02 + GROW));
 
   // ---------------------------------------------------------------- what it does, and when: one evening's script
   function plan() {
@@ -95,7 +96,7 @@ export function create(ctx) {
   }
   function roomy() {
     const r = reach; let ok = true;
-    for (const k of [1, 0.4]) { place(k); r.root = (r.root || V()).copy(r.at).addScaledVector(r.dir, -0.17); for (const p of [r.at, r.tip, r.root]) { if (Math.abs(p.x) > 0.93 || p.z < -0.9 || p.z > 0.95 || p.y > 2.32) ok = false; for (const q of game.passengers) if (Math.hypot(q.x - p.x, q.z - p.z) < 0.48 && p.y < 2) ok = false; } }
+    for (const k of [1, 0.4]) { place(k); r.root = (r.root || V()).copy(r.at).addScaledVector(r.dir, -0.17); for (const p of [r.at, r.tip, r.root]) { if (Math.abs(p.x) > 0.93 + GROW || p.z < -0.9 || p.z > 0.95 + GROW || p.y > 2.32) ok = false; for (const q of game.passengers) if (Math.hypot(q.x - p.x, q.z - p.z) < 0.48 && p.y < 2) ok = false; } }
     place(r.k); return ok;
   }
   function moveFingers(dt) {
@@ -112,8 +113,8 @@ export function create(ctx) {
   /** Next to `a` (a direction, radians like yaw): as close as there is room for, clear of walls, people and bodies. */
   function spot(a) {
     let best = null;
-    for (const off of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.2, -2.2, 2.7, -2.7, 3.1]) for (const d of [0.68, 0.6, 0.54, 0.49, 0.76]) {
-      const x = eye.x + Math.sin(a + off) * d, z = eye.z - Math.cos(a + off) * d; if (Math.abs(x) > 0.76 || z > 0.8 || z < -0.75) continue;
+    for (const off of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.2, -2.2, 2.7, -2.7, 3.1]) for (const d of [0.68, 0.62, 0.76]) {
+      const x = eye.x + Math.sin(a + off) * d, z = eye.z - Math.cos(a + off) * d; if (Math.abs(x) > 0.76 + GROW || z > 0.8 + GROW || z < -0.75) continue;
       let s = -Math.abs(off) * 0.6 - Math.abs(d - 0.66) * 1.5;
       for (const q of game.passengers) if (q.state !== 'leaving' || q.z > -1.2) s -= 9 * Math.max(0, 0.52 - Math.hypot(q.x - x, q.z - z));
       for (const b of game.bodies) if (b.rd && !b.out) { const c = b.rd.center(); s -= 2 * Math.max(0, 0.35 - Math.hypot(c.x - x, c.z - z)); }
@@ -137,7 +138,7 @@ export function create(ctx) {
       const c = p.crew.cower || (p.crew.cower = { at: seen, wait: rng() * 1.6 + 0.3 }); c.wait -= game.dtLast || 0;
       const sx = p.x < 0 ? -1 : 1, back = p.z > 0.3; c.yaw = Math.atan2(seen.x - p.x, seen.z - p.z);
       if (c.wait > 0) { if (c.x == null) { c.x = p.x; c.z = p.z; } continue; } // the head first, then the feet
-      const tx = sx * (back ? 0.78 : 0.7), tz = back ? 0.8 : -0.3, k = Math.min(1, (game.dtLast || 0) * 0.9); c.x += (tx - c.x) * k; c.z += (tz - c.z) * k;
+      const tx = sx * (back ? 0.78 : 0.7) + sx * GROW, tz = back ? 0.8 + GROW : -0.3, k = Math.min(1, (game.dtLast || 0) * 0.9); c.x += (tx - c.x) * k; c.z += (tz - c.z) * k;
     }
   }
 
@@ -252,7 +253,7 @@ export function create(ctx) {
   function mirror(dt) {
     const g = kit().glass, on = st === 'watch' && over <= 0.05 && kit().fig.alpha <= 0, u = clock / dur;
     const want = on ? 0.62 * ease((u - 0.26) / 0.3) * (blink > 0 ? 0.35 : 1) * (0.86 + 0.14 * Math.sin(T * 0.8)) : 0; refl += (want - refl) * Math.min(1, dt * (on ? 2.6 : 9)); g.alpha = refl < 0.01 && !on ? 0 : refl;
-    if (g.alpha > 0) g.place(eye, clamp(Math.max(0.86 - 0.3 * near, eye.z + 0.2), 0.3, 0.95), reflX + Math.sin(T * 0.6) * 0.012, 2.2 + Math.sin(T * 1.9) * 0.008);
+    if (g.alpha > 0) g.place(eye, clamp(Math.max(0.86 - 0.3 * near, eye.z + 0.2), 0.3, 0.95 + GROW), reflX + Math.sin(T * 0.6) * 0.012, 2.2 + Math.sin(T * 1.9) * 0.008);
   }
   return K_;
 }

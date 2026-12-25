@@ -11,6 +11,8 @@
 // Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
 // The debug page (tools) plays without events unless it asks: game.eventsOn = true (see tools/events.py).
+import { CABIN } from './room.js';
+import { propMesh } from './style/wear.js';
 import { how, tr } from './platform.js';
 import { createChain, LEN } from './chain.js';
 import * as THREE from 'three';
@@ -59,30 +61,19 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   const hush = () => { plate.visible = false; };
 
   // ================================================================ the doors jam
-  // pale fingers hooked round the edge of the left panel: it is trying to get them open
-  const fingers = (() => {
-    const tex = canvasTex(8, 8, (g) => { g.fillStyle = '#9a9478'; g.fillRect(0, 0, 8, 8); g.fillStyle = '#b8b296'; g.fillRect(0, 0, 8, 2); g.fillStyle = '#6e5a46'; g.fillRect(0, 5, 8, 1); g.fillStyle = '#3a1512'; g.fillRect(6, 0, 2, 8); });
-    const g = new THREE.Group(), m = mat({ map: tex });
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    for (let i = 0; i < 4; i++) { // round the edge and onto the inside of the panel
-      const a = new THREE.Mesh(geo, m), b = new THREE.Mesh(geo, m), y = -i * 0.034, L = [0.05, 0.062, 0.058, 0.044][i];
-      a.scale.set(0.02, 0.022, 0.075); a.position.set(0.012, y, 0); b.scale.set(L, 0.021, 0.018); b.position.set(-L / 2 + 0.02, y - 0.002, 0.034); b.rotation.z = 0.08 * (i - 1.5);
-      g.add(a, b);
-    }
-    g.visible = false; return g;
-  })();
+  // what is outside takes hold of the edges with its own hands: contact.js, while game.prying says where the edges are
+  const HALF = 0.285, edges = () => ({ l: elev.doorL.position.x + HALF, r: elev.doorR.position.x - HALF }); // (half a panel)
   const door = {
     when: 'stop', jam: null,
     ok: (e, i) => i >= 2 && e.kind === 'monster',
     ready: () => game.state === 'closing' && game.doorT <= 0.42 && game.visitor && game.visitor.phase === 'rejected' && game.visitor.def.kind === 'monster',
     begin() {
-      door.jam = JAM.at; door.t = 0; door.near = 0; door.hits = 0; door.squeal = 0; door.last = {}; door.warned = 0;
-      elev.doorL.add(fingers); fingers.position.set((0.55 + 0.02) / 2, 1.32, 0); fingers.visible = false;
+      door.jam = JAM.at; door.t = 0; door.at = 0; door.near = 0; door.hits = 0; door.squeal = 0; door.last = {}; door.warned = 0;
       sfx.jam(v.set(0, 1.4, -1)); haptics.play('jam'); game.doorShake = 0.3;
       say(vr() ? 'PUSH THE DOORS SHUT' : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH', 'NO SUELTES CERRAR'), v.set(0, 0.8, -0.93));
     },
     /** A bullet through the gap: it lets go for a moment, and the gap is easier to close. */
-    shot(k) { if (door.jam == null) return; door.jam = Math.max(0.02, door.jam - 0.13 * k); door.near = Math.max(0, door.near - 3 * k); door.t -= 3 * k; fingers.visible = false; game.doorShake = 0.3; },
+    shot(k) { if (door.jam == null) return; door.jam = Math.max(0.02, door.jam - 0.13 * k); door.near = Math.max(0, door.near - 3 * k); door.t -= 3 * k; game.doorShake = 0.3; },
     /** How hard the player pushes this frame, in door widths per second. */
     force(dt) {
       let f = 0; door.hand = null;
@@ -106,20 +97,20 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       door.jam = Math.max(0, Math.min(0.42, j));
       door.squeal -= dt; if (f > 0.04 && door.squeal <= 0) { door.squeal = 0.2 + Math.random() * 0.15; sfx.strain(v.set(0, 1.4, -1)); haptics.play('strain', door.hand || 'both'); }
       if (vis.contact || vis.touching) door.near += dt;
-      fingers.visible = door.near > 0.8 && door.jam > 0.05; if (fingers.visible) fingers.position.y = 1.32 + Math.sin(door.t * 7) * 0.008;
+      door.at = vis.inst.object.position.z > -2.1 && !vis.hurt ? (door.at || 0) + dt : 0; game.prying = door.at > 0.5 || door.near > 0.15 ? edges() : null; if (game.contact && game.contact.prying) game.doorShake = Math.max(game.doorShake || 0, 0.04);
       const left = Math.min(JAM.reach - door.near, JAM.limit - door.t) + (game.night < 3 ? 4 : 0);
       if (left < 4 && door.warned === 0) { door.warned = 1; game.flicker(0.35, 0.8); audio.heartbeat(0.7); }
       if (left < 2 && door.warned === 1) { door.warned = 2; game.flicker(0.35, 0.8); }
-      if (left <= 0) { hush(); door.jam = null; fingers.visible = false; game.doorTarget = 1; game.jumpscare(); return true; }
+      if (left <= 0) { hush(); door.jam = null; game.prying = null; game.doorTarget = 1; game.jumpscare(); return true; }
       if (door.jam <= 0.012) {
-        const bit = fingers.visible || door.near > 0.8; fingers.visible = false; sfx.shut(v.set(0, 1.3, -1)); haptics.play('shutHard'); game.doorShake = 0.35;
+        const bit = !!game.prying || door.near > 0.8; game.prying = null; sfx.shut(v.set(0, 1.3, -1)); haptics.play('shutHard'); game.doorShake = 0.35;
         if (bit) { sfx.crunch(v.set(0, 1.3, -1.05)); elev.glass.spatter('blood', -0.12, 1.32, 0.09, 22); elev.glass.run('blood', -0.12, 1.3, 0.07, 3); }
         game.stateT = 1.4; // one more look at it through the glass, then down
         return true;
       }
       return false;
     },
-    end() { door.jam = null; fingers.visible = false; fingers.removeFromParent(); },
+    end() { door.jam = null; game.prying = null; },
   };
 
   // ================================================================ props (in the cabin from the night that uses them)
@@ -179,7 +170,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   hatchAt.add(lurker);
 
   // ---- fuse box: back wall ----
-  const fuseAt = new THREE.Group(); fuseAt.position.set(0, 1.42, 1.0); fuseAt.rotation.y = Math.PI; root.add(fuseAt); // local +Z = into the cabin
+  const fuseAt = new THREE.Group(); fuseAt.position.set(0, 1.42, 1.0); fuseAt.rotation.y = Math.PI; fuseAt.name = 'fuse box'; root.add(fuseAt); fuseAt.add(propMesh([[[0.4, 0.46, CABIN.back - 1], 0x4a4f45, 0, 0, -(CABIN.back - 1) / 2 - 0.001], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, 0.235, -(CABIN.back - 1) / 2], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, -0.235, -(CABIN.back - 1) / 2], [[0.09, 0.76, 0.06], 0x3e4239, 0, 0.62, -(CABIN.back - 1) + 0.03]])); // local +Z = into the cabin
   const glowM = mat({ vertexColors: true, emissive: 0x000000 });
   const fuseBox = build([['#3f4539', 0.34, 0.26, 0.03, 0, 0, 0.016], ['#565b4f', 0.36, 0.02, 0.07, 0, 0.13, 0.035], ['#565b4f', 0.36, 0.02, 0.07, 0, -0.13, 0.035], ['#565b4f', 0.02, 0.26, 0.07, -0.17, 0, 0.035], ['#565b4f', 0.02, 0.26, 0.07, 0.17, 0, 0.035],
     ['#1a1b16', 0.29, 0.075, 0.012, 0, 0.055, 0.034], ...[-0.09, 0, 0.09].flatMap((x) => [['#9a7a3a', 0.05, 0.012, 0.03, x, 0.087, 0.045], ['#9a7a3a', 0.05, 0.012, 0.03, x, 0.023, 0.045]]), ['#8a5a1e', 0.2, 0.05, 0.004, 0, -0.03, 0.034], ['#26281f', 0.2, 0.02, 0.03, 0, -0.105, 0.045]], glowM);
@@ -297,7 +288,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   //   frame(dt)  every frame, whether it is going on or not (keep it nearly free)
   //   robot()    tests: do what a sensible player would do now
   const ctx = {
-    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, links, fingers,
+    game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, links, edges,
     get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
   };
   const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable };

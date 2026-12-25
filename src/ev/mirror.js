@@ -20,6 +20,7 @@
 //             you: your own shape stops copying you and comes up to the glass
 //             turn: everybody in there turns to look at you; nobody out here does
 //             Never harmful. A bullet cracks the glass (up to 6, always works) and cuts the scare short.
+import { GROW } from '../room.js';
 import { makePlayer } from '../player.js';
 import { look } from '../look.js';
 import * as THREE from 'three';
@@ -55,7 +56,7 @@ export function create(ctx) {
   };
 
   // ---------------------------------------------------------------- the thing on the wall
-  const hang = new THREE.Group(); hang.rotation.order = 'YXZ'; hang.position.set(0, FOOT, 0.985); hang.rotation.set(TILT, Math.PI, 0); hang.visible = false; root.add(hang); // local +Z = out of the glass, +Y up along it
+  const hang = new THREE.Group(); hang.rotation.order = 'YXZ'; hang.position.set(0, FOOT, 0.985 + GROW); hang.rotation.set(TILT, Math.PI, 0); hang.visible = false; root.add(hang); // local +Z = out of the glass, +Y up along it
   const T = 0.028, frame = build([
     ['#2b2e26', W + 0.02, H + 0.02, 0.012, 0, H / 2, -0.012],
     ['#6b5638', W + 2 * T, T, 0.034, 0, -T / 2, 0.003], ['#7a6442', W + 2 * T, T, 0.034, 0, H + T / 2, 0.003], ['#6b5638', T, H, 0.034, -W / 2 - T / 2, H / 2, 0.003], ['#5d4a30', T, H, 0.034, W / 2 + T / 2, H / 2, 0.003],
@@ -158,7 +159,7 @@ export function create(ctx) {
     if (pending.length && winkT <= 0) winkT = shown < 0.4 ? 0.34 : 0.21; // (nobody is looking: no show)
     if (winkT > 0) { const was = winkT; winkT -= dt; if (was > 0.2 && winkT <= 0.2) { for (const d of pending) d.live = d.want; pending = []; } wink = winkT <= 0 ? 1 : winkT > 0.2 ? smooth(0.2, 0.34, winkT) : 1 - smooth(0, 0.2, winkT) * 0.98; if (winkT > 0.2 && was <= 0.21) wink = 1; } else wink = 1;
     // nobody's head goes through the lower edge: a little less room at the back, under the mirror
-    for (const p of game.passengers) { if (p.state === 'leaving') continue; const lim = 0.84 - 0.09 * (1 - smooth(0.5, 0.7, Math.abs(p.x))); if (p.z > lim) { p.z = lim; if (!p.inst.ownsTransform) p.inst.object.position.z = lim; } }
+    for (const p of game.passengers) { if (p.state === 'leaving') continue; const lim = 0.84 + GROW - 0.09 * (1 - smooth(0.5, 0.7, Math.abs(p.x))); if (p.z > lim) { p.z = lim; if (!p.inst.ownsTransform) p.inst.object.position.z = lim; } }
   }
 
   // ---------------------------------------------------------------- the reflection
@@ -193,11 +194,11 @@ export function create(ctx) {
   /** Every little texture of a person on one canvas, with a white corner for what has none. Returns the place of each. */
   function atlasOf(L, face) {
     const at = new Map(), c = document.createElement('canvas'); c.width = AW; c.height = AH; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); at.set(null, [1, 1, 2, 2]);
-    const maps = [...new Set(L.filter((m) => m !== face && fits(m)).map((m) => m.material.map).filter(Boolean))].sort((a, b) => b.image.height - a.image.height); let x = 4, y = 0, row = 0;
-    for (const m of maps) { const { width: w, height: h } = m.image; if (x + w > AW) { x = 0; y += Math.max(4, row); row = 0; } if (y + h > AH) continue; g.drawImage(m.image, x, y); at.set(m, [x, y, w, h]); x += w; row = Math.max(row, h); }
+    const maps = [...new Set(L.filter((m) => m !== face && fits(m)).map((m) => m.material.map).filter(Boolean))].sort((a, b) => b.image.height / (b.userData.fine || 1) - a.image.height / (a.userData.fine || 1)); let x = 4, y = 0, row = 0;
+    for (const m of maps) { const k = m.userData.fine || 1, w = m.image.width / k, h = m.image.height / k; if (x + w > AW) { x = 0; y += Math.max(4, row); row = 0; } if (y + h > AH) continue; g.drawImage(m.image, x, y, w, h); at.set(m, [x, y, w, h]); x += w; row = Math.max(row, h); }
     const tex = finishTex(new THREE.CanvasTexture(c)); tex.userData.at = at; return tex;
   }
-  const fits = (m) => { const a = m.material, t = a.map; if (!a.isMeshLambertMaterial || a.transparent || a.alphaTest || a.emissiveMap || (a.emissive && a.emissive.getHex())) return false; if (!t) return true; if (!t.image || t.image.width > 64 || t.image.height > 64 || t.repeat.x !== 1 || t.repeat.y !== 1) return false; const uv = m.geometry.attributes.uv; if (!uv) return false; for (let i = 0; i < uv.count; i++) if (uv.getX(i) < -0.1 || uv.getX(i) > 1.1 || uv.getY(i) < -0.1 || uv.getY(i) > 1.1) return false; return true; };
+  const fits = (m) => { const a = m.material, t = a.map; if (!a.isMeshLambertMaterial || a.transparent || a.alphaTest || a.emissiveMap || (a.emissive && a.emissive.getHex())) return false; if (!t) return true; if (!t.image || t.image.width > 64 * (t.userData.fine || 1) || t.image.height > 64 * (t.userData.fine || 1) || t.repeat.x !== 1 || t.repeat.y !== 1) return false; const uv = m.geometry.attributes.uv; if (!uv) return false; for (let i = 0; i < uv.count; i++) if (uv.getX(i) < -0.1 || uv.getX(i) > 1.1 || uv.getY(i) < -0.1 || uv.getY(i) > 1.1) return false; return true; };
   function standIn(o, face) {
     const L = pieces(o); let s = stand.get(o); if (s && s.L.length === L.length && L.every((m, i) => m === s.L[i] && m.geometry === s.G[i])) return s;
     if (s) unstand(s);
@@ -414,7 +415,7 @@ export function create(ctx) {
     end() { gone(); freeExtra(); ev.stage = null; ev.clean = false; if (game.state === 'descending') game.cabin(1); ctx.hush(); },
     reset(yes) {
       gone(); freeExtra(); for (const d of folk.values()) drop(d); folk.clear(); for (const s of stand.values()) unstand(s); smallList = null; pending = []; nImp = 0; winkT = 0; wink = 1; stats.passes = stats.calls = 0; since = 99; lastT = seenAt = -9; t = 0; ev.stage = null;
-      on = !!yes; hang.visible = on; for (const q of hits) q.set(0, 0, 0); nHits = 0; if (on) { const r = makeRng((game.seed ^ 0x5d17) >>> 0); for (let i = 0; i < 4; i++) r(); filth(r); upload(); }
+      on = !!yes; hang.visible = on; { const f = root.getObjectByName('fuse box'); if (f) f.visible = !on; } /* (they hang in the same place) */ for (const q of hits) q.set(0, 0, 0); nHits = 0; if (on) { const r = makeRng((game.seed ^ 0x5d17) >>> 0); for (let i = 0; i < 4; i++) r(); filth(r); upload(); }
     },
     frame(dt) {
       if (!on) return; t += dt; shown = t - seenAt < 0.1 ? shown + dt : 0; people(dt); placeYou(dt); player().live(dt);

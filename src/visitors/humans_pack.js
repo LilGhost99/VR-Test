@@ -3,6 +3,7 @@
 // Style: matte, desaturated, hand-painted pixel blocks (no pure black/white, no smooth gradients).
 import { human } from './registry.js';
 import { faceLife } from './kit.js';
+import { reachTo } from '../acting.js';
 import { propMesh } from '../style/wear.js';
 import { PAL } from '../psx.js';
 
@@ -278,7 +279,9 @@ human({
       faceOpts: { age: 0.5, beard: 'stubble', brow: 'flat', cheek: 0, nose: 'wide', jaw: 'round', ears: 'mid', curl: 1, tired: true } };
     const h = ctx.makeHumanoid(o);
     const T = ctx.THREE, glass = 0x4a5a34;
-    h.holdInHand('L', thing('bottle', propMesh([[new T.CylinderGeometry(0.031, 0.031, 0.13, 8), glass, 0, -0.055, 0], [new T.CylinderGeometry(0.012, 0.031, 0.04, 8), glass, 0, 0.03, 0], [new T.CylinderGeometry(0.012, 0.012, 0.055, 6), glass, 0, 0.077, 0], [new T.CylinderGeometry(0.0325, 0.0325, 0.06, 8), 0xa89a76, 0, -0.06, 0], [new T.CylinderGeometry(0.0335, 0.0335, 0.014, 8), 0x7a3a34, 0, -0.045, 0]])));
+    // a bottle stands across the fist, its neck on the side of the thumb: with the forearm up it is upright
+    const bottle = thing('bottle', propMesh([[new T.CylinderGeometry(0.03, 0.03, 0.15, 9), glass, 0, -0.03, 0], [new T.CylinderGeometry(0.0125, 0.03, 0.045, 9), glass, 0, 0.067, 0], [new T.CylinderGeometry(0.0115, 0.0125, 0.065, 7), glass, 0, 0.12, 0], [new T.CylinderGeometry(0.0145, 0.0145, 0.012, 7), 0x6a7a48, 0, 0.15, 0], [new T.CylinderGeometry(0.031, 0.031, 0.045, 9), 0xa89a76, 0, -0.062, 0], [new T.CylinderGeometry(0.0315, 0.0315, 0.01, 9), 0x7a3a34, 0, -0.05, 0]]));
+    bottle.rotation.z = Math.PI / 2; h.holdInHand('L', bottle); let sip = 0, sipT = rng.range(0.6, 1.8);
     const flush = 'rgba(150,54,40,0.3)';
     const fc = faceCtl(ctx, h, (g, w) => { // flushed cheeks and nose
       g.fillStyle = flush; g.fillRect(5, 21, 5, 3); g.fillRect(w - 10, 21, 5, 3); g.fillRect(w / 2 - 3, 21, 6, 4);
@@ -291,8 +294,10 @@ human({
         const sw = Math.sin(s.t * 1.3) * 0.09 + Math.sin(s.t * 0.7) * 0.05;
         h.hips.rotation.z = sw; h.hips.position.x = sw * 0.25;
         h.head.rotation.z = -sw * 1.2; h.head.rotation.x = 0.12;
-        carry(h, 'bottle', h.armL, -1, dt, [h.armL.shoulder.rotation.x, -0.3, -0.15]);
+        const has = carry(h, 'bottle', h.armL, -1, dt, [h.armL.shoulder.rotation.x * 0.35 - 0.12, -1.28 + sw * 0.5, -0.12]);
+        sipT -= dt; if (sipT < 0 && has && ['wait', 'inside', 'approach'].includes(s.phase)) { sip = 2.3; sipT = rng.range(6, 12); } // a swig now and then
         if (s.phase === 'wait') h.head.rotation.y = Math.sin(s.phaseT * 0.5) * 0.25;
+        if (sip > 0) { sip = has && s.phase !== 'rejected' ? sip - dt : 0; const u = 1 - sip / 2.3, q = Math.min(1, u / 0.25, (1 - u) / 0.25), k = Math.max(0, q * q * (3 - 2 * q)); h.head.rotation.x -= 0.42 * k; h.head.rotation.y *= 1 - k; h.head.rotation.z *= 1 - k; reachTo(h.armL, -0.035, 0.7 + 0.02 * k, 0.25, -1, -0.5, 0.15, k); }
         humT -= dt;
         if (humT < 0 && s.phase !== 'jumpscare') { humT = rng.range(4, 7); ctx.audio.hum(h.root.position, 2.2, rng.range(150, 190)); }
       },

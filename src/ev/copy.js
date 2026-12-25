@@ -18,6 +18,7 @@
 //   put in the box. Nothing tells you whether you were right: whichever one you shut out, the streak goes up (score.js left()).
 //   Engine hooks: p.crew.act = { at, yaw } (crew.js place / face), v.twin (main.js pressClose), before() (main.js update).
 //   Poses lie on top of everything else: frame() puts them on after the engine has posed everybody, before() takes them off.
+import { SPOTS } from '../room.js';
 import * as THREE from 'three';
 import { makeRng } from '../psx.js';
 import { tr } from '../platform.js';
@@ -40,7 +41,7 @@ const LINES = {
   plead: [['LOOK AT ME. PLEASE.', 'MIRAME. POR FAVOR.'], ['YOU HAVE TO BELIEVE ME.', 'TIENES QUE CREERME.'], ['PLEASE. NOT ME.', 'POR FAVOR. A MI NO.']],
   no: [['NO. NO. NO!', 'NO. NO. NO!'], ['IT IS LYING!', 'ESTA MINTIENDO!'], ['DO NOT LISTEN TO IT!', 'NO LE HAGAS CASO!']],
 };
-const SPOT = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]]; // (PASSENGER_SPOTS in main.js)
+const SPOT = SPOTS;
 const TWO = [['THERE ARE TWO OF THEM!', 'SON DOS!'], ['THEY ARE THE SAME!', 'SON IGUALES!']];
 const STRONG = ['lag', 'smile', 'tilt'], SOFT = ['blink', 'calm'];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

@@ -3,6 +3,7 @@
 //
 // Cost: 1 draw call for every stain in the cabin (one mesh, quads rewritten only when something changes), 1 for the drops
 // while they fly, 1-2 per shot body for its wounds. Everything is pooled; the oldest stains go first.
+import { GROW } from './room.js';
 import * as THREE from 'three';
 import { canvasTex, makeRng } from './psx.js';
 import { audio } from './audio.js';
@@ -126,10 +127,10 @@ export function createGore({ parent, scene, elev }) {
       if (still) st.still = (st.still || 0) + dt; else st.still = 0;
       const last = st.last || (st.last = c.clone()), d = Math.hypot(c.x - last.x, c.z - last.z);
       if (d > 0.09) {
-        if (st.still === 0 && st.wet !== false) { const L = 0.94; v.set((c.x + last.x) / 2, 0, (c.z + last.z) / 2); w.set(c.x - last.x, 0, c.z - last.z).normalize(); if (Math.abs(v.x) < L - 0.08 && v.z < L - 0.08) { const s = stain('smear', ink, v.setY(FLOOR), UPV, 0.09, { long: 0.1 }); s.u.copy(w).multiplyScalar(0.1); s.v.set(w.z, 0, -w.x).multiplyScalar(0.075 + rnd() * 0.02); s.from = s.k = 1; write(stains.indexOf(s)); } }
+        if (st.still === 0 && st.wet !== false) { const L = 0.94 + GROW; v.set((c.x + last.x) / 2, 0, (c.z + last.z) / 2); w.set(c.x - last.x, 0, c.z - last.z).normalize(); if (Math.abs(v.x) < L - 0.08 && v.z < L - 0.08) { const s = stain('smear', ink, v.setY(FLOOR), UPV, 0.09, { long: 0.1 }); s.u.copy(w).multiplyScalar(0.1); s.v.set(w.z, 0, -w.x).multiplyScalar(0.075 + rnd() * 0.02); s.from = s.k = 1; write(stains.indexOf(s)); } }
         last.copy(c); if (st.pool) { st.pool.busy = false; st.pool = null; st.again = 0.5; }
       }
-      if (!st.pool && st.still > 0.5) { const r = 0.3 * (st.again || 1), L = 0.96 - r * 0.85; st.pool = stain('pool', ink, v.set(Math.max(-L, Math.min(L, c.x)), FLOOR, Math.max(-L, Math.min(L, c.z))), UPV, r, { grow: 11, from: 0.12 }); }
+      if (!st.pool && st.still > 0.5) { const r = 0.3 * (st.again || 1), L = 0.96 + GROW - r * 0.85; st.pool = stain('pool', ink, v.set(Math.max(-L, Math.min(L, c.x)), FLOOR, Math.max(-L + GROW, Math.min(L, c.z))), UPV, r, { grow: 11, from: 0.12 }); }
     },
     update(dt) {
       t += dt;
@@ -144,8 +145,8 @@ export function createGore({ parent, scene, elev }) {
       if (!air.length) { drops.visible = false; return; }
       for (let i = air.length - 1; i >= 0; i--) {
         const d = air[i]; d.t += dt; d.v.y -= G * dt; d.p.addScaledVector(d.v, dt);
-        const inX = Math.abs(d.p.x) < 0.985, inZ = d.p.z < 0.985 && d.p.z > -1.04;
-        if (d.p.y <= 0.012) { if (inX && inZ && Math.abs(d.p.x) < 0.95 && d.p.z > -0.95 && d.p.z < 0.95 && rnd() < 0.7) stain(rnd() < 0.8 ? 'dot' : 'spray', d.ink, v.set(d.p.x, FLOOR, d.p.z), UPV, 0.008 + d.r * (1 + rnd() * 1.6)); air.splice(i, 1); } else if (!inX || !inZ || d.t > 2) air.splice(i, 1);
+        const inX = Math.abs(d.p.x) < 0.985 + GROW, inZ = d.p.z < 0.985 + GROW && d.p.z > -1.04;
+        if (d.p.y <= 0.012) { if (inX && inZ && Math.abs(d.p.x) < 0.95 + GROW && d.p.z > -0.95 && d.p.z < 0.95 + GROW && rnd() < 0.7) stain(rnd() < 0.8 ? 'dot' : 'spray', d.ink, v.set(d.p.x, FLOOR, d.p.z), UPV, 0.008 + d.r * (1 + rnd() * 1.6)); air.splice(i, 1); } else if (!inX || !inZ || d.t > 2) air.splice(i, 1);
       }
       const n = air.length; drops.count = n; drops.visible = n > 0;
       for (let i = 0; i < n; i++) { const d = air[i], sp = d.v.length(); q.setFromUnitVectors(FWD, v.copy(d.v).divideScalar(sp || 1)); s3.set(d.r, d.r, d.r * (1 + sp * 0.55)); drops.setMatrixAt(i, m4.compose(d.p, q, s3)); drops.setColorAt(i, col.set(d.c)); }

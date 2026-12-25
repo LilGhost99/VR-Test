@@ -3,13 +3,14 @@
 // chest + pelvis solid, simple cone/hinge limits stop knees and elbows bending the wrong way, and particles
 // collide with the cabin floor, walls, the closed doors and (through an open doorway) the corridor.
 // Fixed 60 Hz steps; a body that stops moving goes to sleep (no cost on Quest until something wakes it).
+import { GROW } from './room.js';
 import * as THREE from 'three';
 
 const STEP = 1 / 60, GRAV = 9.8, ITER = 10;
 /** Debug switches for tests: limits / mins on-off, skip: ['head'|'thigh'|'knee'|'elbow'], k: limit stiffness, thigh: bounds. */
 export const RD_DEBUG = { limits: true, mins: true };
 /** Cabin / doorway / corridor geometry (see elevator.js CAB and corridor.js COR). */
-export const ZONE = { cabX: 0.97, cabBack: 0.97, wallIn: -0.97, doorOut: -1.09, doorHalf: 0.55, corX: 1.17 };
+export const ZONE = { cabX: 0.97 + GROW, cabBack: 0.97 + GROW, wallIn: -0.97, doorOut: -1.09, doorHalf: 0.55, corX: 1.17 };
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _q2 = new THREE.Quaternion();

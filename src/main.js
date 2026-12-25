@@ -1,4 +1,5 @@
 // DON'T LET IT IN — WebXR elevator horror. Entry point: renderer, input, game loop.
+import { GROW, SPOTS } from './room.js';
 import * as THREE from 'three';
 import { makeRng, PAL } from './psx.js';
 import { audio } from './audio.js';
@@ -272,7 +273,7 @@ window.addEventListener('resize', () => {
 });
 
 // ---------------- game ----------------
-const PASSENGER_SPOTS = [[-0.62, 0.62], [0.62, 0.62], [-0.72, -0.05], [0.72, -0.05]];
+const PASSENGER_SPOTS = SPOTS;
 const SPAWN_Z = -19, STOP_Z = -1.75, ENTER_Z = -0.95;
 const LOBBY = ['smiler', 'butcher', 'open-face', 'hollow', 'stare', 'neck-snap', 'tall-man', 'rider']; // who comes to look at you behind the phone's first screen
 const PLAIN = ['crawler', 'butcher', 'tall-man', 'backwards']; // nobody takes these for people
@@ -1374,7 +1375,7 @@ const game = {
       // backing away toward the rear wall when scared
       if (p.state === 'standing' && p.fear > 0.05 && !at && !p.inst.ownsTransform) {
         const [sx, sz] = PASSENGER_SPOTS[p.spot];
-        const backZ = Math.min(0.84, sz + 0.25 * p.fear);
+        const backZ = Math.min(0.84 + GROW, sz + 0.25 * p.fear);
         p.z += (backZ - p.z) * Math.min(1, dt * 2);
         p.x += (sx * (1 + 0.1 * p.fear) - p.x) * Math.min(1, dt * 2);
       }
@@ -1397,7 +1398,7 @@ const game = {
         const ex = p.x - camWorld.x, ez = p.z - camWorld.z, dd = Math.hypot(ex, ez) || 0.001;
         const pr = p.state === 'leaving' ? 0.22 : 0.38;
         if (dd < pr) { const k = pr - dd; p.x += (ex / dd) * k; p.z += (ez / dd) * k; }
-        if (p.state !== 'leaving') { p.x = Math.max(-0.8, Math.min(0.8, p.x)); p.z = Math.max(-0.85, Math.min(0.84, p.z)); }
+        if (p.state !== 'leaving') { p.x = Math.max(-0.8 - GROW, Math.min(0.8 + GROW, p.x)); p.z = Math.max(-0.85, Math.min(0.84 + GROW, p.z)); }
       }
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
       // once out of the cabin they belong to that storey and ride away with it
@@ -1828,7 +1829,7 @@ const game = {
     let dist = stage === 'shake' ? 0.44 - Math.min(1, (t - T_FREEZE) / 0.8) * 0.06 : 0.44;
     for (let i = 0; i < 12; i++) {
       const x = camWorld.x + fwd.x * dist, z = camWorld.z + fwd.z * dist;
-      if (Math.abs(x) <= 0.8 && z >= -0.95 && z <= 0.88) break;
+      if (Math.abs(x) <= 0.8 + GROW && z >= -0.95 && z <= 0.88 + GROW) break;
       dist = Math.max(0.3, dist - 0.08);
     }
     const yawEnd = Math.atan2(-fwd.x, -fwd.z);
@@ -2084,7 +2085,7 @@ flash.onLow = (dead) => { // told once a night
 };
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
-const contact = createContact({ game, glass: elev.glass, camera, haptics });
+const contact = createContact({ game, glass: elev.glass, camera, haptics }); game.contact = contact;
 const shift = createShift({ game, camera, events, haptics }), dud = createDud({ game, events, shift, camera, haptics, elev }); dud.on = !DEBUG; const disguise = createDisguise({ game, shift }); disguise.on = !DEBUG; dud.blink = (k) => disguise.blink(k); disguise.before = (v) => { dud.before(); contact.undo(v); }; // (tests turn it on: tools/dud.py) CLOSE failing, and the hall that turns
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
 game.crewApi = crew;
@@ -2203,7 +2204,7 @@ setTimeout(() => {
 const pokePos = new THREE.Vector3(), btnPos = new THREE.Vector3();
 let pokeCooldown = 0;
 // ---- walking around inside the cabin ----
-const CAB_LIMIT = { x: 0.78, zMin: -0.82, zMax: 0.82 };
+const CAB_LIMIT = { x: 0.78 + GROW, zMin: -0.82, zMax: 0.82 + GROW };
 const _mvF = new THREE.Vector3(), _mvR = new THREE.Vector3();
 const headW = new THREE.Vector3();
 let snapReady = true, pauseHeld = false, torchHeld = false, cylHeld = false;
@@ -2212,10 +2213,10 @@ function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
     const inPassage = headW.z > -4.4;
-    let wallZ = 0, lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : PATIO.side + 0.85;
+    let wallZ = 0, lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 + GROW : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : PATIO.side + 0.85;
     if (!inPassage || Math.abs(headW.x) < 1.15) wallZ = 0; else if (headW.z < -3.4) wallZ = -4.72; // (against the wall beside the passage: stay in the courtyard)
     if (wallZ) { player.position.z += wallZ - headW.z; headW.z = wallZ; lim = PATIO.side + 0.85; }
-    let x = Math.max(-lim, Math.min(lim, headW.x)), z = Math.max(-17.6, Math.min(0.82, headW.z));
+    let x = Math.max(-lim, Math.min(lim, headW.x)), z = Math.max(-17.6, Math.min(0.82 + GROW, headW.z));
     for (const [sx, sz, r] of (game.corridor && game.corridor.solids) || []) { const ex = x - sx, ez = z - sz, d = Math.hypot(ex, ez); if (d < r && d > 1e-4) { x = sx + ex / d * r; z = sz + ez / d * r; } }
     player.position.x += x - headW.x; player.position.z += z - headW.z;
     if (z < PATIO.gate && game.outside && game.corridor.hub.finale) { game.ending(game.corridor.hub.tale.following ? 'dawn' : 'same'); return; }

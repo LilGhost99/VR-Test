@@ -1,11 +1,12 @@
 // Signage inside the cabin — hand-painted pixel plates in the shared matte palette, with low-poly relief.
 // Elevator-local coordinates (= world while the cabin sits at y=0).
 // Front wall inner surface z≈-0.97, side walls x=±1.0, back wall z≈+1.0, ceiling 2.4.
+import { CABIN } from '../room.js';
 import * as THREE from 'three';
 import { mat, canvasTex, PAL, css } from '../psx.js';
 import { pixelText, pixelTextWidth } from './panel.js';
 
-const FRONT = -0.97, SIDE = 1.0, BACK = 1.0;
+const FRONT = -0.97, SIDE = CABIN.x, BACK = CABIN.back;
 
 const C = {
   enamel: '#c4bc9c', enamelLt: '#d2cbad', enamelDk: '#a49c7e', beige: css(PAL.beige), wall: css(PAL.wallUpper),
@@ -166,7 +167,7 @@ export function buildSigns() {
   });
   const note = plate(noteTex, 0.16, 0.2, { transparent: true });
   note.rotation.y = -Math.PI / 2;
-  note.position.set(SIDE - 0.004, 1.38, 0.35);
+  note.name = 'taped note'; note.position.set(1 - 0.004, 1.38, 0.35);
   note.rotation.z = -0.03;
   g.add(note);
 

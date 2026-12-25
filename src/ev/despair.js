@@ -21,7 +21,7 @@ export const DESPAIR = {
 const R = (a, b) => a + Math.random() * (b - a), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 export function create(ctx) {
-  const { game, elev, hands, haptics, camera, vr, ahead, hush, lerpRate, attack, riding, fingers } = ctx, v = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const { game, elev, hands, haptics, camera, vr, ahead, hush, lerpRate, attack, riding, edges } = ctx, v = new THREE.Vector3(), v2 = new THREE.Vector3();
   const it = () => { const w = game.visitor; return w && w.def.kind === 'monster' && w.phase === 'rejected' ? w : null; };
 
   // ================================================================ the doors come open again
@@ -36,7 +36,7 @@ export function create(ctx) {
   const button = (out) => elev.closeHit.getWorldPosition(out);
   function open() { // the doors come back
     game.doorTarget = DESPAIR.wide; D.n++; D.wait = 0.4; game.doorShake = 0.3; audio.door(0.8); haptics.play('jam');
-    if (D.who === 'bounce') { sfx.jam(v.set(0, 1.4, -1)); elev.doorL.add(fingers); fingers.position.set(0.285, 1.32, 0); fingers.visible = true; } else { audio.click(); if (D.p && ctx.crew) ctx.crew.say(D.p.inst, D.n === 1 ? tr('OPEN IT! LET ME OUT!', 'ABRE! DEJAME SALIR!') : D.n === 2 ? tr('I WANT OUT!', 'QUIERO SALIR!') : tr('PLEASE! OPEN!', 'POR FAVOR! ABRE!'), { mood: 'scared', hold: 1 }); audio.gasp(D.p ? D.p.inst.object.position : v); }
+    if (D.who === 'bounce') { sfx.jam(v.set(0, 1.4, -1)); } else { audio.click(); if (D.p && ctx.crew) ctx.crew.say(D.p.inst, D.n === 1 ? tr('OPEN IT! LET ME OUT!', 'ABRE! DEJAME SALIR!') : D.n === 2 ? tr('I WANT OUT!', 'QUIERO SALIR!') : tr('PLEASE! OPEN!', 'POR FAVOR! ABRE!'), { mood: 'scared', hold: 1 }); audio.gasp(D.p ? D.p.inst.object.position : v); }
     audio.heartbeat(0.8); game.fearPulse = Math.max(game.fearPulse || 0, 0.6);
     ahead(D.who === 'panic' ? (D.n === 1 ? tr('STOP THEM! CLOSE AGAIN!', 'EMPUJALO! CIERRA OTRA VEZ!') : tr('CLOSE AGAIN!', 'CIERRA OTRA VEZ!')) : tr('AGAIN! CLOSE!', 'OTRA VEZ! CIERRA!'));
   }
@@ -51,7 +51,7 @@ export function create(ctx) {
       open();
     },
     /** CLOSE. */
-    press() { if (!D) return false; if (!D.shutting) { D.shutting = true; audio.click(); audio.door(0.9); game.doorTarget = 0; fingers.visible = false; if (D.who === 'bounce') { sfx.crunch(v.set(0, 1.3, -1.05)); } } return true; },
+    press() { if (!D) return false; if (!D.shutting) { D.shutting = true; audio.click(); audio.door(0.9); game.doorTarget = 0; game.prying = null; if (D.who === 'bounce') { sfx.crunch(v.set(0, 1.3, -1.05)); } } return true; },
     before: undo,
     update(dt) {
       if (game.state !== 'closing') return true; const w = it(); D.t += dt; D.wait -= dt; const p = D.p;
@@ -61,7 +61,7 @@ export function create(ctx) {
         const dx = D.to[0] - p.x, dz = D.to[1] - p.z, d = Math.hypot(dx, dz), q = Math.min(d, dt * 1.5); if (d > 0.02) { p.x += dx / d * q; p.z += dz / d * q; } const h = arms(p), a = full(h.armR) ? h.armL : h.armR, k = clamp(1.2 - d * 1.6), hit = clamp(1 - Math.abs(D.wait - 0.2) * 5);
         D.saved = [a.shoulder, a.elbow, h.torso, h.head].map((j) => [j, j.rotation.x, j.rotation.y, j.rotation.z]); a.shoulder.rotation.x += (-1.5 - 0.15 * hit - a.shoulder.rotation.x) * k; a.shoulder.rotation.z *= 1 - k; a.elbow.rotation.x += (-0.5 + 0.35 * hit - a.elbow.rotation.x) * k; h.torso.rotation.x += 0.1 * k; h.torso.rotation.z += Math.sin(D.t * 23) * 0.02; h.head.rotation.x += Math.sin(D.t * 31) * 0.03;
       }
-      if (fingers.visible) fingers.position.y = 1.32 + Math.sin(D.t * 7) * 0.008;
+      if (D.who === 'bounce') game.prying = !D.shutting && game.doorT < 0.8 ? edges() : null; // (its own hands: contact.js)
       if (game.doorT <= 0) { game.stateT = 1.1; game.doorShake = 0.35; haptics.play('shutHard'); sfx.shut(v.set(0, 1.3, -1)); return true; }
       if (!w) { game.doorTarget = 0; D.shutting = true; return false; } // (gone or down: nothing in the way)
       if (D.shutting) { if (D.n < D.max && game.doorT <= DESPAIR.again && (D.who === 'bounce' || (D.p && Math.hypot(D.to[0] - p.x, D.to[1] - p.z) < 0.35))) { D.shutting = false; open(); } }
@@ -69,7 +69,7 @@ export function create(ctx) {
       return false;
     },
     robot() { if (D && !D.shutting && D.t > 0.5 && game.doorT > 0.8) game.pressClose(); },
-    end() { undo(); letGo(); fingers.visible = false; fingers.removeFromParent(); if (game.state === 'closing') game.doorTarget = 0; D = null; },
+    end() { undo(); letGo(); game.prying = null; if (game.state === 'closing') game.doorTarget = 0; D = null; },
     get info() { return D; },
   });
   const full = (a) => !!(a.gripping || a.gripPalm);

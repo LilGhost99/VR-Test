@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { makeHumanoid, idlePose } from '../humanoid.js';
 import { propMesh } from '../style/wear.js';
+import { CABIN } from '../room.js';
 import { makeRng, mat, flat, canvasTex } from '../psx.js';
 import { audio } from '../audio.js';
 import { tr } from '../platform.js';
@@ -38,7 +39,7 @@ export function cuatas({ ctx, kind, add, vis, lights, open, snd, sfx, eye, dir, 
     for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { const a = j * NX + i; idx.push(a, a + 1, a + NX, a + 1, a + NX + 1, a + NX); }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
     const h = new THREE.Mesh(g, m); h.frustumCulled = false; h.name = 'blood'; at.group.add(h);
-    const cg = new THREE.PlaneGeometry(2.12, 2.04, 9, 9).rotateX(-Math.PI / 2), c = new THREE.Mesh(cg, m); c.position.set(0, 0, -0.03); c.visible = false; c.frustumCulled = false; elev.group.add(c);
+    const cg = new THREE.PlaneGeometry(CABIN.x * 2 + 0.12, CABIN.back + 1.04, 9, 9).rotateX(-Math.PI / 2), c = new THREE.Mesh(cg, m); c.position.set(0, 0, (CABIN.back - 1) / 2 - 0.03); c.visible = false; c.frustumCulled = false; elev.group.add(c);
     const N = 170, dp = new Float32Array(N * 3).fill(-9), dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3)); const d = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0x5a0e08, size: 0.055, fog: true })); d.frustumCulled = false; at.group.add(d);
     const u = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ color: 0x2a0403, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); u.position.z = -0.4; u.renderOrder = 990; u.visible = false; ctx.camera.add(u);
     return { m, h, c, d, u, v: Array.from({ length: N }, () => [0, 0, 0]), next: 0, free() { for (const q of [h, c, d, u]) { q.removeFromParent(); q.geometry.dispose(); } m.map.dispose(); m.dispose(); d.material.dispose(); u.material.dispose(); } };

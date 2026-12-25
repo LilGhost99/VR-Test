@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { WIN } from './elevator.js';
 import { audio } from './audio.js';
+import { closeHand, FIST } from './humanoid.js';
 
 export const PLANE = -1.078; // where skin stops: just inside the window opening (the marks are 11 mm further in)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k;
@@ -130,6 +131,18 @@ export function createContact({ game, glass, camera, haptics }) {
   // a smile, drawn with one finger: [x, y, pen down] in units of 7 cm round a spot
   const SMILE = (() => { const o = [], L = (x, y, d = 1) => o.push([x, y, d]); L(-0.45, 0.62, 0); L(-0.45, 0.62); L(-0.45, 0.25); L(0.45, 0.62, 0); L(0.45, 0.62); L(0.45, 0.25); L(-0.95, -0.1, 0); for (let i = 0; i <= 14; i++) { const a = Math.PI + i / 14 * Math.PI; L(Math.cos(a) * 0.95, -0.1 + Math.sin(a) * 0.72); } return o; })();
 
+  // The doors are jammed (events.js sets game.prying): it holds the edge of a panel in each free hand and pulls. Its own hands: whatever they are like.
+  const X_ = V(), Y_ = V(), Z_ = V(), BASE = new THREE.Vector3(0, 0.012, 0.012);
+  const pries = (A) => game.prying && !A.stiff && !A.skin && A.arm.hand.geometry && !A.arm.gripping && !A.arm.gripPalm;
+  function pry(S, A, q, dt) {
+    if (A.plan !== 'pry') { A.plan = 'pry'; A.t = 0; A.arm.hand.localToWorld(A.from.copy(PALM)); A.at.copy(A.from); A.nails = A.claws.some((m) => m.visible); A.y0 = clamp(A.arm.shoulder.getWorldPosition(_a).y - 0.1 - A.i * 0.13, 1.02, 1.6); if (!A.nails) closeHand(A.arm, A.i ? 1 : -1, true); }
+    A.t += dt; const s = A.sd, edge = s < 0 ? game.prying.l : game.prying.r, k = ease(A.t / 0.35), pull = Math.sin(S.t * 6.5 + A.i) * 0.006 + Math.sin(S.t * 23 + A.i * 2) * 0.0025;
+    if (A.nails) { Y_.set(-s, 0, 0); Z_.set(0, 0, -1); A.local = BASE; X_.set(edge - s * 0.012, A.y0 + pull, -1.006); } // flat on the inside, nails out along the steel
+    else { Y_.set(0, 0, -1); Z_.set(s, 0, 0); A.local = FIST; X_.set(edge + s * 0.012, A.y0 + pull, -1.058); } // wrapped round the edge
+    A.at.lerpVectors(A.from, X_, k); X_.crossVectors(Y_, Z_); q.setFromRotationMatrix(_m.makeBasis(X_, Y_, Z_)); q.premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), pull * 6)); return k >= 1;
+  }
+  const letGo = (S) => { if (S) for (const R of S.rigs) for (const A of R.arms) if (A.plan === 'pry') { A.plan = null; A.on = false; closeHand(A.arm, A.i ? 1 : -1, false); } };
+
   /** Where this arm wants its contact point (A.at) and how the hand is turned; true while it is on the glass. */
   function plan(S, R, A, name, dt) {
     const r = S.v.rng; A.t += dt;
@@ -201,7 +214,9 @@ export function createContact({ game, glass, camera, haptics }) {
     get state() { return st; }, PROFILE,
     /** Seconds it has been at the glass (the cabin lets it finish what it does there). */
     get time() { return st ? st.atT || 0 : 0; },
-    reset() { st = null; },
+    reset() { letGo(st); st = null; },
+    /** Does it have hold of the doors? */
+    get prying() { return !!st && st.on > 0.9 && st.rigs.some((R) => R.arms.some((A) => A.plan === 'pry' && A.t > 0.3)); },
     /** Back to the visitor's own pose. */
     undo(v) {
       if (!st || st.v !== v || !st.saved) return; const o = v.inst.object; o.position.sub(st.saved.off);
@@ -215,10 +230,11 @@ export function createContact({ game, glass, camera, haptics }) {
       if (kind === 'knock' || kind === 'tap') for (const R of S.rigs) for (const A of R.arms) A.knock = S.t;
     },
     update(v, dt) {
-      if (!v || v.phase !== 'rejected' || game.doorT > 0.36 || game.travel > 1.6) { S0(); return; }
-      if (!st || st.v !== v) st = begin(v);
+      if (!v || v.phase !== 'rejected' || game.doorT > (game.prying ? 0.8 : 0.36) || game.travel > 1.6) { S0(); return; }
+      if (!st || st.v !== v) { letGo(st); st = begin(v); }
+      if (!game.prying) letGo(st);
       const S = st, P = S.P, o = v.inst.object, F = P.face; S.t += dt; S.n++;
-      const near = o.position.z > PLANE - (v.front || 0.4) - 0.5 && (v.contact || S.on > 0) && game.travel < 0.3; S.on = clamp(S.on + (near ? dt * 2.6 : -dt * 4), 0, 1);
+      const near = o.position.z > PLANE - (v.front || 0.4) - (game.prying ? 0.75 : 0.5) && (v.contact || S.on > 0 || game.prying) && game.travel < 0.3; S.on = clamp(S.on + (near ? dt * 2.6 : -dt * 4), 0, 1);
       if (S.on <= 0) return;
       const saved = S.saved = { off: V(), rot: [] }, keep = (n) => saved.rot.push([n, n.quaternion.x, n.quaternion.y, n.quaternion.z, n.quaternion.w]);
       const w = ease(S.on), since = S.t - S.hit; o.updateMatrixWorld(true);
@@ -250,15 +266,17 @@ export function createContact({ game, glass, camera, haptics }) {
           const arm = A.arm; keep(arm.shoulder); keep(arm.elbow); keep(arm.hand); arm.carry = null;
           if (S.blade && arm.grip) { keep(arm.grip); saved.pos = [arm.grip, arm.grip.position.clone()]; if (A.plan === 'chop') arm.carry = { node: arm.grip, hand: arm.hand.quaternion.clone().invert(), q: arm.grip.quaternion.clone(), p: arm.grip.position.clone() }; }
           const sh = arm.shoulder.getWorldPosition(_a), name = A.over || (Array.isArray(P.hands) ? P.hands[A.sd < 0 ? 0 : 1] : P.hands === 'smile' ? (A.sd === (R.pen || (R.pen = R.fc.x < 0 ? 1 : -1)) ? 'draw' : 'plant') : P.hands); let q = FLAT.clone(), on = false, blend = w;
-          if (name === 'snap') { // its own movement, laid onto the glass when it comes close
+          if (name === 'snap' && !pries(A)) { // its own movement, laid onto the glass when it comes close
             arm.hand.localToWorld(A.at.copy(PALM)); const deep = PLANE - A.at.z; blend = w * clamp(1.6 - deep / 0.14, 0, 1); if (S.knockAt !== A.knock && A.knock != null) blend = Math.max(blend, w * ease(1 - (S.t - A.knock) / 0.7));
             A.k = lerp(A.k || 0, blend, Math.min(1, dt * 10)); blend = A.k; if (blend < 0.02) { if (front(A.all) < PLANE) continue; blend = 0.02; } arm.hand.getWorldQuaternion(_q2); const up = _b.set(0, -1, 0).applyQuaternion(_q2); q.premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), Math.atan2(-up.x, up.y || 0.01))); A.at.z = lerp(A.at.z, PLANE, blend); A.local = PALM; on = blend > 0.6;
             q.slerp(_q2, 1 - blend);
           } else {
-            on = plan(S, R, A, name, dt); if (P.down) q.premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), Math.PI)); q.premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), A.roll)); q.premultiply(_q.setFromAxisAngle(_c.set(1, 0, 0), (name === 'chop' ? 0 : A.tilt) * (P.down ? -1 : 1)));
+            on = pries(A) && R === S.rigs[0] ? false : plan(S, R, A, name, dt); if (P.down) q.premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), Math.PI)); q.premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), A.roll)); q.premultiply(_q.setFromAxisAngle(_c.set(1, 0, 0), (name === 'chop' ? 0 : A.tilt) * (P.down ? -1 : 1)));
             if (name === 'chop') { q.identity().setFromAxisAngle(_c.set(1, 0, 0), Math.PI - 0.0).premultiply(_q.setFromAxisAngle(_c.set(1, 0, 0), A.chop)).premultiply(_q.setFromAxisAngle(_c.set(0, 0, 1), -0.45)).multiply(_q.setFromAxisAngle(_c.set(0, 1, 0), -0.95)); /* turned so that you see the flat of the blade */ }
           }
-          const T = A.at.clone(); if (S.on < 1 && name !== 'snap') { arm.hand.localToWorld(_b.copy(A.local)); T.lerpVectors(_b, A.at, w); arm.hand.getWorldQuaternion(_q2); q.slerp(_q2, 1 - w); }
+          const T = A.at.clone(); if (S.on < 1 && name !== 'snap' && A.local && !pries(A)) { arm.hand.localToWorld(_b.copy(A.local)); T.lerpVectors(_b, A.at, w); arm.hand.getWorldQuaternion(_q2); q.slerp(_q2, 1 - w); }
+          if (R === S.rigs[0] && pries(A)) { // through the gap: nothing below applies
+            pry(S, A, q, dt); A.on = false; const T = V().copy(A.at); reach(arm, T, q, A.local, V().set(A.sd * 0.35, -1, -0.3)); continue; }
           const pole = V().set(A.sd * 0.55, P.down || A.stiff ? 0.6 : -0.75, -0.8);
           if (A.stiff) { reach(arm, T, null, null, pole); const over = front([A.stiff]) - (PLANE + 0.001); if (over > 0) { T.z -= over; reach(arm, T, null, null, pole); } }
           else {
@@ -303,14 +321,14 @@ export function createContact({ game, glass, camera, haptics }) {
       if (P.frost) { S.frostT -= dt; if (S.frostT <= 0) { S.frostT = 0.22; const f = S.rigs[0].fc; S.fr = Math.min(P.frost, (S.fr || 0.03) + 0.006); for (let i = 0; i < 2; i++) { const a = v.rng() * 6.283, q = 0.09 + v.rng() * S.fr * 0.6; glass.frost(f.x + Math.cos(a) * q, f.y + Math.sin(a) * q * 1.2, S.fr * 0.5, 0.5); } } }
     },
   };
-  function S0() { if (st && st.on > 0) st.on = 0; }
+  function S0() { letGo(st); if (st && st.on > 0) st.on = 0; }
   /** Whatever of this arm (elbow, forearm, claws, what it holds) is past the pane: pull the hand back until it isn't. */
   function keepOut(A, T, q, local, pole) {
     for (let n = 0; n < 9; n++) { const over = front(A.all) - (PLANE + 0.002); if (over <= 0) return; T.z -= over + 0.004; if (n > 2) { pole = pole.clone(); pole.z -= 1.5; T.z -= 0.04; if (A.plan !== 'chop') T.x = lerp(T.x, clamp(T.x, -0.4, 0.4), 0.5); } if (n > 1 && n < 5 && q && A.plan !== 'chop') q.premultiply(_q.setFromAxisAngle(_c.set(1, 0, 0), -0.3)); /* (the cleaver keeps its angle) */ reach(A.arm, T, q, local, pole); }
   }
   /** The second twin's hands do exactly what the first one's do, mirrored. */
   function mirror(S, A, B, keep) {
-    for (const a of A.arms) { const b = B.arms[1 - a.i]; if (!b) continue; for (const n of [b.arm.shoulder, b.arm.elbow, b.arm.hand]) keep(n);
+    for (const a of A.arms) { const b = B.arms[1 - a.i]; if (!b || a.plan === 'pry') continue; for (const n of [b.arm.shoulder, b.arm.elbow, b.arm.hand]) keep(n);
       const T = V().set(-a.at.x + (A.fc.x + B.fc.x), a.at.y, a.at.z); a.arm.hand.getWorldQuaternion(_q2); const q = new THREE.Quaternion(_q2.x, -_q2.y, -_q2.z, _q2.w), sh = b.arm.shoulder.getWorldPosition(_a);
       const w = ease(S.on), L = a.local || PALM, pole = V().set((b.sd || 1) * 0.55, -0.75, -0.8); if (w < 1) { T.lerpVectors(b.arm.hand.localToWorld(_b.copy(L)).clone(), T, w); b.arm.hand.getWorldQuaternion(_q2); q.slerp(_q2, 1 - w); }
       reach(b.arm, T, q, L, pole); keepOut(b, T, q, L, pole); b.on = a.on; b.byTip = a.byTip; b.at.copy(T); }

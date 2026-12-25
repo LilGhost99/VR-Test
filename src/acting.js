@@ -5,6 +5,7 @@
 //   fury      what came out of a disguise does not stand there: it snaps through a few impossible poses, breathes hard, twitches, and some of
 //             them move like an old film with half its frames missing
 // main.js: undo() before the visitor's own update, pose() after it (before rig / contact), so no animation of anybody ever sees these changes.
+import { GROW } from './room.js';
 import * as THREE from 'three';
 import { audio } from './audio.js';
 
@@ -16,13 +17,24 @@ const STILL = ['stare', 'twins', 'imitador'], CLOSE = ['hips', 'wave', 'back', '
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); }, sin = Math.sin;
 const _u = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _f = new THREE.Vector3(), _x = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _w = new THREE.Vector3();
 
-/** The wrist of an arm at (x, y, z) of the torso, the elbow towards (px, py, pz), by k. */
+/** The same turn can be written in several ways: the one nearest to the last frame's (others blend these numbers one by one, and a flip there is an arm that jumps). */
+const TAU = Math.PI * 2, wrapTo = (a, b) => a + TAU * Math.round((b - a) / TAU), _alt = new THREE.Vector3(), _one = new THREE.Vector3();
+function near(e, was, k) {
+  if (k < 0.1) was.set(0, 0, 0); // (a new movement starts from the arm hanging down)
+  _one.set(wrapTo(e.x, was.x), wrapTo(e.y, was.y), wrapTo(e.z, was.z)); _alt.set(wrapTo(e.x + Math.PI, was.x), wrapTo(Math.PI - e.y, was.y), wrapTo(e.z + Math.PI, was.z)); if (_alt.distanceToSquared(was) < _one.distanceToSquared(was)) _one.copy(_alt); e.set(_one.x, _one.y, _one.z); was.copy(_one);
+}
+/** The wrist of an arm at (x, y, z) of the torso, the elbow towards (px, py, pz), by k. The hand travels there from where it is (never two turns
+ *  blended: when they are half a circle apart the way round flips, and the arm jumps). */
+const _w0 = new THREE.Vector3(), _e0 = new THREE.Vector3(), LOW = 0.335;
 export function reachTo(arm, x, y, z, px, py, pz, k) {
-  if (k <= 0) return; const S = arm.shoulder.position, a = 0.3, b = 0.335; _d.set(x - S.x, y - S.y, z - S.z); const d = clamp(_d.length(), 0.12, a + b - 0.004); _d.normalize();
-  const c = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), s = Math.sqrt(1 - c * c); _p.set(px, py, pz); _p.addScaledVector(_d, -_p.dot(_d)).normalize();
+  if (k <= 0) return; const S = arm.shoulder.position, a = 0.3, b = LOW, eb = arm.elbow.rotation.x;
+  _e0.set(0, -a, 0).applyQuaternion(arm.shoulder.quaternion); _w0.set(0, -b * Math.cos(eb), -b * Math.sin(eb)).applyQuaternion(arm.shoulder.quaternion).add(_e0); // where elbow and wrist are now, from the shoulder
+  const arc = Math.sin(Math.PI * k) * 0.09, sd = Math.sign(S.x) || 1; _d.set(x - S.x, y - S.y, z - S.z).sub(_w0).multiplyScalar(k).add(_w0); _d.z += arc; _d.x += sd * arc * 0.6; // round the body, not through it
+  const d = clamp(_d.length(), 0.12, a + b - 0.004); _d.normalize(); const c = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), s = Math.sqrt(1 - c * c);
+  _p.copy(_e0).addScaledVector(_d, -_e0.dot(_d)); if (_p.lengthSq() < 1e-5) _p.set(sd * 0.3, -0.2, -1); _p.normalize().multiplyScalar(1 - k); _u.set(px, py, pz).normalize(); _p.addScaledVector(_u, k); _p.addScaledVector(_d, -_p.dot(_d)); if (_p.lengthSq() < 1e-5) _p.set(sd, -0.3, -0.5).addScaledVector(_d, -(sd * _d.x - 0.3 * _d.y - 0.5 * _d.z)); _p.normalize();
   _u.copy(_d).multiplyScalar(c).addScaledVector(_p, s); _f.copy(_d).multiplyScalar(d).addScaledVector(_u, -a).normalize(); // upper arm, forearm
   const bend = Math.acos(clamp(_u.dot(_f), -1, 1)); _f.addScaledVector(_u, -_f.dot(_u)); if (_f.lengthSq() < 1e-6) return; _f.normalize(); _u.negate(); _x.crossVectors(_u, _f); _m.makeBasis(_x, _u, _f); _q.setFromRotationMatrix(_m);
-  arm.shoulder.quaternion.slerp(_q, k); const e = arm.elbow.rotation; e.x += (-bend - e.x) * k; e.y *= 1 - k; e.z *= 1 - k;
+  const w = Math.min(1, k * 6), e = arm.elbow.rotation; arm.shoulder.quaternion.slerp(_q, w); near(arm.shoulder.rotation, arm.was || (arm.was = new THREE.Vector3()), k); e.x += (-bend - e.x) * w; e.y *= 1 - w; e.z *= 1 - w;
 }
 
 // Each: secs, arms ('one' | 'both' | ''), at(o): o = { t, k, s: side (-1 L, 1 R), hand(side, x, y, z, px, py, pz) , head(x, y, z), body(x, y, z), foot(side, x), r: a number of this time }
@@ -84,7 +96,7 @@ export function createActor(h, id, rnd = Math.random) {
       if (c.person && c.calm) {
         if (!g && !lazy) { next -= dt; if (next <= 0) { const m = choose(c); next = r(0.5, c.inside ? 9 : c.moving ? 5 : 2.6) * pace; if (m) { last = m; api.play(m); if (c.fits) { o.t = o.u = 0.5; o.s = g.s; o.k = 1; o.look = 0; for (let i = 0; i < J.length; i++) held[i].copy(J[i].rotation); g.G.at(o); const ok = fits(c); for (let i = 0; i < J.length; i++) J[i].rotation.copy(held[i]); if (!ok) g = null; } } } }
       } else api.stop();
-      if (g) { g.t += dt; if (c.moving && !g.G.walk) api.stop(); o.t = g.t; o.u = clamp(g.t / g.secs); o.s = g.s; k = clamp(k + (g.off || g.t > g.secs - 0.38 ? -dt / 0.38 * (g.fast || 1) : dt / 0.36)); o.k = k * k * (3 - 2 * k); o.look = c.look ?? 1; if (k <= 0 && (g.off || g.t > 0.1)) g = null; else { g.G.at(o); if (!fits(c)) { g.off = true; g.fast = 3; } } }
+      if (g) { g.t += dt; if (c.moving && !g.G.walk) api.stop(); o.t = g.t; o.u = clamp(g.t / g.secs); o.s = g.s; k = clamp(k + (g.off || g.t > g.secs - 0.38 ? -dt / 0.38 * (g.fast || 1) : dt / 0.36)); o.k = k * k * (3 - 2 * k); o.look = c.look ?? 1; if (k <= 0 && (g.off || g.t > 0.1)) g = null; else { g.G.at(o); if (!fits(c)) { g.off = true; g.fast = 2; } } }
       // ---- fury
       if (c.fury && !STILL.includes(id)) {
         const t = c.t; let a = 0; if (fury > 0) { fury = Math.max(0, fury - dt); snap -= dt; if (snap <= 0 || !pose) { snap = r(0.06, 0.13); pose = { h: [r(-0.7, 0.5), r(-0.9, 0.9), r(-1, 1)], b: [r(-0.4, 0.45), r(-0.5, 0.5), r(-0.4, 0.4)], l: [r(-1.6, 0.6), r(-0.6, 0.2), r(-2, -0.1)], r: [r(-1.6, 0.6), r(-0.2, 0.6), r(-2, -0.1)] }; if (rnd() < 0.4) audio.crack && audio.crack(c.at); } a = sm(0, 0.3, fury) * 0.95; } else if (fury < 0) fury = 0;
@@ -99,7 +111,7 @@ export function createActor(h, id, rnd = Math.random) {
   return api;
 }
 const actorOf = (inst, id) => inst.acts || (inst.acts = createActor(inst.h, id)), usable = (h) => h && h.torso && h.neck && h.armL && h.armR && h.legL && h.legR && h.legL.foot;
-const _c = {}, FITS = (w) => Math.abs(w.x) < (w.z > -0.93 ? 0.94 : w.z > -1.22 ? 0.47 : 1.12) && w.z < 0.98;
+const _c = {}, FITS = (w) => Math.abs(w.x) < (w.z > -0.93 ? 0.94 + GROW : w.z > -1.22 ? 0.47 : 1.12) && w.z < 0.98 + GROW;
 /** Somebody out in the hall. */
 export function actVisitor(v, dt, game) {
   const inst = v.inst, h = inst.h; if (!usable(h)) return; const human = v.def.kind === 'human', mask = !!inst.mask, A = actorOf(inst, v.def.id), O = inst.object;

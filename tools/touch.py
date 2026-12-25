@@ -37,7 +37,7 @@ window.TT = (() => {
     for (const p of g.passengers) {
       const o = p.inst.object.position; seen.set(p.inst, o.clone()); const l = TT.last.get(p.inst);
       if (l) { const j = l.distanceTo(o); if (g.state !== 'jumpscare') TT.max = Math.max(TT.max, j); if (j > 0.15) TT.bad.push('jump ' + j.toFixed(3)); }
-      if (p.state === 'standing' && (Math.abs(o.x) > 0.86 || o.z > 0.88 || o.z < -0.88)) TT.bad.push('wall ' + o.x.toFixed(2) + ',' + o.z.toFixed(2));
+      if (p.state === 'standing' && (Math.abs(o.x) > 1.11 || o.z > 1.13 || o.z < -0.88)) TT.bad.push('wall ' + o.x.toFixed(2) + ',' + o.z.toFixed(2));
       if (p.state === 'standing') for (const q of g.passengers) if (q !== p && q.state === 'standing' && Math.hypot(q.x - p.x, q.z - p.z) < 0.36) TT.bad.push('overlap ' + Math.hypot(q.x - p.x, q.z - p.z).toFixed(2));
     }
     const v = g.visitor; if (v) { const o = v.inst.object.position; seen.set(v.inst, o.clone()); const l = TT.last.get(v.inst); if (l && g.state !== 'jumpscare') { const j = l.distanceTo(o); TT.max = Math.max(TT.max, j); if (j > 0.15) TT.bad.push('visitor jump ' + j.toFixed(3)); } }

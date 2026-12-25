@@ -12,6 +12,7 @@
 // People: every human aboard panics; about a quarter are stoic (a hand on the rail, no more), and so is an impostor (the same
 // deliberate tell as its missing fear, and just as unreliable). Poses are laid over the others' and taken off in before().
 // game.falling (main.js, activeCorridor) = what the hall lights and the fog follow meanwhile.
+import { GROW } from '../room.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng } from '../psx.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
@@ -69,7 +70,7 @@ export function create(ctx) {
   const handle = (out = new THREE.Vector3()) => { const a = TH[0] + (TH[1] - TH[0]) * L.u; return wall.localToWorld(out.set(0, PIVOT.y + Math.cos(a) * ARM, PIVOT.z + Math.sin(a) * ARM)); };
   const HUB = () => wall.localToWorld(new THREE.Vector3(0, PIVOT.y, 0.05));
   paint(); poseLever();
-  const note = elev.signs.group.children.find((m) => m.isMesh && Math.abs(m.position.x - 1) < 0.02 && Math.abs(m.position.z - AT.z) < 0.05); // the note taped there comes down on the nights the brake hangs in its place
+  const note = elev.signs.group.children.find((m) => m.name === 'taped note'); // the note taped there comes down on the nights the brake hangs in its place
 
   // ---------------------------------------------------------------- sparks and dust: one pool, one draw call
   const N = 150, bits = Array.from({ length: N }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, life: 0, w: 0, dust: false })); let next = 0, live = 0;
@@ -91,7 +92,7 @@ export function create(ctx) {
       if (b.dust) { const k = Math.min(1, dt * 2.5), sink = falling ? 0.5 : -0.42; b.v.y += (sink - b.v.y) * k; b.v.x += Math.sin(b.t * 3 + b.w * 900) * 0.12 * dt; } else { b.v.y -= falling ? -2 * dt : G * dt; b.v.multiplyScalar(1 - 0.9 * dt); }
       b.p.addScaledVector(b.v, dt);
       if (b.p.y < 0.012) { b.p.y = 0.012; if (b.dust) { b.v.set(0, 0, 0); } else { b.v.y = Math.abs(b.v.y) * 0.35; b.v.x *= 0.6; b.v.z *= 0.6; } } if (b.p.y > 2.385) { b.p.y = 2.385; b.v.y = Math.min(0, b.v.y); }
-      if (Math.abs(b.p.x) > 0.985) { b.p.x = Math.sign(b.p.x) * 0.985; b.v.x *= -0.4; } if (b.p.z > 0.985) { b.p.z = 0.985; b.v.z *= -0.4; } if (b.p.z < -0.96) { b.p.z = -0.96; b.v.z *= -0.4; }
+      if (Math.abs(b.p.x) > 0.985 + GROW) { b.p.x = Math.sign(b.p.x) * (0.985 + GROW); b.v.x *= -0.4; } if (b.p.z > 0.985 + GROW) { b.p.z = 0.985 + GROW; b.v.z *= -0.4; } if (b.p.z < -0.96) { b.p.z = -0.96; b.v.z *= -0.4; }
       const j = live++ * 12, sp = b.v.length(), len = b.dust ? b.w : Math.max(b.w * 1.5, Math.min(0.09, sp * 0.028)), u = b.t / b.life;
       v.copy(b.v); if (sp < 0.05) v.set(0, 1, 0); v.normalize(); v2.subVectors(cam, b.p).cross(v); if (v2.lengthSq() < 1e-8) v2.set(1, 0, 0); v2.setLength(b.w * 0.5 * (b.dust ? Math.min(1, (1 - u) * 5) : 1 - u * 0.6));
       for (let c = 0; c < 4; c++) { const a = c < 2 ? 0 : -len, s = c % 2 ? 1 : -1; P[j + c * 3] = b.p.x + v.x * a + v2.x * s; P[j + c * 3 + 1] = b.p.y + v.y * a + v2.y * s; P[j + c * 3 + 2] = b.p.z + v.z * a + v2.z * s;
@@ -174,14 +175,14 @@ export function create(ctx) {
     h.head.rotation.x += 0.3 * clamp(sl, -0.4, 1) * (q.shy ? 0.3 : 1) + tr1;
     const side = p.x < 0 ? -1 : 1, near = (a) => a.shoulder.getWorldPosition(v).x * side, wallArm = near(h.armL) > near(h.armR) ? h.armL : h.armR;
     for (const [a, sd] of [[h.armL, -1], [h.armR, 1]]) {
-      if (full(a)) { a.shoulder.rotation.x += (-0.18 + Math.sin(T * 17 + q.ph) * 0.03) * k * (q.cold ? 0.2 : 1); if (a !== wallArm) continue; const e = Math.abs(a.hand.localToWorld(v.set(0, -0.1, 0)).x) - 0.93; a.shoulder.rotation.z -= sd * (0.08 + Math.max(0, e) * 2) * k; continue; } // what they carry stays in the hand
+      if (full(a)) { a.shoulder.rotation.x += (-0.18 + Math.sin(T * 17 + q.ph) * 0.03) * k * (q.cold ? 0.2 : 1); if (p.spot === 1) a.shoulder.rotation.x += 0.45 * k; /* (clear of the brake) */ if (a !== wallArm) continue; const e = Math.abs(a.hand.localToWorld(v.set(0, -0.1, 0)).x) - 0.93 - GROW; a.shoulder.rotation.z -= sd * (0.08 + Math.max(0, e) * 2) * k; continue; } // what they carry stays in the hand
       const i = Math.sin(T * 12.7 + q.ph + sd) * 0.09 * k, tuck = ease(k / 0.45), out = ease((k - 0.45) / 0.55);
       if (q.style === 'rail' && a === wallArm) { // hand on the rail of the side wall, elbow back
-        RAIL.set(side * 0.876, 1.035, clamp(p.z - 0.12 + (p.spot === 1 ? 0.06 : 0), -0.6, 0.78)); reach(a, RAIL, BACK.set(-side * 0.15, 0, 1), k);
-        const e = a.hand.localToWorld(v.set(0, -0.1, 0)).x * side - 0.95; if (e > 0) { RAIL.x -= side * e * 1.3; reach(a, RAIL, BACK, k); } // fingers stay this side of the wall
+        RAIL.set(side * (0.876 + GROW), 1.035, clamp(p.z - 0.12 + (p.spot === 1 ? 0.12 : 0), -0.6, 0.78 + GROW)); reach(a, RAIL, BACK.set(-side * 0.15, 0, 1), k);
+        const e = a.hand.localToWorld(v.set(0, -0.1, 0)).x * side - 0.95 - GROW; if (e > 0) { RAIL.x -= side * e * 1.3; reach(a, RAIL, BACK, k); } // fingers stay this side of the wall
       } else if (q.cold) continue;
       else if (q.style === 'low') { mix(a.shoulder, 'x', -2.0 + i, k); mix(a.shoulder, 'z', -sd * 0.2, k); mix(a.shoulder, 'y', 0, k); mix(a.elbow, 'x', -1.85, tuck); mix(a.elbow, 'z', -sd * 0.6, k); } // over the head
-      else if (q.style === 'rail') { mix(a.elbow, 'x', -2.05 + i, tuck); mix(a.shoulder, 'x', -1.0 + i, k * k); mix(a.shoulder, 'z', -sd * 0.28, k); mix(a.elbow, 'z', -sd * 0.35, k); } // the other at the throat
+      else if (q.style === 'rail') { mix(a.elbow, 'x', -2.05 + i, tuck); mix(a.shoulder, 'x', (p.spot === 1 ? -0.45 : -1.0) + i, k * k); mix(a.shoulder, 'z', -sd * 0.28, k); mix(a.shoulder, 'y', 0, k); mix(a.elbow, 'z', -sd * 0.35, k); } // the other at the throat
       else { mix(a.elbow, 'x', -2.15 + 1.75 * out + i, tuck); mix(a.shoulder, 'x', -2.72 + i * 1.6, k * k); mix(a.shoulder, 'z', -sd * 0.1, k); mix(a.shoulder, 'y', 0, k); } // folded on the way up: no arm sweeps through the wall or the phone
     }
   }

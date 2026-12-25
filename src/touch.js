@@ -10,6 +10,7 @@
 // an impostor you keep hitting drops its act a floor sooner; a person you hit cowers behind their arms, which hides
 // their tells; a monster at the door you touch comes in early (after a warning you can still answer with CLOSE).
 // Vibration and the thud never depend on who it is (haptics.js: never leak the answer).
+import { GROW } from './room.js';
 import * as THREE from 'three';
 import { makeRng } from './psx.js';
 import { audio } from './audio.js';
@@ -211,7 +212,7 @@ export function createTouch({ game, hands, gear, player, camera, haptics, closeH
     x = X.x + st.vx * dt; z = X.z + st.vz * dt;
     if (P.p) {
       // keep off the walls, the player and each other (people being shoved do not pass through anybody)
-      x = clamp(x, Math.min(-0.8, X.x), Math.max(0.8, X.x)); z = clamp(z, Math.min(-0.82, X.z), Math.max(0.84, X.z));
+      x = clamp(x, Math.min(-0.8 - GROW, X.x), Math.max(0.8 + GROW, X.x)); z = clamp(z, Math.min(-0.82, X.z), Math.max(0.84 + GROW, X.z));
       const keep = (ox, oz, r) => { const d0 = Math.hypot(X.x - ox, X.z - oz), dx = x - ox, dz = z - oz, d = Math.hypot(dx, dz) || 1e-4, lim = Math.min(r, d0); if (d < lim) { x = ox + (dx / d) * lim; z = oz + (dz / d) * lim; } };
       for (const o of game.passengers) if (o !== P.p && !(o.state === 'leaving' && o.z < -1.2)) keep(o.x, o.z, 0.47);
       keep(cam.x, cam.z, 0.39);

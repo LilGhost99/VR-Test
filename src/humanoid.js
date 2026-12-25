@@ -87,7 +87,9 @@ function cached(key, fn) { if (!GEO.has(key)) { const g = fn(); g.userData.share
 
 const TORSO = {
   m: [
-    { y: 0.03, rx: 0.149, rz: 0.096, cz: 0.002 },
+    { y: 0.026, rx: 0.146, rz: 0.094, cz: 0.002 },
+    { y: 0.04, rx: 0.159, rz: 0.106, cz: 0.002 }, // it falls a little over the belt
+    { y: 0.075, rx: 0.154, rz: 0.101, cz: 0.003 },
     { y: 0.15, rx: 0.147, rz: 0.097, cz: 0.003 },
     { y: 0.29, rx: 0.163, rz: 0.102, cz: 0.004 },
     { y: 0.42, rx: 0.184, rz: 0.108, cz: 0.006 },  // chest
@@ -99,7 +101,9 @@ const TORSO = {
     { y: 0.652, rx: 0.066, rz: 0.062, cz: -0.004 },// base of the neck
   ],
   f: [
-    { y: 0.03, rx: 0.146, rz: 0.096 },
+    { y: 0.026, rx: 0.142, rz: 0.093 },
+    { y: 0.04, rx: 0.153, rz: 0.104 },
+    { y: 0.075, rx: 0.142, rz: 0.095 },
     { y: 0.14, rx: 0.128, rz: 0.086, cz: 0.002 },  // waist
     { y: 0.27, rx: 0.142, rz: 0.095, cz: 0.005 },
     { y: 0.38, rx: 0.163, rz: 0.108, cz: 0.013 },  // bust
@@ -169,9 +173,9 @@ const torsoGeo = (sex, extra) => cached('torso' + sex + extra, () => {
 });
 
 const pelvisGeo = (sex) => cached('pelvis' + sex, () => loft(sex === 'f' ? [
-  { y: -0.13, rx: 0.165, rz: 0.108, cz: -0.004 }, { y: -0.05, rx: 0.162, rz: 0.109, cz: -0.004 }, { y: 0.02, rx: 0.150, rz: 0.100 }, { y: 0.05, rx: 0.146, rz: 0.096 },
+  { y: -0.15, rx: 0.085, rz: 0.04, cz: -0.004 }, { y: -0.11, rx: 0.145, rz: 0.078, cz: -0.004 }, { y: -0.05, rx: 0.163, rz: 0.1, cz: -0.004 }, { y: 0.02, rx: 0.150, rz: 0.1 }, { y: 0.046, rx: 0.146, rz: 0.096 },
 ] : [
-  { y: -0.13, rx: 0.163, rz: 0.106, cz: -0.004 }, { y: -0.05, rx: 0.161, rz: 0.107, cz: -0.004 }, { y: 0.02, rx: 0.153, rz: 0.101 }, { y: 0.05, rx: 0.151, rz: 0.098 },
+  { y: -0.15, rx: 0.085, rz: 0.04, cz: -0.004 }, { y: -0.11, rx: 0.145, rz: 0.078, cz: -0.004 }, { y: -0.05, rx: 0.163, rz: 0.1, cz: -0.004 }, { y: 0.02, rx: 0.153, rz: 0.101 }, { y: 0.046, rx: 0.151, rz: 0.098 },
 ], { sides: 10, capBottom: true }));
 
 /** Bake a shade into the vertex colours: fn(x, y, z) -> k. */
@@ -259,6 +263,10 @@ const fistGeo = (side) => cached('fist' + side, () => {
   return mergeC(G);
 });
 
+/** Closes an empty hand (arm: h.armL / h.armR) round an edge, or opens it again. Hands of another make are left alone. */
+export function closeHand(arm, side, on) { const H = arm.hand; if (arm.gripping) return; if (on && H.geometry === handGeo(side)) H.geometry = fistGeo(side); else if (!on && H.geometry === fistGeo(side)) H.geometry = handGeo(side); }
+export const FIST = FIST_CENTER;
+
 /** Legs. kind: 'slacks' (straight trousers), 'jeans' (wider, breaking over the shoe), 'slim' (tapered), 'bare' (under a skirt). */
 const thighGeo = (kind, side) => cached('thigh' + kind + side, () => {
   const w = { jeans: 0.007, bare: -0.012, slim: -0.007 }[kind] || 0;
@@ -267,7 +275,8 @@ const thighGeo = (kind, side) => cached('thigh' + kind + side, () => {
     { y: -0.40, rx: 0.062 + w, rz: 0.066 + w, cz: 0.004 }, // knee
     { y: -0.24, rx: 0.071 + w, rz: 0.076 + w, cz: 0.002 },
     { y: -0.10, rx: 0.080 + w * 0.6, rz: 0.090 + w * 0.6, cz: -0.002, cx: -0.009 * side },
-    { y: 0.03, rx: 0.078, rz: 0.092, cz: -0.004, cx: -0.02 * side },
+    { y: -0.03, rx: 0.077, rz: 0.09, cz: -0.004, cx: -0.02 * side },
+    { y: 0.022, rx: 0.052, rz: 0.072, cz: -0.004, cx: -0.035 * side }, // (well inside the belt)
   ], { sides: 8 }), -0.225, 0.45);
 });
 

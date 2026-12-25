@@ -15,6 +15,7 @@
 //    How they REACT proves nothing: stoic people (touch.js) take it calmly, impostors now and then copy a person, late.
 //    The finds are drawn the same for everybody. Not giving it back costs STEAL.cost at their floor (steal.home), never said.
 //  Hooks: main.js (before / after / show / grip / select / key / reset / board / faceYaw), crew.js (home, comeBack), touch.js (busy).
+import { GROW } from './room.js';
 import * as THREE from 'three';
 import { makeRng, mat, canvasTex } from './psx.js';
 import { propMesh } from './style/wear.js';
@@ -65,7 +66,7 @@ const line = (k, r) => { const l = tr(SAY[k], SAY[k + 'Es']); return l[Math.floo
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
-const ROOM = { x: 0.975, back: 0.975, front: -0.97, door: -1.03, outer: -1.12, half: 0.545, top: 2.08, hall: 1.16 };
+const ROOM = { x: 0.975 + GROW, back: 0.975 + GROW, front: -0.97, door: -1.03, outer: -1.12, half: 0.545, top: 2.08, hall: 1.16 };
 
 /** opts: { game, camera, scene, hands, gear, flash, haptics, events, crew, touch, dispose(object), inVR(), menuOpen() } */
 export function createSteal({ game, camera, scene, hands, gear, flash, haptics, events, crew, touch, dispose, inVR, menuOpen }) {
@@ -301,12 +302,12 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
   function solve(st, arm, sn, tgt, k, dt) {
     const S = arm.shoulder; if (k < 0.004) { st.el = null; return; } A.copy(tgt).sub(S.position); const dist = clamp(A.length(), 0.17, L1 + L2 - 0.012), flex = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - dist * dist) / (2 * L1 * L2), -1, 1));
     A.normalize(); B.set(0, -L1 - L2 * Math.cos(flex), L2 * Math.sin(flex)).normalize(); q.setFromUnitVectors(B, A);
-    S.getWorldPosition(e3); const side = Math.abs(e3.x) > 0.76 || e3.z > 0.76 ? 0.05 : 0.7; // (by a wall the elbow stays in)
+    S.getWorldPosition(e3); const side = Math.abs(e3.x) > 0.76 + GROW || e3.z > 0.76 + GROW ? 0.05 : 0.7; // (by a wall the elbow stays in)
     b.set(side * sn, -1, -0.3); b.addScaledVector(A, -b.dot(A)); if (b.lengthSq() < 1e-4) b.set(sn, 0, 0).addScaledVector(A, -sn * A.x); b.normalize(); // the elbow hangs down and outward...
     if (!st.el) { st.el = new V3(0, -1, 0).applyQuaternion(S.quaternion); if (k > 0.5) st.el.copy(b); } const el = st.el; el.addScaledVector(A, -el.dot(A)); if (el.lengthSq() < 1e-6) el.copy(b); el.normalize();
     const an = el.angleTo(b); if (an > 1e-4) { c.crossVectors(el, b).dot(A) < 0 ? c.copy(A).negate() : c.copy(A); el.applyAxisAngle(c, Math.min(an, 6 * dt)); } // ...and swings round to there: it never flips over
     a.set(0, -1, 0).applyQuaternion(q); a.addScaledVector(A, -a.dot(A)); if (a.lengthSq() > 1e-6) { a.normalize(); const tw = a.angleTo(el); q2.setFromAxisAngle(A, c.crossVectors(a, el).dot(A) < 0 ? -tw : tw); q.premultiply(q2); }
-    q2.copy(S.quaternion).slerp(q, k); S.quaternion.copy(q2); const E = arm.elbow.rotation; E.x += (-flex - E.x) * k; E.y *= 1 - k; E.z *= 1 - k;
+    q2.copy(S.quaternion).slerp(q, k); if (st.qs && T - st.qt < 0.1 && st.qa === arm) { const w = st.qs.angleTo(q2), m = 11 * dt + 0.02; if (w > m) q2.copy(st.qs.slerp(q2, m / w)); } else st.qs = new THREE.Quaternion(); st.qs.copy(q2); st.qt = T; st.qa = arm; /* (half a circle apart the way round flips: never faster than an arm) */ S.quaternion.copy(q2); const E = arm.elbow.rotation; E.x += (-flex - E.x) * k; E.y *= 1 - k; E.z *= 1 - k;
   }
   const full = (arm) => !!(arm.gripping || arm.gripPalm);
   function pose(st, dt) {
@@ -332,7 +333,7 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
         h.torso.localToWorld(e3.copy(d)); const cd = Math.hypot(e3.x - cam.x, e3.z - cam.z); if (cd < 0.24 && e3.y > cam.y - 0.35) { e3.y = cam.y - 0.35; d.copy(h.torso.worldToLocal(e3)); }
       }
     } else d.copy(st.goal);
-    if (st.mode2) { d.z = Math.max(d.z, 0.06); h.torso.localToWorld(e3.copy(d)); /* (nobody reaches behind their own back) */ const x = e3.x, z = e3.z; e3.x = clamp(x, -0.9, 0.9); e3.z = clamp(z, p.z < -0.95 ? -9 : -0.88, 0.9); if (x !== e3.x || z !== e3.z) d.copy(h.torso.worldToLocal(e3)); } // not through a wall
+    if (st.mode2) { d.z = Math.max(d.z, 0.06); h.torso.localToWorld(e3.copy(d)); /* (nobody reaches behind their own back) */ const x = e3.x, z = e3.z; e3.x = clamp(x, -0.9 - GROW, 0.9 + GROW); e3.z = clamp(z, p.z < -0.95 ? -9 : -0.88, 0.9 + GROW); if (x !== e3.x || z !== e3.z) d.copy(h.torso.worldToLocal(e3)); } // not through a wall
     d.sub(st.goal); { const l = d.length(), m = l * (1 - Math.exp(-dt * (G ? 14 : 8))); if (l > 1e-5) st.goal.addScaledVector(d, Math.min(m, 2.6 * dt) / l); } { const w = (goal > st.armK ? rate : 5) * 1.25; for (let s = dt; s > 1e-5; s -= 1 / 120) { const e = Math.min(s, 1 / 120); st.armV += (w * w * (goal - st.armK) - 2 * w * st.armV) * e; st.armK = clamp(st.armK + st.armV * e, 0, 1); } } // (starts and stops softly)
     // ---- eyes on it (or on your face), bent toward it, thrown by the pull
     let look = null; if (on && it && (G || (wants(st) && plan && plan.look != null && t > plan.look && t < (plan.reach ? plan.reach[1] : plan.look + 3)))) look = G || t % 3.1 < 2.1 || (it.out && it.state === 'free') ? it.p : cam; else if (on && st.mode2 === 'feel' && it.k.held && st.human) look = h.torso.localToWorld(e3.copy(st.goal)); else if (on && st.glance && st.glance.in < 0) look = st.glance.at.p;

@@ -297,7 +297,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     /** Where a standing passenger wants to be instead of the usual spot: [x, z, backwards] or null. */
     place(p) {
       const c = p.crew; if (!c) return null; if (c.cower) return [c.cower.x, c.cower.z, true, c.cower.yaw]; if (c.act) return c.act.at; const [sx, sz] = spots[p.spot]; // (cower: ev/behind.js; act: an event moves them, ev/copy.js)
-      if (c.help) return [Math.sign(sx) * 0.6, Math.min(-0.2, (c.reach || 0.88) - 1.015), false]; // palms on the steel, not through it
+      if (c.help) return [Math.sign(sx) * 0.6, Math.min(-0.17, (c.reach || 0.88) - 0.985), false]; // palms on the steel, not through it
       if (c.off && c.off.t > 0 && c.off.stage !== 'no') return sz > 0.3 ? [sx * 1.02, sz - 0.24, false] : [sx * 0.8, sz - 0.42, false]; // one step up to the doors
       if (c.off && c.off.stage === 'no') return [sx, sz, true]; // backs away from them
       return null;
