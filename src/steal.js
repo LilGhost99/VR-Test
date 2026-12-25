@@ -215,7 +215,7 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
     const t = it.t; if (!t.first) return; t.first = false; if (finds >= STEAL.finds || !(t.luck < (t.k.find || 0) * (steal.lucky || 1)) || drop) return;
     const f = game.features || {}, can = []; if (f.gun && !gear.ammo.endless && gear.available('gun') && gear.ammo.count < 6) can.push('round'); if (f.flashlight) can.push('battery'); if (t.kind === 'phone') can.length = 0; can.push('note');
     let kind = can[Math.floor(t.pick * can.length)], text = null; if (kind === 'note' && !(text = hint((t.pick * 7.31) % 1))) { can.pop(); kind = can[0]; if (!kind) return; }
-    finds++; if (!text) text = kind === 'round' ? tr('A ROUND! IT IS IN THE BOX', 'UNA BALA! ESTA EN LA CAJA') : tr('A BATTERY! MORE LIGHT', 'UNA PILA! MAS LUZ');
+    finds++; if (!text) text = kind === 'round' ? tr('A ROUND! IT IS IN THE BOX', '¡UNA BALA! ESTÁ EN LA CAJA') : tr('A BATTERY! MORE LIGHT', '¡UNA PILA! MÁS LUZ');
     const g = boxes(LOOT[kind]); g.visible = false; scene.add(g); drop = { it, g, kind, text, t: -0.45, p: new V3(), from: new V3(), told: false, done: false };
   }
   function updateDrop(dt) {
@@ -557,10 +557,10 @@ export function createSteal({ game, camera, scene, hands, gear, flash, haptics, 
   }
   /** Told once, on the ride, from the second night on. */
   function help(dt) {
-    if (steal.taken) { if (tips.give > 0 && steal.held) { tips.give -= dt; if (tips.give <= 0) { const st = states.get(steal.held.t.K.inst); if (st && st.human) events.tip(inVR() ? 'HOLD IT OUT: GIVE IT BACK' : how('X AT THEM: GIVE IT BACK', 'AT THEM: GIVE BACK', 'APUNTALE: DEVOLVER'), 3); } } return; }
+    if (steal.taken) { if (tips.give > 0 && steal.held) { tips.give -= dt; if (tips.give <= 0) { const st = states.get(steal.held.t.K.inst); if (st && st.human) events.tip(inVR() ? tr('HOLD IT OUT: GIVE IT BACK', 'ACÉRCASELO PARA DEVOLVERLO') : how('X AT THEM: GIVE IT BACK', 'AT THEM: GIVE BACK', 'APÚNTALE: DEVOLVER', 'X FRENTE A ÉL: DEVOLVER'), 3); } } return; }
     if (game.night < 2 || game.lesson >= 0 || tips.told || events.active || events.tipping || game.state !== 'descending' || game.gearHold || !game.eventsOn) { tipT = 0; return; }
     let on = false; if (inVR()) { for (const s of ['left', 'right']) { const p = hands.palm(s, c); if (p && !hands.holding(s)) { const f = atHand(p.clone()); on = on || !!(f && f.t); } } } else if (!how(0, 1, 1)) { camera.getWorldDirection(a); ray0.set(cam, a.clone()); const f = aim(ray0, 0.02); on = !!(f && f.t); }
-    tipT = on ? tipT + dt : 0; if (tipT > 0.6) { tips.told = true; events.tip(inVR() ? 'GRIP AND PULL: TAKE IT' : 'X: TAKE IT', 2.5); }
+    tipT = on ? tipT + dt : 0; if (tipT > 0.6) { tips.told = true; events.tip(inVR() ? tr('GRIP AND PULL: TAKE IT', 'AGARRA Y JALA: QUITÁRSELO') : tr('X: TAKE IT', 'X: QUITÁRSELO'), 2.5); }
   }
   /** Too much on the floor: the oldest one goes, when nobody is looking at it. */
   function thin() {

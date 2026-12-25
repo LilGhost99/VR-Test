@@ -166,7 +166,7 @@ export function create(ctx) {
     const gap = twist ? 3.1 : (S.margin + 0.55) * top;
     const z1 = Math.max(-22.4, z0 - gap); place(behind, z1, lane(-side, z1)); behind.vel = 0; behind.rig = new Rig(behind.inst.h, twist ? 'run' : 'hunt'); behind.rig.side = side;
     if (twist) { const f = front.inst.h.face; f.draw((g, w, h) => { drawHumanFace(g, w, h, { mood: 'smile' }); if (f.overlay) f.overlay(g, w, h, {}); grin(g, w); }); f.frozen = true; behind.calm = terror(behind.inst.h.face); }
-    else { front.calm = terror(front.inst.h.face); behind.def = { ...behind.def, hint: tr('It came in right behind them. Shut the doors the moment they are through.', 'ENTRO DETRAS. CIERRA EN CUANTO PASE LA PERSONA.') }; }
+    else { front.calm = terror(front.inst.h.face); behind.def = { ...behind.def, hint: tr('It came in right behind them. Shut the doors the moment they are through.', 'ENTRÓ DETRÁS. CIERRA EN CUANTO PASE LA PERSONA.') }; }
   }
 
   // ---------------------------------------------------------------- the lights in the hall, for the bad ending
@@ -281,7 +281,7 @@ export function create(ctx) {
   /** The wrong one shows what it is. */
   function reveal(v, name) {
     v.def = { ...v.def, kind: 'monster', id: 'smiler', name, // (id: how it goes at the glass, contact.js)
-      hint: tr('It never looked back. The one behind it was trying to tell you.', 'NUNCA MIRO ATRAS. EL DE ATRAS TE LO QUERIA DECIR.') };
+      hint: tr('It never looked back. The one behind it was trying to tell you.', 'NUNCA MIRÓ ATRÁS. EL DE ATRÁS TE LO QUERÍA DECIR.') };
     const f = v.inst.h.face; f.locked = true; f.draw((g, w) => game.wrongFace(g, w, true));
   }
   /** The doors shut on the wrong one. The person behind runs for it. */

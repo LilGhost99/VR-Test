@@ -59,13 +59,14 @@ export function picture(name, color, k = 3) { const c = cv(13, 13, (g) => bitmap
 
 // ---------------------------------------------------------------- stuffs (tiles, as css background images)
 const url = (c) => `url(${c.toDataURL()})`;
-export const paperTile = () => url(cv(128, 128, (g, w, h) => {
+export const paperSheet = () => cv(128, 128, (g, w, h) => {
   const r = rand(71); g.fillStyle = '#cbbb92'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { g.fillStyle = ['rgba(96,74,40,0.10)', 'rgba(240,228,190,0.16)', 'rgba(110,84,44,0.07)'][i % 3]; g.fillRect(r() * w | 0, r() * h | 0, 1 + (r() < 0.2 ? 1 : 0), 1); }
   for (let i = 0; i < 16; i++) { g.fillStyle = 'rgba(120,88,40,0.05)'; const x = r() * w, y = r() * h, q = 4 + r() * 14; for (let j = -q; j < q; j++) { const l = Math.sqrt(q * q - j * j); g.fillRect(x - l | 0, y + j | 0, l * 2 | 0, 1); } }
   for (let a = 0; a < 6.28; a += 0.045) { if (r() < 0.2) continue; g.fillStyle = `rgba(104,66,26,${0.12 + r() * 0.16})`; g.fillRect(94 + Math.cos(a) * 17 | 0, 38 + Math.sin(a) * 17 | 0, 1 + (r() < 0.4 ? 1 : 0), 1); } // (somebody's coffee)
   g.fillStyle = 'rgba(90,66,30,0.13)'; g.fillRect(0, 84, w, 1); g.fillStyle = 'rgba(250,240,208,0.2)'; g.fillRect(0, 85, w, 1);
-}));
-export const metalTile = () => url(cv(64, 64, (g, w, h) => { const r = rand(9); g.fillStyle = '#474b3f'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,220,0.035)' : 'rgba(0,0,0,0.07)'; g.fillRect(x, 0, 1, h); } for (let i = 0; i < 60; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.16)' : 'rgba(214,206,160,0.10)'; g.fillRect(r() * w | 0, r() * h | 0, 1, 1 + r() * 5 | 0); } for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(122,66,26,0.25)'; g.fillRect(r() * w | 0, r() * h | 0, 1 + r() * 2 | 0, 1); } }));
+});
+export const metalSheet = () => cv(64, 64, (g, w, h) => { const r = rand(9); g.fillStyle = '#474b3f'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,220,0.035)' : 'rgba(0,0,0,0.07)'; g.fillRect(x, 0, 1, h); } for (let i = 0; i < 60; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.16)' : 'rgba(214,206,160,0.10)'; g.fillRect(r() * w | 0, r() * h | 0, 1, 1 + r() * 5 | 0); } for (let i = 0; i < 9; i++) { g.fillStyle = 'rgba(122,66,26,0.25)'; g.fillRect(r() * w | 0, r() * h | 0, 1 + r() * 2 | 0, 1); } });
+export const paperTile = () => url(paperSheet()), metalTile = () => url(metalSheet());
 
 // ---------------------------------------------------------------- things
 const TAG = { who: '#7a2a22', rec: '#2f4f3e', how: '#2c4256', set: '#7e5c24' };

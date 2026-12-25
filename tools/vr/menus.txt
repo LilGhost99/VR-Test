@@ -1,7 +1,15 @@
-DBG.arrival.stop();DBG.game.toTitle();HEAD(0,1.62,.3,0,0);DBG.menu.show('title',{});DBG.game.placeMenu();HAND('left',-.25,1.2,-.1,0,.2);HAND('right',.25,1.2,-.1,0,.2)
+DBG.arrival.stop();DBG.game.toTitle();HEAD(0,1.62,.3,0,0);DBG.menu.show('title',{hub:true});DBG.game.placeMenu();HAND('left',-.25,1.2,-.1,0,.2);HAND('right',.25,1.2,-.1,0,.2)
 ---
 DBG.menu.show('settings',{});DBG.game.placeMenu()
 ---
-DBG.menu.show('how',{});DBG.game.placeMenu();return DBG.menu.screen
+DBG.menu.show('howto',{});DBG.game.placeMenu();return DBG.menu.screen
+---
+DBG.menu.show('body',{first:true});DBG.game.placeMenu()
+---
+DBG.menu.show('look',{});DBG.game.placeMenu()
+---
+DBG.menu.show('gameover',{night:4,floor:7,name:'The Bride',hint:'The legs did not move. They slid over the floor, without a sound.',stats:{saved:4,blocked:3,leftBehind:1,impostors:1},score:{points:2140,grade:'B',best:3000,top:4},pay:{total:35},cash:120});DBG.game.placeMenu()
+---
+DBG.menu.show('win',{night:3,stats:{saved:9,blocked:6,impostors:2},score:{points:5210,grade:'A',record:true,top:9},pay:{total:140},cash:260});DBG.game.placeMenu()
 ---
 DBG.menu.hide();CAB(['nurse'],5);DBG.game.pause();return DBG.menu.screen

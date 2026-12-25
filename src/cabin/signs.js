@@ -3,7 +3,8 @@
 // Front wall inner surface z≈-0.97, side walls x=±1.0, back wall z≈+1.0, ceiling 2.4.
 import { CABIN } from '../room.js';
 import * as THREE from 'three';
-import { mat, canvasTex, PAL, css } from '../psx.js';
+import { mat, wordTex, canvasTex, PAL, css } from '../psx.js';
+import { tr } from '../platform.js';
 import { pixelText, pixelTextWidth } from './panel.js';
 
 const FRONT = -0.97, SIDE = CABIN.x, BACK = CABIN.back;
@@ -59,15 +60,15 @@ export function buildSigns() {
 
   // ---------------- 1. main warning plate above the door ----------------
   // 160x28 px on a 0.86 x 0.15 m plate: ~5.4 mm pixels, 5x7 letters ~3.8 cm tall (legible at the door).
-  const mainTex = canvasTex(160, 28, (x, w, h) => {
+  const mainTex = wordTex(160, 28, (x, w, h) => {
     x.fillStyle = C.enamel; x.fillRect(0, 0, w, h);
     x.fillStyle = C.enamelLt; x.fillRect(2, 2, w - 4, 6);            // baked light band toward the top
     x.fillStyle = C.enamelDk; x.fillRect(2, h - 6, w - 4, 4);         // shadow toward the bottom
     // red border band with an inner light line
     x.fillStyle = C.red; x.fillRect(1, 1, w - 2, 1); x.fillRect(1, h - 2, w - 2, 1); x.fillRect(1, 1, 1, h - 2); x.fillRect(w - 2, 1, 1, h - 2);
     warnTri(x, 6, 10); warnTri(x, w - 15, 10);
-    pixelText(x, 'CLOSE THE DOOR', w / 2, 4, C.red, { align: 'center', shadow: C.enamelDk });
-    pixelText(x, "IF THEY AREN'T HUMAN", w / 2, 15, C.red, { align: 'center', shadow: C.enamelDk });
+    pixelText(x, tr('CLOSE THE DOOR', 'CIERRA LA PUERTA'), w / 2, 4, C.red, { align: 'center', shadow: C.enamelDk });
+    pixelText(x, tr("IF THEY AREN'T HUMAN", 'SI NO ES HUMANO'), w / 2, 15, C.red, { align: 'center', shadow: C.enamelDk });
     // chips in the enamel + rust creeping from the corners and screws
     rustAt(x, 3, 3, CHIP); rustAt(x, w - 7, h - 6, CHIP); rustAt(x, w - 30, 2, [[0, 0], [1, 0, 1], [1, 1]]);
     x.fillStyle = 'rgba(110,69,46,0.6)'; x.fillRect(4, 7, 1, 6); x.fillRect(w - 5, 6, 1, 9);
@@ -91,13 +92,13 @@ export function buildSigns() {
   });
 
   // ---------------- 2. capacity plate (front wall, left of the door) ----------------
-  const capTex = canvasTex(64, 32, (x, w, h) => {
+  const capTex = wordTex(64, 32, (x, w, h) => {
     x.fillStyle = C.steel; x.fillRect(0, 0, w, h);
     x.fillStyle = C.steelLt; x.fillRect(2, 2, w - 4, 2);
     x.fillStyle = C.steelDk; x.fillRect(2, h - 4, w - 4, 2);
-    pixelText(x, 'MAX 8 PERSONS', w / 2, 5, C.ink, { font: '3x5', align: 'center', shadow: C.steelLt });
+    pixelText(x, tr('MAX 8 PERSONS', 'MAX 8 PERSONAS'), w / 2, 5, C.ink, { font: '3x5', align: 'center', shadow: C.steelLt });
     pixelText(x, '630 KG', w / 2, 13, C.ink, { align: 'center', shadow: C.steelLt });
-    pixelText(x, 'LIFT NO.2', w / 2, 24, C.steelDk, { font: '3x5', align: 'center' });
+    pixelText(x, tr('LIFT NO.2', 'ELEVADOR 2'), w / 2, 24, C.steelDk, { font: '3x5', align: 'center' });
     rustAt(x, 1, h - 5, CHIP);
     x.fillStyle = C.ink; [[3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4]].forEach(([a, b]) => x.fillRect(a, b, 1, 1)); // rivets
     bevel(x, w, h, C.steelLt, C.ink);
@@ -108,17 +109,17 @@ export function buildSigns() {
   g.add(cap);
 
   // ---------------- 3. emergency placard (front wall, under the capacity plate) ----------------
-  const emTex = canvasTex(56, 84, (x, w, h) => {
+  const emTex = wordTex(56, 84, (x, w, h) => {
     x.fillStyle = C.paper; x.fillRect(0, 0, w, h);
     x.fillStyle = C.red; x.fillRect(0, 0, w, 15);
-    pixelText(x, 'IN CASE OF', w / 2, 2, C.enamelLt, { font: '3x5', align: 'center' });
-    pixelText(x, 'EMERGENCY', w / 2, 8, C.enamelLt, { font: '3x5', align: 'center' });
-    ['1 PRESS ALARM', '2 USE PHONE', '3 STAY CALM', '4 DO NOT PRY', '  THE DOORS', '5 WAIT'].forEach((l, i) => {
+    pixelText(x, tr('IN CASE OF', 'EN CASO DE'), w / 2, 2, C.enamelLt, { font: '3x5', align: 'center' });
+    pixelText(x, tr('EMERGENCY', 'EMERGENCIA'), w / 2, 8, C.enamelLt, { font: '3x5', align: 'center' });
+    tr(['1 PRESS ALARM', '2 USE PHONE', '3 STAY CALM', '4 DO NOT PRY', '  THE DOORS', '5 WAIT'], ['1 USE ALARMA', '2 LLAME', '3 CALMA', '4 NO FUERCE', '  LA PUERTA', '5 ESPERE']).forEach((l, i) => {
       pixelText(x, l, 3, 19 + i * 8, C.inkSoft, { font: '3x5' });
     });
     // someone added a line in red marker
-    pixelText(x, '6 NEVER', 3, 68, C.redLt, { font: '3x5' });
-    pixelText(x, '  LOOK BACK', 3, 75, C.redLt, { font: '3x5' });
+    pixelText(x, tr('6 NEVER', '6 NUNCA'), 3, 68, C.redLt, { font: '3x5' });
+    pixelText(x, tr('  LOOK BACK', '  VOLTEE'), 3, 75, C.redLt, { font: '3x5' });
     x.fillStyle = C.paperDk; x.fillRect(0, h - 2, w, 2); x.fillRect(w - 2, 0, 2, h);
     rustAt(x, w - 6, h - 6, CHIP);
   });
@@ -128,20 +129,20 @@ export function buildSigns() {
   g.add(em);
 
   // ---------------- 4. inspection certificate (left wall, in a raised frame) ----------------
-  const certTex = canvasTex(96, 64, (x, w, h) => {
+  const certTex = wordTex(96, 64, (x, w, h) => {
     x.fillStyle = C.paper; x.fillRect(0, 0, w, h);
     x.fillStyle = C.paperDk; for (let i = 2; i < w - 2; i += 2) { x.fillRect(i, 2, 1, 1); x.fillRect(i, h - 3, 1, 1); } // dotted border
-    pixelText(x, 'CERTIFICATE', w / 2, 5, C.inkSoft, { align: 'center' });
-    pixelText(x, 'OF INSPECTION', w / 2, 14, C.inkSoft, { font: '3x5', align: 'center' });
-    pixelText(x, 'SAFE FOR', w / 2, 23, C.inkSoft, { font: '3x5', align: 'center' });
-    pixelText(x, 'PASSENGER USE', w / 2, 29, C.inkSoft, { font: '3x5', align: 'center' });
-    pixelText(x, 'EXP 10/31/99', 6, 41, C.inkSoft, { font: '3x5' });
+    pixelText(x, tr('CERTIFICATE', 'CERTIFICADO'), w / 2, 5, C.inkSoft, { align: 'center' });
+    pixelText(x, tr('OF INSPECTION', 'DE INSPECCION'), w / 2, 14, C.inkSoft, { font: '3x5', align: 'center' });
+    pixelText(x, tr('SAFE FOR', 'APTO PARA'), w / 2, 23, C.inkSoft, { font: '3x5', align: 'center' });
+    pixelText(x, tr('PASSENGER USE', 'PASAJEROS'), w / 2, 29, C.inkSoft, { font: '3x5', align: 'center' });
+    pixelText(x, tr('EXP 10/31/99', 'VENCE 31/10/99'), 6, 41, C.inkSoft, { font: '3x5' });
     // scribbled signature
     x.fillStyle = C.inkSoft; [[6, 53], [7, 52], [8, 51], [9, 52], [10, 53], [11, 52], [12, 50], [13, 51], [14, 53], [15, 52], [16, 51], [17, 52], [18, 53]].forEach(([a, b]) => x.fillRect(a, b, 1, 1));
     // red "NOT SAFE" stamp in a box
-    const sx = 54, sy = 43, sw = pixelTextWidth('NOT SAFE', '3x5') + 6;
+    const sx = 54, sy = 43, sw = pixelTextWidth(tr('NOT SAFE', 'NO APTO'), '3x5') + 6;
     x.fillStyle = C.redLt; x.fillRect(sx, sy, sw, 1); x.fillRect(sx, sy + 10, sw, 1); x.fillRect(sx, sy, 1, 11); x.fillRect(sx + sw - 1, sy, 1, 11);
-    pixelText(x, 'NOT SAFE', sx + 3, sy + 3, C.redLt, { font: '3x5' });
+    pixelText(x, tr('NOT SAFE', 'NO APTO'), sx + 3, sy + 3, C.redLt, { font: '3x5' });
   });
   const frameM = mat({ color: 0x4a2f1e }); // dark wood frame
   g.add(box(frameM, 0.008, 0.23, 0.33, -SIDE + 0.004, 1.55, 0.25));                // backboard
@@ -152,7 +153,7 @@ export function buildSigns() {
   g.add(cert);
 
   // ---------------- 6. scratched tally marks (back wall, low) ----------------
-  const tallyTex = canvasTex(96, 48, (x, w, h) => {
+  const tallyTex = wordTex(96, 48, (x, w, h) => {
     x.clearRect(0, 0, w, h);
     x.fillStyle = C.scratch;
     // groups of five: four strokes + a diagonal
@@ -163,8 +164,8 @@ export function buildSigns() {
     }
     // a seventh, unfinished group on the next row
     for (let i = 0; i < 3; i++) x.fillRect(4 + i * 3, 19, 1, 9);
-    pixelText(x, 'FLOORS DONE.', 18, 21, C.scratch, { font: '3x5' });
-    pixelText(x, 'STILL GOING DOWN', 4, 33, C.scratch, { font: '3x5' });
+    pixelText(x, tr('FLOORS DONE.', 'PISOS VAN.'), 18, 21, C.scratch, { font: '3x5' });
+    pixelText(x, tr('STILL GOING DOWN', 'Y SIGUE BAJANDO'), 4, 33, C.scratch, { font: '3x5' });
   });
   const tally = plate(tallyTex, 0.36, 0.18, { transparent: true });
   tally.rotation.y = Math.PI;

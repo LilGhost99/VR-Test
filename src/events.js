@@ -70,7 +70,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     begin() {
       door.jam = JAM.at; door.t = 0; door.at = 0; door.near = 0; door.hits = 0; door.squeal = 0; door.last = {}; door.warned = 0;
       sfx.jam(v.set(0, 1.4, -1)); haptics.play('jam'); game.doorShake = 0.3;
-      say(vr() ? 'PUSH THE DOORS SHUT' : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH', 'NO SUELTES CERRAR'), v.set(0, 0.8, -0.93));
+      say(vr() ? tr('PUSH THE DOORS SHUT', 'EMPUJA LAS PUERTAS') : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH', 'NO SUELTES CERRAR', 'DEJA PRESIONADO ESPACIO'), v.set(0, 0.8, -0.93));
     },
     /** A bullet through the gap: it lets go for a moment, and the gap is easier to close. */
     shot(k) { if (door.jam == null) return; door.jam = Math.max(0.02, door.jam - 0.13 * k); door.near = Math.max(0, door.near - 3 * k); door.t -= 3 * k; game.doorShake = 0.3; },
@@ -209,7 +209,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       if (roof.stage === 'steps') {
         const at = [0.7, 1.35, 1.95, 2.5, 3.0]; // from over the doors to right above you
         if (roof.n < at.length && roof.t > at[roof.n]) { sfx.roofStep(new THREE.Vector3(0.5 - roof.n * 0.12, 2.6, -0.8 + roof.n * 0.33)); game.doorShake = Math.max(game.doorShake || 0, 0.12); haptics.play('touch', 'both'); if (roof.n === 2) game.flicker(0.3, 0.6); roof.n++; }
-        if (roof.t > 3.8) { roof.stage = 'open'; roof.t = 0; sfx.hatch(world(hatchAt)); ahead(vr() ? 'ABOVE YOU! PULL THE CHAIN' : how('ABOVE YOU! CLICK THE CHAIN', 'ABOVE YOU! TAP THE CHAIN', 'ARRIBA! TOCA LA CADENA')); }
+        if (roof.t > 3.8) { roof.stage = 'open'; roof.t = 0; sfx.hatch(world(hatchAt)); ahead(vr() ? tr('ABOVE YOU! PULL THE CHAIN', '¡ARRIBA! JALA LA CADENA') : how('ABOVE YOU! CLICK THE CHAIN', 'ABOVE YOU! TAP THE CHAIN', '¡ARRIBA! TOCA LA CADENA', '¡ARRIBA! CLIC EN LA CADENA')); }
       } else if (roof.stage === 'open') {
         const was = roof.open; roof.openT += dt;
         if (roof.held) {
@@ -260,7 +260,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       fuse.t += dt; lerpRate(dt, fuse.stage === 'done' && fuse.back > 0.7 ? 1 : 0, 3.5);
       if (fuse.stage !== 'done') {
         let p = 0; for (const [t0, k] of dieAt) if (fuse.t >= t0) p = k; game.setPower(p);
-        if (fuse.t > 0.9 && fuse.t - dt <= 0.9) ahead(tr('A FUSE BLEW. BEHIND YOU', 'UN FUSIBLE. DETRAS DE TI'));
+        if (fuse.t > 0.9 && fuse.t - dt <= 0.9) ahead(tr('A FUSE BLEW. BEHIND YOU', 'UN FUSIBLE. DETRÁS DE TI'));
         if (fuse.t > 5 && fuse.t - dt <= 5 && fuse.stage === 'burnt') say(tr('PULL THE BURNT ONE OUT', 'SACA EL QUEMADO'), world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5);
         const knocks = [9, 16, 22, 27, 31, 34]; if (fuse.knock < knocks.length && fuse.t > knocks[fuse.knock]) { fuse.knock++; const q = new THREE.Vector3(Math.random() - 0.5, 1.4, -1.15); audio.bang(q); game.doorShake = 0.25 + fuse.knock * 0.05; haptics.play('touch', 'both'); if (fuse.knock > 3) sfx.rattle(q); if (fuse.knock > 4) audio.heartbeat(0.8); }
         if (fuse.t > 37) { fuse.stage = 'late'; attack('Whatever lives in the shaft', 'You sat in the dark too long. Pull the burnt fuse, push a spare in.', new THREE.Vector3(0, 0, -0.8)); return true; }

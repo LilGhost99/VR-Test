@@ -133,13 +133,15 @@ export function createTalk({ game, camera, crewOf, inVR, haptics }) {
     const own = TALK[c.id] || [], n = c.told || 0; if (own[n] && !used.has(c.id + n) && rng() < 0.72) { c.told = n + 1; used.add(c.id + n); return own[n]; }
     const left = ANY.filter((q) => !used.has(q.q[0]) && !(q.fx && q.fx.y === 'next' && game.floor < 4)); if (!left.length) return null; const q = pick(left); used.add(q.q[0]); return q;
   }
-  function start(p, q) { ask = { p, q, t: 0, end: 0 }; still(); const o = crewOf(), sub = inVR() ? (hintsLeft() ? 'NOD OR SHAKE YOUR HEAD' : '') : TOUCH ? '' : 'Y  YES     N  NO'; o.say(p.inst, L(q.q), { hold: CHAT.wait, sub, ask: true }); eyes(p, CHAT.wait + 1.5); ask.end = L(q.q).length * 0.045 + CHAT.wait; }
+  function start(p, q) { ask = { p, q, t: 0, end: 0 }; still(); const o = crewOf(), sub = inVR() ? (hintsLeft() ? (spanish() ? 'DI SÍ O NO CON LA CABEZA' : 'NOD OR SHAKE YOUR HEAD') : '') : TOUCH ? '' : spanish() ? 'Y  SÍ     N  NO' : 'Y  YES     N  NO'; o.say(p.inst, L(q.q), { hold: CHAT.wait, sub, ask: true }); eyes(p, CHAT.wait + 1.5); ask.end = L(q.q).length * 0.045 + CHAT.wait; }
   const eyes = (p, s) => { p.crew.eye = 'you'; p.crew.eyeT = s; p.crew.eyeIn = 0; p.crew.turned = s; };
   const here = (p) => game.passengers.includes(p) && p.state === 'standing' && !p.unmasked && p.crew && !p.caught;
   function after(p, fx) {
     const c = p.crew; if (!fx) return; if (fx === 'help') c.temper = c.temper === 'panicky' ? 'kind' : c.temper; if (fx === 'help') c.sure = true; if (fx === 'stay') c.dest = 1; if (fx === 'watch') c.watch = 1 + Math.floor(rng() * 2);
     if (fx === 'next') { const s = game.schedule.filter((x) => x.floor < game.floor).sort((a, b) => b.floor - a.floor)[0]; if (s) c.dest = s.floor; }
   }
+  /** Somebody from another night who has not said so yet (regulars.js). */
+  const known = () => (game.regulars ? crewOf().standing((p) => p.crew.old && !p.crew.recalled && !p.crew.off && !p.crew.help && !p.caught) : []);
   const T = {
     reset(seed = 1) { rng = makeRng(Math.imul(seed ^ 0x51ab3d, 0x9e3779b1) >>> 0); for (let i = 0; i < 5; i++) rng(); used = new Set(); ask = null; later = []; rolled = null; },
     /** A question is waiting for you. */
@@ -148,15 +150,16 @@ export function createTalk({ game, camera, crewOf, inVR, haptics }) {
     answer(yes) {
       if (!T.open || !here(ask.p)) return false; const { p, q } = ask, k = yes ? 'y' : 'n', r = rng(); ask = null; if (inVR()) { hinted = (hinted || 0) + 1; try { localStorage.setItem(HINT, String(hinted)); } catch (x) { /* storage unavailable */ } if (haptics) haptics.play('button', 'both'); }
       const line = r < (p.impostor && p.floors >= 2 ? CHAT.echo : CHAT.echoHuman) ? ECHO[k] : q[k]; crewOf().hushOne(p.inst); later.push({ t: 0.45, f: () => { if (!here(p)) return; crewOf().say(p.inst, L(line), { hold: 2 }); eyes(p, 3); if (yes) p.crew.nod = 0.9; else if (rng() < 0.4) p.crew.shake = 0.6; } });
-      p.crew.trust = (p.crew.trust || 0) + 1; after(p, q.fx && q.fx[k]); T.log.push([q.q[0], k]); return true;
+      p.crew.trust = (p.crew.trust || 0) + 1; after(p, q.fx && q.fx[k]); T.log.push([q.q[0], k]); if (game.regulars) game.regulars.told(p, q.q[0], k); return true;
     },
     log: [],
     /** What they say on the way out if you talked. */
     bye(p) { return p.crew.trust && rng() < 0.75 ? L(pick(KIND)) : null; },
     /** Once a ride, before anything else is said: true when a conversation takes this ride. */
-    roll(ride, calm) { if (rolled === ride) return false; rolled = ride; const r = rng(); ride.talk = r < (calm ? CHAT.calm : CHAT.ask) ? 'ask' : !calm && r < CHAT.ask + CHAT.duo ? 'duo' : null; return !!ride.talk; },
+    roll(ride, calm) { if (rolled === ride) return false; rolled = ride; const r = rng(); ride.talk = r < (calm ? CHAT.calm : CHAT.ask) ? 'ask' : !calm && r < CHAT.ask + CHAT.duo ? 'duo' : null; if (known().length) ride.talk = 'known'; return !!ride.talk; },
     begin(ride) {
       const o = crewOf(), who = o.standing(o.free), kind = ride.talk; ride.talk = null; if (!who.length) return false;
+      const k = known(); if (k.length) { const p = k[0], m = game.regulars.recall(p, rng); p.crew.recalled = true; if (m.ask) start(p, m.ask); else { o.say(p.inst, L(m.line), { hold: 3 }); eyes(p, L(m.line).length * 0.045 + 3.5); p.crew.nod = 0.6; } return true; }
       const w = who.find((p) => p.crew.watch === 1); if (w) { const x = who.filter((p) => p !== w); w.crew.watch = 0; if (x.length) { o.accuse(w, x.find((p) => p.impostor && rng() < 0.7) || pick(x)); return true; } } for (const p of who) if (p.crew.watch > 1) p.crew.watch--;
       if (kind === 'duo' && who.length > 1) { const a = pick(who), b = pick(who.filter((p) => p !== a)), left = DUO.filter((d) => !used.has(d[0][0])); if (left.length) { const d = pick(left); used.add(d[0][0]); o.say(a.inst, L(d[0])); a.crew.eye = b.inst.object; a.crew.eyeT = 3; a.crew.eyeIn = 0; later.push({ t: L(d[0]).length * 0.045 + 1.1, f: () => { if (!here(a) || !here(b)) return; o.say(b.inst, L(d[1]), { mood: 'whisper' }); b.crew.eye = a.inst.object; b.crew.eyeT = 2.6; b.crew.eyeIn = 0; } }); return true; } }
       const p = pick(who), q = question(p); if (!q) return false; start(p, q); return true;

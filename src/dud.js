@@ -24,7 +24,7 @@ export function createDud({ game, events, shift, camera, haptics, elev }) {
       if (late(v) || (d.got > d.need && d.t - d.first > DUD.hold)) { d.ok = true; if (d.got > 1) haptics.play('shutHard', hand); events.hush && events.hush(); return false; }
       audio.dryClick(); game.doorShake = 0.1;
       if (d.got === 1) { d.look = 0; d.q = null; v.holdT = Math.max(v.holdT || 0, 1.3); v.flinchT = (v.flinchT || 0) + 1.3; if (v.def.kind === 'monster' && v.inst.turns && !v.turned && !(v.inst.m > 0) && (v.phase === 'approach' || v.phase === 'wait')) { v.after = v.phase; game.callPhase(v, 'turn'); } else if (v.def.kind === 'monster' && !v.inst.mask && Math.random() < DUD.scene) d.scene = 0.85; else if (v.def.kind === 'human' && Math.random() < DUD.fake) d.fake = 1.2; }
-      else { audio.buzz(); audio.heartbeat(0.8); if (!told && d.got === 2) { told = true; events.tip(how('KEEP PRESSING!', 'KEEP TAPPING!', 'SIGUE PICANDO!'), 1.6); } }
+      else { audio.buzz(); audio.heartbeat(0.8); if (!told && d.got === 2) { told = true; events.tip(how('KEEP PRESSING!', 'KEEP TAPPING!', '¡SÍGUELE PICANDO!'), 1.6); } }
       return true;
     },
     /** Before anything moves them: the look of last frame off again. */

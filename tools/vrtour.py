@@ -17,7 +17,7 @@ async def main():
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']); errs=[]
         pg=await b.new_page(viewport={'width':760,'height':760}); pg.on('pageerror',lambda e:errs.append(str(e)[:300])); pg.on('console',lambda m:errs.append(m.text[:200]) if m.type=='error' and 'ERR_' not in m.text and '404' not in m.text else None)
         await pg.add_init_script(INIT+";localStorage.setItem('dlii-settings',JSON.stringify({body:{done:true}}));localStorage.setItem('dlii-arrived','1')")
-        await pg.goto('http://localhost:8123/index.html?debug&hub'); await pg.wait_for_function('window.DBG',timeout=60000); await pg.click('#vr'); await pg.wait_for_timeout(3500); ims=[]
+        await pg.goto('http://localhost:8123/index.html?debug&hub'+os.environ.get('Q','')); await pg.wait_for_function('window.DBG',timeout=60000); await pg.click('#vr'); await pg.wait_for_timeout(3500); ims=[]
         ev=pg.evaluate; await ev("()=>{window.CAB="+CAB+"}")
         await ev("()=>{window.MKEV="+('()=>{('+re.search(r"HELP = r'''(.*?)'''",open(HERE+'/events.py').read(),re.S).group(1).strip()+')();('+re.search(r"\nHELP = r'''(.*?)'''",open(HERE+'/cable.py').read(),re.S).group(1).strip()+')()}')+"}")
         async def shot(ms=900): await pg.wait_for_timeout(ms); await pg.screenshot(path='/tmp/_v.png'); ims.append(Image.open('/tmp/_v.png').convert('RGB').resize((560,560)))

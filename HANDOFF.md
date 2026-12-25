@@ -119,6 +119,11 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - The twins never come out of a room, not even dressed up as one person: in the bend they walked one behind the other.
 
 27. [DONE, untested on a real phone / headset] Big check, flat and in an emulated Quest (`tools/vrtour.py`): the bride holds her bouquet with both hands and has a real gown and lace; the duct on the lift's right wall is gone (Josh does not want a column or notes there: the brake now stands on its own box, only on its night); people in the mirror were black since the new clothes (the stand-ins have no normals: flatShading on); whoever asks you something turns round to you; nobody of the cabin stays in the arrival film; wrists and bodies no longer flip in one frame (`contact.js` wrist, `keepContinuous` 0.16, `cable.js` tame).
+28. [DONE, untested on a real phone / headset] Spanish everywhere, new menus in VR / PC, people who come back.
+   - Language: `spanish()` no longer needs a phone; it follows the device, `#lang` on the first page, LANGUAGE in SETTINGS and on the first body page in VR change it. `how(pc, phone, es, pcEs)`, `tap(en, es, vr)`, `tr(en, es)`; texts for VR go through `inVR() ? tr(...)`. Things painted once use `wordTex` (psx.js) and repaint with `onLang`; the courtyard is rebuilt when you leave the menu (`game.reworded`). `word()` in phonemenu.js holds the Spanish of every button and death line (tools/regulars.py fails if one is missing).
+   - `src/plates.js` + `src/menu.js`: a steel plate with brass titles, paper forms, push buttons, label holders (left third goes back one). On a PC the picture is drawn at full resolution while a menu is open (`focusMenu`).
+   - `src/regulars.js`: who rode with you is kept (`dlii-people`), from night 3 one may return and quote your answer; about 40% are not them any more and get it wrong half of the time (people 10%). Never in a friend's challenge or DEV.
+   - Known and old: in tools/copy.py a gesturing hand now and then goes 5-10 cm into the edge of an open door (also before this change).
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

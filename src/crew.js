@@ -240,7 +240,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
   }
   function endKill() { if (kill.c && kill.c === game.corridor && kill.c.setPower && !game.outage) kill.c.setPower(1); kill.p.caught = false; kill = null; }
 
-  function lose(p) { p.crew.lost = false; if (!p.crew.again) game.stats.saved--; game.stats.lost++; game.score.lost(); comeBack(p, true); }
+  function lose(p) { p.crew.lost = false; if (game.regulars) game.regulars.gone(p, 'taken'); if (!p.crew.again) game.stats.saved--; game.stats.lost++; game.score.lost(); comeBack(p, true); }
 
   /** Whoever got off may be waiting at a later stop. */
   function comeBack(p, wasTaken) {
@@ -292,7 +292,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     /** Somebody just got on. */
     board(p, w) {
       if (off()) return; const r = rng();
-      p.crew = { id: w.def.id, def: w.def, seed: w.seed, again: !!w.again, temper: r < 0.4 ? 'sharp' : r < 0.7 ? 'panicky' : 'kind', dest: 1, off: null, help: 0, helpK: 0, eyeT: 0, tellIn: 0.9 + rng() * 0.5 };
+      p.crew = { id: w.def.id, def: w.def, seed: w.seed, again: !!w.again, old: w.regular || null, temper: r < 0.4 ? 'sharp' : r < 0.7 ? 'panicky' : 'kind', dest: 1, off: null, help: 0, helpK: 0, eyeT: 0, tellIn: 0.9 + rng() * 0.5 };
       newDest(p, true);
     },
     /** No room for the one who just got on: this one gives up the place. */
@@ -300,7 +300,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     /** CLOSE while somebody is on the way out: whoever is still inside stays. */
     keep() { for (const p of game.passengers) if (p.crew && p.crew.off && p.state === 'leaving' && p.z > CREW.stay && !p.caught) stay(p, pick(L.missed)); },
     /** Out of sight, or the cabin left. */
-    gone(p) { if (!p.crew || p.caught) return; if (p.crew.lost) { lose(p); return; } game.stats.home++; if (!p.impostor) game.score.home(p.floors); if (game.stealApi) game.stealApi.home(p); if (!calm()) comeBack(p, false); },
+    gone(p) { if (!p.crew || p.caught) return; if (p.crew.lost) { lose(p); return; } game.stats.home++; if (game.regulars) game.regulars.gone(p, 'home'); if (!p.impostor) game.score.home(p.floors); if (game.stealApi) game.stealApi.home(p); if (!calm()) comeBack(p, false); },
     /** What a helper adds to the push on jammed doors, in door widths per second. */
     push() { return jam && jam.p && jam.p.crew.helpK > 0.8 ? 0.016 : 0; },
     helping: (p) => !!(p.crew && p.crew.helpK > 0.05),

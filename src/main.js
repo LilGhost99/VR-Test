@@ -11,6 +11,7 @@ import { records } from './records.js';
 import { wallet } from './wallet.js';
 import { createStall } from './shop.js';
 import { createHub, createHints, HUB } from './hub.js';
+import { paperTile, metalTile } from './paper.js';
 import { createReader, story, ENDINGS } from './story.js';
 import { look } from './look.js';
 import { createArrival } from './arrival.js';
@@ -19,6 +20,7 @@ import { createMenu } from './menu.js';
 import { makeTextPanel } from './ui.js';
 import { walkCycle, idlePose } from './humanoid.js';
 import { MONSTERS, HUMANS } from './visitors/index.js';
+import { createRegulars } from './regulars.js';
 import { makeCtx } from './visitors/kit.js';
 import { createHands } from './hands.js';
 import { loadProgress, setCurrentNight, completeNight, featuresForNight, nightInfo, clampNight } from './progress.js';
@@ -35,7 +37,7 @@ import { createDisguise, MASK } from './disguise.js';
 import { createStance } from './stance.js';
 import { createTouch } from './touch.js';
 import { createGear } from './gearbox.js';
-import { TOUCH, how, tr, spanish, challenge, challengeLink } from './platform.js';
+import { TOUCH, how, tr, spanish, setLang, onLang, challenge, challengeLink } from './platform.js';
 import { createScore } from './score.js';
 import { createMobile } from './mobile.js';
 import { createSteal } from './steal.js';
@@ -476,7 +478,7 @@ const game = {
     this.glareUntil = 0;
     this.seed = this.challenge ? this.challenge.seed : (this.seed * 1103515245 + 12345) & 0x7fffffff;
     this.runSeed = this.seed; this.score.reset(); this.lesson = this.night === 1 && !dv && loadProgress().unlocked === 1 ? 0 : -1;
-    this.buildSchedule(); crew.reset(this.seed);
+    this.buildSchedule(); crew.reset(this.seed); regulars.begin(!dv && !this.challenge); regulars.plan(this.schedule, this.night, this.seed);
     // one round per impostor in this run, plus two or three to throw back what is at the doors, all in the box; the gun is empty
     gear.reset(this.features, this.schedule.filter((e) => e.impostor).length + (this.spare ?? (this.night > 2 ? 3 : 2)), !!(dv && dv.ammo));
     if (dv && dv.ready) gear.ready();
@@ -588,7 +590,7 @@ const game = {
   updateTorch(dt) {
     const f = this.faint, v = this.visitor; if (!f || !f.due || !this.dark() || !v || v.entered || flash.fault || !['approach', 'wait'].includes(v.phase) || v.z < -5 || flash.level < 0.2 || this.litOf(v.inst) < 0.3) return;
     f.lit = (f.lit || 0) + dt; if (f.lit < 0.45) return; f.due = false; f.v = v; flash.falter(2 + Math.floor(Math.random() * 3), 6); audio.heartbeat(0.8);
-    events.tip(renderer.xr.isPresenting || events.fakeVR ? tr('SHAKE THE FLASHLIGHT!', 'SACUDE LA LINTERNA!') : how('HIT IT! PRESS F', 'HIT IT! TAP LIGHT', 'PEGALE! TOCA LUZ'), 3);
+    events.tip(renderer.xr.isPresenting || events.fakeVR ? tr('SHAKE THE FLASHLIGHT!', '¡SACUDE LA LINTERNA!') : how('HIT IT! PRESS F', 'HIT IT! TAP LIGHT', '¡PÉGALE! TOCA LUZ', '¡PÉGALE! TECLA F'), 3);
   },
   /** true: pressed, and nothing happened. */
   deadPress(hand) {
@@ -596,7 +598,7 @@ const game = {
     const v = this.visitor, late = v && !v.entered && (v.phase === 'enter' || (v.phase === 'wait' && v.phaseT > (v.inst.waitTime ?? 2.5) + this.darkWait(v) - 0.5) || (v.run && (v.sure ?? -1.5) - v.z < v.run * 1.2) || v.z > (v.sure ?? 9) - 1.5);
     if (d.t - d.last > 0.13) { d.got++; d.last = d.t; }
     if (late || d.got > d.need) { d.ok = true; lightSfx.powerUp(); haptics.play('shutHard', hand); return false; }
-    audio.dryClick(); if (d.got === 1) { audio.lightPop(); audio.heartbeat(0.7); if (!this.toldDead) { this.toldDead = true; events.ahead(how('DEAD! KEEP PRESSING!', 'DEAD! KEEP TAPPING!', 'NO SIRVE! SIGUE PICANDO!')); } } else { audio.buzz(); if (d.got > 2) audio.heartbeat(0.8); }
+    audio.dryClick(); if (d.got === 1) { audio.lightPop(); audio.heartbeat(0.7); if (!this.toldDead) { this.toldDead = true; events.ahead(how('DEAD! KEEP PRESSING!', 'DEAD! KEEP TAPPING!', '¡NO SIRVE! ¡SÍGUELE PICANDO!')); } } else { audio.buzz(); if (d.got > 2) audio.heartbeat(0.8); }
     this.doorShake = 0.12; return true;
   },
   /** How bright CLOSE is: 1 on, 0 off. */
@@ -658,10 +660,10 @@ const game = {
   /** A line for the death screen about what the flashlight showed, or would have. */
   lightTip(v) {
     const r = v && v.react; if (!r) return null;
-    if (r.froze) return 'It stood still in the light. It hurried in the dark.';
-    if (r.shown) return 'Its eyes shone back at your flashlight.';
-    if (v.sawDark && r.seenT < 0.5) return 'You never put the light on its face.';
-    if (v.sawDark && r.kind === 'blank') return 'The light in its face did not bother it.';
+    if (r.froze) return tr('It stood still in the light. It hurried in the dark.', 'Con la luz se quedaba quieto. A oscuras corría.');
+    if (r.shown) return tr('Its eyes shone back at your flashlight.', 'Los ojos le brillaban con tu linterna.');
+    if (v.sawDark && r.seenT < 0.5) return tr('You never put the light on its face.', 'Nunca le alumbraste la cara.');
+    if (v.sawDark && r.kind === 'blank') return tr('The light in its face did not bother it.', 'La luz en la cara no le molestó.');
     return null;
   },
 
@@ -682,7 +684,7 @@ const game = {
   // ---- the courtyard as the first screen (hub.js)
   /** at: 'mirror' puts you in front of it, otherwise beside the fountain, the elevator lit in front of you. */
   enterHub(at) {
-    this.resetRun(); menu.hide(); panel.mesh.visible = false; nightCard.hide(); this.schedule = []; this.floor = 1; this.toFloor = 0; this.devRun = null; this.challenge = null; if (mobile) mobile.open();
+    this.reworded = false; this.resetRun(); menu.hide(); panel.mesh.visible = false; nightCard.hide(); this.schedule = []; this.floor = 1; this.toFloor = 0; this.devRun = null; this.challenge = null; if (mobile) mobile.open();
     if (this.corridor) this.corridor.dispose(); this.corridor = this.makeCorridorFor(1); this.fogFrom = null; this.fogP = null;
     this.doorT = this.doorTarget = 1; elev.setDoor(1); elev.setLight(1); elev.setDisplay(1); this.furnish(true); this.corridor.live = true; this.corridor.board.refresh();
     this.setState('hub'); this.exploring = true; this.left = true; this.told = 0;
@@ -711,7 +713,7 @@ const game = {
     }
     if (this.blink > 0) { this.blink -= dt; elev.setLight(this.blink <= 0 || Math.sin(this.blink * 31) > 0 ? 1 : 0.15); }
     if (!this.outside) return; const hub = this.corridor.hub; camera.getWorldPosition(camWorld); camera.getWorldDirection(gazeW); hub.update(dt, camWorld, gazeW, menu.visible); if (!this.outside || menu.visible) return;
-    if (this.told >= 0 && (this.told += dt) > (this.owed ? 0.3 : 1.6)) { this.told = -1; if (this.owed && this.state === 'hub') this.payFirst(); else if (this.owed && this.corridor.hub.finale) hints.say(tr('Seven nights. It is over', 'Siete noches. Ya cumpliste'), { secs: 5 }); else if (this.owed) hints.say(tr('Somebody outside has your pay', 'Afuera te esperan con tu paga'), { secs: 5 }); else hints.say(renderer.xr.isPresenting ? 'Walk into the elevator to begin' : how('Walk into the elevator, or press ENTER', 'Walk into the elevator, or tap PLAY', 'Entra al elevador, o toca JUGAR'), { id: 'walk', max: 3, secs: 5 }); }
+    if (this.told >= 0 && (this.told += dt) > (this.owed ? 0.3 : 1.6)) { this.told = -1; if (this.owed && this.state === 'hub') this.payFirst(); else if (this.owed && this.corridor.hub.finale) hints.say(tr('Seven nights. It is over', 'Siete noches. Ya cumpliste'), { secs: 5 }); else if (this.owed) hints.say(tr('Somebody outside has your pay', 'Afuera te esperan con tu paga'), { secs: 5 }); else hints.say(renderer.xr.isPresenting ? tr('Walk into the elevator to begin', 'Entra al elevador para empezar') : how('Walk into the elevator, or press ENTER', 'Walk into the elevator, or tap PLAY', 'Entra al elevador, o toca JUGAR', 'Entra al elevador, o aprieta ENTER'), { id: 'walk', max: 3, secs: 5 }); }
     if (camWorld.z < -1.7) this.left = true; else if (this.left && camWorld.z > -0.3 && this.owed) this.payFirst(); else if (this.left && camWorld.z > -0.3) { this.exploring = false; this.boarding = { t: 0, night: hub.sel }; this.doorTarget = 0; audio.door(); hints.hush(); }
   },
 
@@ -839,7 +841,7 @@ const game = {
     this.clearVisitor(); elev.glass.age(); // what is on the glass dries
     for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
     if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
-    if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); disguise.wear(this.visitor, entry); if (!this.farStart) this.comeFrom(entry); }
+    if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); this.visitor.regular = entry.regular || null; disguise.wear(this.visitor, entry); if (!this.farStart) this.comeFrom(entry); }
     this.entry = entry; dud.roll(entry);
     // small things that happen on a floor by themselves: always on an empty one, now and then on the others
     if (this.corridor.life && !this.farStart && !(entry && entry.event && entry.event !== 'door')) { const q = makeRng((((entry && entry.seed) || this.floor * 77) ^ 0x57a1) >>> 0); q(); q(); const nobody = !(entry && entry.def), n = q(), m = q(); if (nobody || n < 0.35) this.corridor.life.stir(m < 0.3 ? 'open' : m < 0.52 ? 'slam' : m < 0.7 ? 'rattle' : m < 0.84 ? 'rat' : 'lamps', this.visitor && this.visitor.room); }
@@ -1739,7 +1741,7 @@ const game = {
       rd.update(dt, { gap, obstacles, out: b.out });
       gore.body(b.wet || (b.wet = {}), rd.center(_bc), b.impostor ? 'ichor' : 'blood', dt, rd.lastV < 0.0025 || rd.sleeping);
       if (!b.out && b.t > 1.3 && this.doorsOpen() && !this.grabs.size && !(rd.slideT > 0) && !events.active && !(this.tipped.drag > 2) && this.tipped.dragAt !== this.floor) {
-        this.tipped.dragAt = this.floor; this.tipped.drag = (this.tipped.drag || 0) + 1; events.tip(renderer.xr.isPresenting || events.fakeVR ? 'DRAG IT OUT: AIM + GRIP' : how('DRAG IT OUT: HOLD E', 'HOLD THE DRAG BUTTON', 'USA EL BOTON DE ARRASTRAR'), 4);
+        this.tipped.dragAt = this.floor; this.tipped.drag = (this.tipped.drag || 0) + 1; events.tip(renderer.xr.isPresenting || events.fakeVR ? tr('DRAG IT OUT: AIM + GRIP', 'SÁCALO: APUNTA Y AGARRA') : how('DRAG IT OUT: HOLD E', 'HOLD THE DRAG BUTTON', 'USA EL BOTÓN DE ARRASTRAR', 'SÁCALO: DEJA PRESIONADA LA E'), 4);
       }
       if (b.out && !b.far && this.doorT <= 0.001 && this.doorTarget === 0) { this.removeBody(b); continue; } // doors shut on it: gone
       // the impostor you shot but kept: two floors later it gets back up
@@ -1775,7 +1777,7 @@ const game = {
     const h = p.inst.h;
     if (h) { h.face.locked = true; h.face.draw((g, w) => this.wrongFace(g, w, true)); }
     if (this.visitor && !this.visitor.entered) this.clearVisitor();
-    const base = p.inst; const def = { name: 'The passenger', hint: 'It rode with you. It never blinked, never flinched, and its head turned too far.' };
+    const base = p.inst; const def = { name: 'The passenger', hint: p.crew && p.crew.misled ? tr('It remembered what you said that night. But it got it wrong.', 'Se acordaba de lo que le dijiste esa noche. Pero al revés.') : 'It rode with you. It never blinked, never flinched, and its head turned too far.' };
     this.visitor = { def, inst: base, rng: makeRng(1), phase: 'inside', phaseT: 0, t: 0, z: p.z, x: p.x, walkPhase: 0, entered: true };
     this.jumpscare();
   },
@@ -1920,6 +1922,7 @@ const game = {
   },
 
   win() {
+    for (const p of this.passengers) if (p.state !== 'walking') regulars.gone(p, 'home');
     this.setState('win');
     if (!this.devRun && (!this.challenge || loadProgress().unlocked >= this.night)) completeNight(this.night); // unlocks + saves night N+1 (game over keeps the same night)
     audio.setDread(0);
@@ -1951,7 +1954,7 @@ const game = {
     const v = this.visitor; if (this.lesson < 0 || this.state !== 'open' || !v || v.entered || v.z < -9 || (v.room && v.z < v.room.zm - 1.3) || this.lessonAt === this.floor) return;
     const m = v.def.kind === 'monster', i = this.schedule.indexOf(this.entry); if (i > 2) { this.lesson = -1; return; }
     this.lessonAt = this.floor; const vrOn = renderer.xr.isPresenting || events.fakeVR;
-    events.tip(i === 2 ? tr('NOW YOU DECIDE', 'AHORA DECIDES TU') : m ? (vrOn ? 'NOT HUMAN! PRESS CLOSE' : how('NOT HUMAN! PRESS SPACE', 'NOT HUMAN! TAP CLOSE', 'NO ES HUMANO! CIERRA')) : tr('A HUMAN. LET THEM IN', 'ES HUMANO. DEJALO ENTRAR'), i === 2 ? 2.5 : 5);
+    events.tip(i === 2 ? tr('NOW YOU DECIDE', 'AHORA DECIDES TÚ') : m ? (vrOn ? tr('NOT HUMAN! PRESS CLOSE', '¡NO ES HUMANO! CIERRA') : how('NOT HUMAN! PRESS SPACE', 'NOT HUMAN! TAP CLOSE', '¡NO ES HUMANO! CIERRA', '¡NO ES HUMANO! ESPACIO')) : tr('A HUMAN. LET THEM IN', 'ES HUMANO. DÉJALO ENTRAR'), i === 2 ? 2.5 : 5);
   },
 
   applyCorridorLights() {
@@ -2082,12 +2085,13 @@ const darkness = createDark({ scene, camera, flash });
 hands.onWall = (side, p) => { haptics.play('wall', side); gearSfx.pat(p, p.z < -0.98 && elev.glass.WIN.y0 < p.y && p.y < elev.glass.WIN.y1); };
 flash.onLow = (dead) => { // told once a night
   const k = dead ? 'dead' : 'low'; haptics.play('dry', 'left'); if (game.tipped[k]) return; game.tipped[k] = true;
-  events.tip(dead ? tr('THE BATTERY IS DEAD', 'SE ACABO LA PILA') : tr('LOW BATTERY. SAVE IT', 'POCA PILA. CUIDALA'), 3.5);
+  events.tip(dead ? tr('THE BATTERY IS DEAD', 'SE ACABÓ LA PILA') : tr('LOW BATTERY. SAVE IT', 'POCA PILA. CUÍDALA'), 3.5);
 };
 // pushing and hitting people with your hands
 events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
 const contact = createContact({ game, glass: elev.glass, camera, haptics }); game.contact = contact;
 const shift = createShift({ game, camera, events, haptics }), dud = createDud({ game, events, shift, camera, haptics, elev }); dud.on = !DEBUG; const disguise = createDisguise({ game, shift }); disguise.on = !DEBUG; dud.blink = (k) => disguise.blink(k); disguise.before = (v) => { dud.before(); contact.undo(v); }; // (tests turn it on: tools/dud.py) CLOSE failing, and the hall that turns
+const regulars = createRegulars({ humans: HUMANS }); regulars.on = !DEBUG; game.regulars = regulars; // who rode with you before (tests turn it on)
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
 game.crewApi = crew;
 game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
@@ -2127,7 +2131,7 @@ const stance = createStance({ renderer, camera, settings: menu.settings, save: (
 menu.body = stance; stance.onMove = () => { if (menu.visible && menu.screen === 'body') { menu.render('body'); game.placeMenu(); } };
 /** PC, in the courtyard: the two keys worth knowing, small, in a corner. */
 const foot = document.createElement('div'); foot.style.cssText = 'position:fixed;right:18px;bottom:14px;z-index:4;pointer-events:none;display:none;font:700 14px/1.2 "Courier New",monospace;color:#b8ac88;text-shadow:0 1px 3px #000'; document.body.appendChild(foot); let footWas = '';
-function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside && !reader.open ? `${game.owed ? '' : `ENTER  play night ${game.corridor.hub.sel}     `}ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
+function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside && !reader.open ? `${game.owed ? '' : `ENTER  ${tr('play night', 'jugar la noche')} ${game.corridor.hub.sel}     `}ESC  ${tr('menu', 'menú')}` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
 let tilted = false; // (somebody turned the view by hand: leave it alone)
 /** Input during the film: look round, keep pressing to skip, use the page in front of the mirror. */
 function arrivalInput(dt) {
@@ -2153,7 +2157,7 @@ menu.onAction = (action, value) => {
   else if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
   else if (action === 'restart') game.start({ night: game.night, dev: game.devRun, challenge: game.challenge }); // try again = same night
   else if (action === 'nextnight') game.start({ night: game.night + 1, dev: game.devRun });
-  else if (action === 'resume') { menu.hide(); crew.show(true); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
+  else if (action === 'resume') { if (game.state === 'hub' && game.reworded) { game.toTitle(); return; } menu.hide(); crew.show(true); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
   else if (action === 'title') game.toTitle();
   else if (action === 'explore') { menu.hide(); game.exploring = true; game.left = false; game.told = 0; if (gear.has('gun')) gear.setWorn('gun', true, { silent: true }); if (game.board) game.board.refresh(); } // walk out into the courtyard; B/Y brings the menu back
   else if (action === 'exitvr') { const sess = renderer.xr.getSession(); if (sess) sess.end(); }
@@ -2162,6 +2166,8 @@ menu.onAction = (action, value) => {
 // Build every character + corridor once and compile their shaders up front, so nothing stalls mid-game
 // the first time a new kind of character or material appears.
 function menuOpen() { return menu.visible; }
+/** PC: the picture is coarse on purpose, the small print of the menu must not be. */
+let sharp = false; function focusMenu() { const on = !TOUCH && !renderer.xr.isPresenting && menu.visible; if (on === sharp || renderer.xr.isPresenting) return; sharp = on; renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * (on ? 1 : 0.4)); }
 let warmed = false;
 function warmup() {
   if (warmed) return; warmed = true;
@@ -2346,7 +2352,7 @@ function frame() {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
   }
   if (arrival.active) { arrivalInput(dt); arrival.update(dt); } else { if (mobile) mobile.free = false; updateInput(dt); if (!game.paused) game.update(dt); }
-  stance.update(dt); hints.update(dt); footer();
+  stance.update(dt); hints.update(dt); footer(); focusMenu();
   camera.updateMatrixWorld();
   audio.updateListener(camera);
   renderer.render(scene, camera);
@@ -2374,17 +2380,28 @@ if (TOUCH) { // a phone plays on its own screen
   addEventListener('pointerup', () => { audio.init(); mobile.full(); }, { once: true, capture: true }); // sound and whole screen need a first tap
   document.addEventListener('click', () => audio.init(), { capture: true });
 }
+/** The first page of a PC or a Quest: a card on the wall, in either language. */
+let vrState = 0; // 0: there is one (or nobody knows yet), 1: no headset
+function frontPage() {
+  if (TOUCH) return; const $ = (q) => ui.querySelector(q); document.documentElement.lang = tr('en', 'es'); ui.style.setProperty('--paper', paperTile()); ui.style.setProperty('--metal', metalTile());
+  $('#say').textContent = tr('You take an elevator 20 floors down. You never know where it stops. Every time the doors open, someone walks toward you.', 'Bajas 20 pisos en elevador y no sabes dónde se va a parar. Cada vez que se abre la puerta, alguien camina hacia ti.');
+  $('#rule').innerHTML = tr('Let <b>humans</b> in. <b class="warn">If it is not human, press CLOSE.</b>', 'Si es <b>humano</b>, déjalo entrar. <b class="warn">Si no, aprieta CERRAR.</b>');
+  vrBtn.textContent = vrState ? tr('VR NOT AVAILABLE', 'AQUÍ NO HAY VR') : tr('ENTER VR', 'ENTRAR EN VR'); flatBtn.textContent = tr('PLAY WITHOUT VR', 'JUGAR SIN VR'); $('#lang').textContent = tr('ESPAÑOL', 'ENGLISH');
+  $('#hint').textContent = tr('Headphones recommended. Contains disturbing imagery and jumpscares.', 'Usa audífonos. Hay sustos e imágenes fuertes.');
+}
+frontPage(); onLang(() => { game.reworded = true; frontPage(); }); // (what hangs in the courtyard is made again when you go back to it)
+if (!TOUCH) document.getElementById('lang').addEventListener('click', () => setLang(spanish() ? 'en' : 'es'));
 async function setupVR() {
   if (TOUCH) return;
-  if (!navigator.xr) { vrBtn.textContent = 'VR NOT AVAILABLE'; vrBtn.disabled = true; return; }
+  if (!navigator.xr) { vrState = 1; frontPage(); vrBtn.disabled = true; return; }
   const ok = await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
-  if (!ok) { vrBtn.textContent = 'VR NOT AVAILABLE'; vrBtn.disabled = true; return; }
+  if (!ok) { vrState = 1; frontPage(); vrBtn.disabled = true; return; }
   vrBtn.addEventListener('click', async () => {
     try {
       const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
       await renderer.xr.setSession(session);
       session.updateTargetFrameRate?.(72).catch?.(() => {});
-    } catch (e) { console.error(e); vrBtn.textContent = 'VR FAILED: ' + e.message; }
+    } catch (e) { console.error(e); vrBtn.textContent = tr('VR FAILED: ', 'NO SE PUDO ENTRAR: ') + e.message; }
   });
 }
 setupVR();

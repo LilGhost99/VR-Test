@@ -4,7 +4,8 @@
 // API: buildPanel() -> { group, closeHit, setDisplay(n, arrow), setHover(on), press(action) }
 // Also exports the pixel fonts (pixelText / pixelTextWidth) used by the cabin signage.
 import * as THREE from 'three';
-import { mat, flat, canvasTex, PAL, css } from '../psx.js';
+import { mat, flat, canvasTex, wordTex, PAL, css } from '../psx.js';
+import { tr } from '../platform.js';
 
 // ============================== pixel fonts ==============================
 const F57 = {
@@ -67,7 +68,7 @@ export function pixelText(g, text, x, y, color, { font = '5x7', scale = 1, align
     g.fillStyle = col;
     let cx = x0 + ox;
     for (const ch of text.toUpperCase()) {
-      const glyph = f.g[ch];
+      const glyph = f.g[ch] || f.g[ch.normalize('NFD')[0]]; // (the small font has no accents)
       if (glyph) {
         glyph.split(',').forEach((row, ry) => {
           for (let rx = 0; rx < row.length; rx++) if (row[rx] === '1') g.fillRect(cx + rx * scale, y + oy + ry * scale, scale, scale);
@@ -106,7 +107,7 @@ const C = {
 // ============================== textures ==============================
 function faceplateTex() {
   const W = Math.round(PW * P), H = Math.round(PH * P); // 104 x 384
-  return canvasTex(W, H, (g) => {
+  return wordTex(W, H, (g) => {
     // vertical brushed bands, painted as deliberate 2–5 px columns in three steel tones
     const tones = [C.steel, C.steelDk, C.steel, C.steelLt, C.steel, C.steel, C.steelDk];
     let x = 0, k = 0;
@@ -146,11 +147,11 @@ function faceplateTex() {
     pixelText(g, 'HARTWELL LIFT', W / 2, mY - 3, C.steelHi, { font: '3x5', align: 'center', shadow: C.frame });
     // engraved labels
     const lab = (t, x0, y0) => pixelText(g, t, px(x0), py(y0), C.ink, { font: '3x5', align: 'center', shadow: C.steelHi });
-    lab('OPEN', -0.05, DOOR_Y - 0.03);
-    lab('CLOSE', 0.05, DOOR_Y - 0.03);
-    lab('ALARM', 0, ALARM_Y - 0.032);
-    lab('KEY', -0.055, KEY_Y - 0.024);
-    lab('PHONE', 0.055, GRILLE_Y + 0.05);
+    lab(tr('OPEN', 'ABRIR'), -0.05, DOOR_Y - 0.03);
+    lab(tr('CLOSE', 'CERRAR'), 0.05, DOOR_Y - 0.03);
+    lab(tr('ALARM', 'ALARMA'), 0, ALARM_Y - 0.032);
+    lab(tr('KEY', 'LLAVE'), -0.055, KEY_Y - 0.024);
+    lab(tr('PHONE', 'TELEFONO'), 0.055, GRILLE_Y + 0.05);
     // emergency phone grille: 5x4 grid of pixel holes
     for (let r = -2; r <= 1; r++) for (let c = -2; c <= 2; c++) {
       const hx = px(0.055) + c * 4, hy = py(GRILLE_Y) + r * 4;

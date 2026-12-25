@@ -16,7 +16,7 @@ import { makeCtx } from './visitors/kit.js';
 import { loadProgress, NIGHTS } from './progress.js';
 import { bestOf } from './score.js';
 import { audio } from './audio.js';
-import { tr, how, spanish } from './platform.js';
+import { tr, tap, spanish } from './platform.js';
 
 const Z = -4.32; // the wall you come out of (its outer face)
 export const HUB = { clock: [-1.98, 1.5, Z - 0.07], mirror: [2.5, 1.22, Z - 0.06], start: [0.2, -9.0] };
@@ -102,7 +102,7 @@ export function createHub({ patio, company = true, due = 0, onPay = () => {}, fi
       if (m.taken > 4.6 && !m.told) { m.told = true; hints.say(tr('Spend it at the stall, or go up again', 'Gástalo en el puesto, o vuelve a subir'), { secs: 5 }); }
       if (m.taken > 5 && (dx * gaze.x + dz * gaze.z) / d > -0.35) { o.visible = false; m.solid[2] = 0; } return; } // (you look away; he is gone)
     const s = Math.sin(o.rotation.y), c = Math.cos(o.rotation.y); m.at.set(o.position.x + s * 0.5 - c * 0.12, 1.24 + Math.sin(m.t * 1.6) * 0.012, o.position.z + c * 0.5 + s * 0.12); o.updateMatrixWorld(true); reachArm(m.h, 'L', w.copy(m.at).addScaledVector(q.set(s, 0, c), -0.03).setY(m.at.y - 0.09)); m.hold.position.copy(m.at); m.hold.rotation.set(-0.35, o.rotation.y, 0, 'YXZ');
-    if (d < 3 && !m.near) { m.near = true; if (finale) hints.say(inVR() ? 'Touch the contract to sign it' : how('Click the contract to sign it', 'Tap the contract to sign it', 'Toca el contrato para firmarlo'), { secs: 5 }); else hints.say(inVR() ? 'Take the check' : how('Click the check to take it', 'Tap the check to take it', 'Toca el cheque para recogerlo'), { secs: 5 }); }
+    if (d < 3 && !m.near) { m.near = true; if (finale) hints.say(tap('the contract to sign it', 'el contrato para firmarlo', inVR()), { secs: 5 }); else hints.say(inVR() ? tr('Take the check', 'Agarra el cheque') : tap('the check to take it', 'el cheque para recogerlo'), { secs: 5 }); }
   }
 
   // ---- small things that happen. Nothing touches you.
@@ -123,8 +123,8 @@ export function createHub({ patio, company = true, due = 0, onPay = () => {}, fi
 
   const tale = createStory({ patio, root, hints, reader, inVR, finale });
   const SPOTS = [ // where a hint is worth something: [id, x, z, words]
-    ['clock', HUB.clock[0], Z, () => how('Click a night on the card', 'Tap a night on the card', 'Toca una noche en la tarjeta')], ['mirror', HUB.mirror[0], Z, () => how('Click the mirror to change', 'Tap the mirror to change', 'Toca el espejo para cambiarte')],
-    ['stall', -3.1, -5.5, () => how('Click a thing to try it on', 'Tap a thing to try it on', 'Toca una prenda para probártela')], ['board', 3.1, -7.7, () => how('Click the arrows to sign', 'Tap the arrows to sign', 'Toca las flechas para firmar')]];
+    ['clock', HUB.clock[0], Z, (vr) => tap('a night on the card', 'una noche en la tarjeta', vr)], ['mirror', HUB.mirror[0], Z, (vr) => tap('the mirror to change', 'el espejo para cambiarte', vr)],
+    ['stall', -3.1, -5.5, (vr) => tap('a thing to try it on', 'una prenda para probártela', vr)], ['board', 3.1, -7.7, (vr) => tap('the arrows to sign', 'las flechas para firmar', vr)]];
   const S = {
     tale, finale, take, get man() { return man; }, /** The first pay is still in his hand: nobody goes up before that. */ get owed() { return !!man && !man.taken; },
     root, card, glass, folk, ball, who, DOINGS, press, get sel() { return sel; }, get hot() { return hot; },
@@ -147,7 +147,7 @@ export function createHub({ patio, company = true, due = 0, onPay = () => {}, fi
       if (man && !man.taken) return; // (first things first)
       still = eye.distanceTo(was) > 0.6 ? 0 : still + dt; if (!still) was.copy(eye);
       next -= dt; if (next <= 0) { DOINGS[ORDER[i++ % ORDER.length]](eye); next = 17 + Math.random() * 12; }
-      if (hints) for (const [id, x, z, words] of SPOTS) { const dx = x - eye.x, dz = z - eye.z, d = Math.hypot(dx, dz); if (d < 2.3 && !hints.text && !S['h' + id] && (dx * gaze.x + dz * gaze.z) / d > 0.78) { S['h' + id] = true; hints.say(inVR() ? words().replace('Click', 'Touch') : words(), { id }); } }
+      if (hints) for (const [id, x, z, words] of SPOTS) { const dx = x - eye.x, dz = z - eye.z, d = Math.hypot(dx, dz); if (d < 2.3 && !hints.text && !S['h' + id] && (dx * gaze.x + dz * gaze.z) / d > 0.78) { S['h' + id] = true; hints.say(words(inVR()), { id }); } }
       if (still > 40) { still = 0; DOINGS.lift(); }
     },
     dispose() { patio.dim(1); tale.dispose(); if (man) folk.push({ o: man.h.root }); for (const f of folk) f.o.traverse((m) => { if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); for (const a of [].concat(m.material || [])) { for (const k of ['map', 'emissiveMap', 'alphaMap']) if (a[k] && !a[k].userData.shared) a[k].dispose(); a.dispose(); } }); for (const f of folk) f.o.removeFromParent(); root.traverse((m) => { if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose(); for (const a of [].concat(m.material || [])) { if (a.map) a.map.dispose(); a.dispose(); } }); root.removeFromParent(); },

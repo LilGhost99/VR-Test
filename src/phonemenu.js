@@ -1,6 +1,6 @@
 // The menu on a phone: the same screens as the floating panel (menu.js builds both), as the papers and the hardware of the hotel (paper.js):
 // a time card to clock in with, key tags, label holders, embossed tape, forms and rubber stamps. Words left, buttons right; it scrolls if it has to.
-import { spanish, tr } from './platform.js';
+import { spanish, tr, TOUCH } from './platform.js';
 import { pixelText, pixelTextWidth } from './cabin/panel.js';
 import { TYPE, pix, picture, paperTile, metalTile, keyTag, pencil, stamp } from './paper.js';
 import { wallet } from './wallet.js';
@@ -55,6 +55,9 @@ const CSS = () => `
 const ES = {
   'YOUR CHARACTER': 'TU PERSONAJE', CHARACTER: 'PERSONAJE', DONE: 'LISTO', RANDOM: 'AL AZAR', 'WATCH THE ARRIVAL': 'VER LA LLEGADA', 'START FROM ZERO': 'EMPEZAR DE CERO', 'YES, ERASE IT ALL': 'SÍ, BORRAR TODO', 'NIGHTS, RECORDS, MONEY': 'NOCHES, RÉCORDS Y DINERO', BODY: 'CUERPO', SKIN: 'PIEL', FACE: 'CARA', HAIR: 'PELO', 'HAIR COLOR': 'COLOR DE PELO', BEARD: 'BARBA', GLASSES: 'LENTES', HAT: 'GORRA', UNIFORM: 'UNIFORME', GLOVES: 'GUANTES', MASK: 'MÁSCARA', RECORDS: 'RÉCORDS', 'YOUR NAME': 'TU NOMBRE', START: 'JUGAR', CONTINUE: 'CONTINUAR', 'NEW GAME': 'JUEGO NUEVO', 'HOW TO PLAY': 'CÓMO SE JUEGA', SETTINGS: 'AJUSTES', BACK: 'REGRESAR', RESUME: 'SEGUIR', RESTART: 'EMPEZAR DE NUEVO', 'MAIN MENU': 'MENÚ PRINCIPAL', PAUSED: 'PAUSA',
   'YOUR BODY': 'TU ESTATURA', HEIGHT: 'ESTATURA', 'How high you see from.': 'Desde qué altura ves.',
+  // only in the headset and on a PC
+  'HOW DO YOU PLAY?': '¿CÓMO JUEGAS?', STANDING: 'DE PIE', SEATED: 'SENTADO', 'THIS ONE': 'ESTÁS ASÍ', 'STANDING OR SEATED': 'DE PIE O SENTADO', 'HEIGHT IN THE GAME': 'TU ESTATURA EN EL JUEGO', 'CENTER ME': 'CENTRARME', 'THIS WAY IS THE FRONT': 'PARA ACÁ ES EL FRENTE', 'CLOSE should be at chest height.': 'El botón CERRAR va a la altura del pecho.', 'EXIT VR': 'SALIR DE VR', 'CLOSE MENU': 'CERRAR MENÚ', 'MAIN MENU': 'MENÚ PRINCIPAL', TURNING: 'GIRO', SNAP: 'A SALTOS', SMOOTH: 'SUAVE',
+  'You see as if you were standing.': 'Ves como si estuvieras de pie.', 'Moved? Press SEATED again.': '¿Te moviste? Aprieta SENTADO otra vez.', 'In a chair? Sit down first,': '¿Vas a jugar en silla? Siéntate primero,', 'look straight ahead, then press SEATED.': 'mira al frente y aprieta SENTADO.', 'Standing or seated?': '¿De pie o sentado?', 'You choose it in VR, with the headset on.': 'Eso se elige en VR, con el visor puesto.',
   'TRY AGAIN': 'OTRA VEZ', 'NEXT NIGHT': 'SIGUIENTE NOCHE', 'WALK OUTSIDE': 'SALIR AL PATIO', 'GET YOUR PAY': 'SAL POR TU PAGA', 'WALK OUT': 'SALIR', 'THE SEVEN NIGHTS ARE OVER': 'YA SON SIETE NOCHES', ENDINGS: 'FINALES', 'IN THE COURTYARD': 'TE ESPERAN EN EL PATIO', COURTYARD: 'IR AL PATIO', 'YOU LET IT IN': 'LO DEJASTE ENTRAR', 'WHAT GAVE IT AWAY': 'QUÉ LO DELATABA', 'NIGHT LENGTH': 'DURACIÓN', 'WALK SPEED': 'VELOCIDAD AL CAMINAR', VIBRATION: 'VIBRACIÓN', 'LOOK SPEED': 'VELOCIDAD DE LA CÁMARA', LANGUAGE: 'IDIOMA',
   'CHALLENGE A FRIEND': 'RETA A UN AMIGO', 'TAKE THE CHALLENGE': 'ACEPTAR EL RETO', SHORT: 'CORTA', NORMAL: 'NORMAL', LONG: 'LARGA', SLOW: 'LENTA', FAST: 'RÁPIDA', OFF: 'NO', LOW: 'POCA', FULL: 'TODA', NIGHT: 'NOCHE',
 };
@@ -71,10 +74,10 @@ const NAMES = { // who it was
   Backknees: 'El de las rodillas al revés', 'Neck Snap': 'La del cuello roto', 'Open Face': 'Cara Abierta', 'The Butcher': 'El Carnicero', 'The Crawler': 'El que gatea', 'The Floater': 'La que flota', 'The Hollow': 'El Hueco', 'The Reversed': 'El Volteado', 'The Rider': 'El que carga a otro', 'The Smiler': 'El Sonriente', 'The Spider': 'La Araña', 'The Tall Man': 'El Alto', 'The Twins': 'Los Gemelos', 'The Watcher': 'El que te mira', It: 'Eso',
   'The one on the roof': 'El del techo', 'Whatever lives in the shaft': 'Lo que vive en el cubo', 'The one behind you': 'El que estaba atrás de ti', 'The one that listens': 'El que escucha',
 };
-export const word = (s) => { if (!spanish() || !s) return s; const t = String(s); return ES[t] || HINTS[t] || NAMES[t] || t.replace(/^< (.*) >$/, (m, a) => `< ${ES[a] || a} >`).replace(/^NIGHT (\d+)$/, 'NOCHE $1').replace(/^NIGHT (\d+) COMPLETE$/, 'NOCHE $1 SUPERADA'); };
+export const word = (s) => { if (!spanish() || !s) return s; const t = String(s); return (!TOUCH && t === 'YOUR BODY' ? 'TU CUERPO' : ES[t]) || HINTS[t] || NAMES[t] || t.replace(/^< (.*) >$/, (m, a) => `< ${ES[a] || a} >`).replace(/^NIGHT (\d+)$/, 'NOCHE $1').replace(/^NIGHT (\d+) COMPLETE$/, 'NOCHE $1 SUPERADA'); };
 
 /** The name of the game in the cabin's own pixel letters, chipped and dripping. */
-function logo() {
+export function logo() {
   const c = document.createElement('canvas'), k = 4, lines = ["DON'T LET", 'IT IN'], w = pixelTextWidth(lines[0], '5x7', k) + 8; c.width = w; c.height = 2 * 7 * k + 34; const g = c.getContext('2d'); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   lines.forEach((t, i) => { const y = 2 + i * (7 * k + 9); pixelText(g, t, 6, y + 3, '#3a0806', { scale: k }); pixelText(g, t, 3, y, i ? '#efe3c4' : '#d42a1c', { scale: k }); });
   const im = g.getImageData(0, 0, w, c.height).data, full = (x, y) => im[(y * w + x) * 4] > 180; // it runs from the lower edges

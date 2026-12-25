@@ -48,19 +48,19 @@ function paint(g, f) {
   p(E.redLt, 0, 0, 95, 2); p(E.redDk, 0, 78, 95, 3); p(E.redLt, 0, 0, 2, 81); p(E.redDk, 93, 0, 2, 81);
   p(E.redLt, 6, 6, 30, 1); p(E.redDk, 70, 60, 14, 1); chips(4, 4, 88, 74, 9);
   p(E.creamDk, 11, 15, 73, 34); p(E.cream, 11, 15, 73, 32); p(E.red, 13, 17, 69, 1); p(E.red, 13, 44, 69, 1);
-  pixelText(g, 'EMERGENCY', 48, 21, E.redDk, { align: 'center' }); pixelText(g, 'SUPPLIES', 48, 32, E.redDk, { align: 'center' });
+  pixelText(g, tr('EMERGENCY', 'EMERGENCIA'), 48, 21, E.redDk, { align: 'center' }); pixelText(g, tr('SUPPLIES', 'EQUIPO'), 48, 32, E.redDk, { align: 'center' });
   p(E.rust, 11, 44, 3, 3); p(E.rustDk, 81, 15, 3, 2);
-  g.fillStyle = E.cream; for (let i = 0; i < 5; i++) { g.fillRect(47 - i, 53 + i, 2 + i * 2, 1); } pixelText(g, 'LIFT', 48, 60, E.cream, { font: '3x5', align: 'center' });
+  g.fillStyle = E.cream; for (let i = 0; i < 5; i++) { g.fillRect(47 - i, 53 + i, 2 + i * 2, 1); } pixelText(g, tr('LIFT', 'JALE'), 48, 60, E.cream, { font: '3x5', align: 'center' });
   p(E.steel, 30, 70, 35, 3); p(E.steelDk, 34, 73, 26, 1); // enamel gone where hands took hold
   // lid, inside: a card with the instructions. Painted upside down: the lid is read when it lies back against the wall.
   g.save(); g.translate(96 + 95, 81); g.rotate(Math.PI);
   p(E.redDk, 0, 0, 95, 81); p(E.red, 2, 2, 91, 77); p(E.creamDk, 5, 7, 85, 69); p(E.cream, 5, 7, 85, 67);
   const line = (t, y, big = false, c = E.ink) => pixelText(g, t, 47, y, c, { font: big ? '5x7' : '3x5', align: 'center' });
   if (f.gun) {
-    line(tr('REVOLVER', 'PISTOLA'), 11, true, E.redDk); line(how('OPEN: A / PC: R', 'TAP THE ROUNDS HERE', 'TOCA LAS BALAS'), 21); line(how('ROUNDS GO IN BEHIND', 'THEN: SHUT GUN', 'LUEGO: CERRAR PISTOLA'), 28); line(how('SHUT IT. THEN PULL', 'ONE SHOT EACH', 'UN TIRO CADA UNA'), 35);
-    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line(how('FLASHLIGHT: X', 'FLASHLIGHT', 'LINTERNA'), 47, true, E.redDk); line(tr('IT DOES NOT RECHARGE', 'NO SE RECARGA'), 57); }
-    line(how('GRIP HERE: PUT BACK', 'TAP ITS PLACE:', 'TOCA SU LUGAR'), 63, false, E.rustDk); line(how('GUN: KEEP GRIP HELD', 'PUT IT BACK', 'PARA GUARDARLA'), 69, false, E.rustDk);
-  } else { line('NIGHT STAFF', 13, true, E.redDk); line('REVOLVER    ISSUED: 0', 27); line('FLASHLIGHT  ISSUED: 0', 35); line('IF YOU NEED THIS BOX', 50); line('YOU WILL KNOW.', 57); }
+    line(tr('REVOLVER', 'PISTOLA'), 11, true, E.redDk); line(how('OPEN: A / PC: R', 'TAP THE ROUNDS HERE', 'TOCA LAS BALAS', 'ABRIR: A / PC: R'), 21); line(how('ROUNDS GO IN BEHIND', 'THEN: SHUT GUN', 'LUEGO: CERRAR PISTOLA', 'BALAS: POR ATRAS'), 28); line(how('SHUT IT. THEN PULL', 'ONE SHOT EACH', 'UN TIRO CADA UNA', 'CIERRA Y DISPARA'), 35);
+    if (f.flashlight) { p(E.creamDk, 9, 43, 77, 1); line(how('FLASHLIGHT: X', 'FLASHLIGHT', 'LINTERNA', 'LINTERNA: X'), 47, true, E.redDk); line(tr('IT DOES NOT RECHARGE', 'NO SE RECARGA'), 57); }
+    line(how('GRIP HERE: PUT BACK', 'TAP ITS PLACE:', 'TOCA SU LUGAR', 'AGARRE AQUI: GUARDAR'), 63, false, E.rustDk); line(how('GUN: KEEP GRIP HELD', 'PUT IT BACK', 'PARA GUARDARLA', 'NO SUELTES EL AGARRE'), 69, false, E.rustDk);
+  } else { line(tr('NIGHT STAFF', 'TURNO NOCHE'), 13, true, E.redDk); line(tr('REVOLVER    ISSUED: 0', 'PISTOLAS      0'), 27); line(tr('FLASHLIGHT  ISSUED: 0', 'LINTERNAS     0'), 35); line(tr('IF YOU NEED THIS BOX', 'SI TE HACE FALTA'), 50); line(tr('YOU WILL KNOW.', 'TE VAS A DAR CUENTA.'), 57); }
   g.restore();
   // back board: olive felt with the outline of everything that belongs there, whether it was issued tonight or not
   const [bx, by] = A.back, X = (z) => bx + (0.182 - z) / 0.004, Y = (y) => by + (0.352 - y) / 0.004;
@@ -77,8 +77,8 @@ function paint(g, f) {
   p('#8a5418', ...A.lamp); p('#e3962f', A.lamp[0] + 2, A.lamp[1] + 1, 4, 4); p(E.oliveDk, ...A.felt);
   // night 1's note
   const [nx, ny, nw, nh] = A.note; p('#cdc6a8', nx, ny, nw, nh); p('#aaa284', nx, ny + nh - 2, nw, 2); p('#aaa284', nx + nw - 2, ny, 2, nh); p('#b8b094', nx, ny + 46, nw, 1); p('#bfb798', nx + 35, ny, 1, nh);
-  pixelText(g, 'NIGHT SHIFT', nx + nw / 2, ny + 5, '#6e1f18', { align: 'center' });
-  ['SOMETHING RIDES', 'WITH YOU SOME', 'NIGHTS. SEE WHO', 'GETS ON. WATCH', 'WHO BLINKS.', '', 'NOTHING IN HERE', 'FOR YOU TONIGHT.', 'LOOK AGAIN', 'TOMORROW.'].forEach((l, i) => pixelText(g, l, nx + 2, ny + 18 + i * 6.4 | 0, '#3a3528', { font: '3x5' }));
+  pixelText(g, tr('NIGHT SHIFT', 'TURNO NOCHE'), nx + nw / 2, ny + 5, '#6e1f18', { align: 'center' });
+  tr(['SOMETHING RIDES', 'WITH YOU SOME', 'NIGHTS. SEE WHO', 'GETS ON. WATCH', 'WHO BLINKS.', '', 'NOTHING IN HERE', 'FOR YOU TONIGHT.', 'LOOK AGAIN', 'TOMORROW.'], ['HAY NOCHES QUE', 'ALGO VIAJA CON', 'UNO. FIJATE EN', 'QUIEN SE SUBE.', 'Y QUIEN PARPADEA', '', 'HOY NO HAY NADA', 'AQUI PARA TI.', 'BUSCA OTRA VEZ', 'MANANA.']).forEach((l, i) => pixelText(g, l, nx + 2, ny + 18 + i * 6.4 | 0, '#3a3528', { font: '3x5' }));
   pixelText(g, '-1408', nx + nw - 5, ny + nh - 10, '#8a2c22', { font: '3x5', align: 'right' });
 }
 

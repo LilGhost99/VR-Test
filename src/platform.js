@@ -3,15 +3,19 @@ const q = new URLSearchParams(location.search), ua = navigator.userAgent || '';
 export const TOUCH = q.has('touch') ? q.get('touch') !== '0'
   : !/OculusBrowser|Quest|Wolvic/i.test(ua) && navigator.maxTouchPoints > 0 && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-// Phones can be read in Spanish or English (it follows the phone; SETTINGS changes it). The headset and the PC are in English.
+// Spanish or English, everywhere: it follows the device. The first page and SETTINGS change it.
 let lang = /^es/i.test(navigator.language || '') ? 'es' : 'en';
 try { const s = localStorage.getItem('dlii-lang'); if (s === 'es' || s === 'en') lang = s; } catch (e) { /* storage unavailable */ }
 if (q.has('lang')) lang = q.get('lang') === 'es' ? 'es' : 'en';
-export const spanish = () => TOUCH && lang === 'es';
-export function setLang(l) { lang = l; try { localStorage.setItem('dlii-lang', l); } catch (e) { /* ignore */ } }
-/** The right words for the device: how(PC text, phone text, phone text in Spanish). The pixel fonts have no accents: pick words without them. */
-export const how = (pc, phone, es) => (TOUCH ? (spanish() && es) || phone : pc);
-/** Same words everywhere, Spanish on a Spanish phone. */
+export const spanish = () => lang === 'es';
+const heard = []; /** What is painted once (the signs of the cabin) paints itself again: fn(). */
+export const onLang = (fn) => { heard.push(fn); };
+export function setLang(l) { if (l === lang) return; lang = l; try { localStorage.setItem('dlii-lang', l); } catch (e) { /* ignore */ } for (const fn of heard) fn(); }
+/** The right words for the device: how(PC, phone, phone in Spanish, PC in Spanish). Without the last one the phone's Spanish has to do for both. */
+export const how = (pc, phone, es, pcEs = es) => (TOUCH ? (spanish() && es) || phone : (spanish() && pcEs) || pc);
+/** With your own hands: touch('the paper to read it', 'el papel para leerlo', in VR?). */
+export const tap = (en, es, vr) => (spanish() ? `${vr || TOUCH ? 'Toca' : 'Haz clic en'} ${es}` : `${vr ? 'Touch' : TOUCH ? 'Tap' : 'Click'} ${en}`);
+/** The same words everywhere. */
 export const tr = (en, es) => (spanish() ? es : en);
 
 /** A link from a friend: the same night, the same people, a score to beat. ?n=night&s=seed&b=points&l=length */

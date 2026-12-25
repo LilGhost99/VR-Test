@@ -1,5 +1,6 @@
 // Shared look: clean faceted low-poly + hand-painted pixel textures (matte, desaturated, olive palette).
 // Everything that draws a material or a canvas texture goes through the helpers below.
+import { onLang } from './platform.js';
 import * as THREE from 'three';
 
 /** Unified palette (no pure black / pure white anywhere). */
@@ -66,6 +67,10 @@ export function canvasTex(w, h, draw, repeatX = 1, repeatY = 1, opts = {}) {
   g.imageSmoothingEnabled = false;
   draw(g, w, h);
   return finishTex(new THREE.CanvasTexture(c), repeatX, repeatY, opts);
+}
+/** The same for something with words on it that hangs there for good: it is painted again when the language changes. */
+export function wordTex(w, h, draw, ...rest) {
+  const t = canvasTex(w, h, draw, ...rest); onLang(() => { const g = t.image.getContext('2d'); g.clearRect(0, 0, w, h); draw(g, w, h); t.needsUpdate = true; }); return t;
 }
 /** Apply the shared settings to a texture made elsewhere (e.g. a face canvas). */
 export function finishTex(t, repeatX = 1, repeatY = 1, opts = {}) {

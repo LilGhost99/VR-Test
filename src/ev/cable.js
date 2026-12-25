@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { mat, canvasTex, makeRng } from '../psx.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { pixelText } from '../cabin/panel.js';
-import { tr } from '../platform.js';
+import { tr, onLang } from '../platform.js';
 import { COR } from '../corridor.js';
 import { sfx } from '../sfx_cable.js';
 import { sfx as people } from '../sfx_touch.js';
@@ -70,7 +70,7 @@ export function create(ctx) {
   const poseLever = () => { lever.rotation.x = TH[0] + (TH[1] - TH[0]) * L.u; };
   const handle = (out = new THREE.Vector3()) => { const a = TH[0] + (TH[1] - TH[0]) * L.u; return wall.localToWorld(out.set(0, PIVOT.y + Math.cos(a) * ARM, PIVOT.z + Math.sin(a) * ARM)); };
   const HUB = () => wall.localToWorld(new THREE.Vector3(0, PIVOT.y, 0.05));
-  paint(); poseLever();
+  paint(); onLang(paint); poseLever();
 
   // ---------------------------------------------------------------- sparks and dust: one pool, one draw call
   const N = 150, bits = Array.from({ length: N }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, life: 0, w: 0, dust: false })); let next = 0, live = 0;
@@ -308,7 +308,7 @@ export function create(ctx) {
         if (S.t > TUNE.hush) { to('go'); release(); S.ring = null; sfx.jerk(); audio.setMoving(true); haptics.play('liftStart'); return false; }
       } else if (S.stage === 'crash') {
         game.cabin(0); if (S.t < 2.5) return false;
-        if (game.die({ name: tr('The cable', 'El cable'), hint: tr('You never reached the brake.', 'No llegaste al freno.'), title: tr('YOU HIT THE BOTTOM', 'TOCASTE FONDO'), why: tr('WHAT KILLED YOU', 'QUE TE MATO') })) return true;
+        if (game.die({ name: tr('The cable', 'El cable'), hint: tr('You never reached the brake.', 'No llegaste al freno.'), title: tr('YOU HIT THE BOTTOM', 'TOCASTE FONDO'), why: tr('WHAT KILLED YOU', 'QUÉ TE MATÓ') })) return true;
         const turn = S.ring.length * S0; S.d = S.d1 = Math.round(S.d / turn) * turn; to('hush'); S.lit = 1; // dev mode, can't die: as if the brake had caught
       } else if (S.stage === 'go') { ev.rate = ease(S.t / 1.1); if (S.t > 1.1) { ev.rate = 1; return true; } return false; }
       shaft(); if (S.stage === 'hush' && S.t > 0.35) { if (S.shown === -1) { S.shown = 0; elev.setDisplay(game.floor - (game.passed || 0), '▼'); } } else if (S.stage !== 'crash') display();
