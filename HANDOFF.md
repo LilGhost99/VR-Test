@@ -124,6 +124,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - `src/plates.js` + `src/menu.js`: a steel plate with brass titles, paper forms, push buttons, label holders (left third goes back one). On a PC the picture is drawn at full resolution while a menu is open (`focusMenu`).
    - `src/regulars.js`: who rode with you is kept (`dlii-people`), from night 3 one may return and quote your answer; about 40% are not them any more and get it wrong half of the time (people 10%). Never in a friend's challenge or DEV.
    - Known and old: in tools/copy.py a gesturing hand now and then goes 5-10 cm into the edge of an open door (also before this change).
+29. [DONE, untested on a real phone / headset] The mimic (`imitador`) is gone everywhere: on a phone you hardly move, so nobody could tell it (Josh asked for it). Mentions of it above are history. The upside-down hall stays for others.
+   - A conversation slows the lift (`game.talkPace`, `talk.busy`): it does not arrive before you answered (or let it pass) and heard the reply. No small talk on a ride with an event due (`events.dueRide`); an impostor does not attack in the middle of a question. Test: tools/talk.py.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

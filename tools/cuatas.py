@@ -1,4 +1,4 @@
-"""The sisters and the flood (src/ev/cuatas.js): planning, shut in time, shut at any moment, never shut, nothing left behind; and the mimic copies your head."""
+"""The sisters and the flood (src/ev/cuatas.js): planning, shut in time, shut at any moment, never shut, nothing left behind."""
 import os, re, asyncio
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); PORT = os.environ.get('PORT', '8123')
@@ -26,7 +26,5 @@ async def main():
         check('never shut: it goes over your head, after a fair while', 5 < r['t'] < 12 and r['s'] == 'jumpscare' and r['end'] == 'gameover' and not r['left'] and not r['veil'], r)
         g0 = await ev(U + "const o = []; for (let i = 0; i < 4; i++) { EV.ghost('cuatas', 501); until(() => S().stage === 4); g.pressClose(); until(() => !E.active); g.eventsOn = false; until(() => g.state === 'open', 3600); EV.shot(); o.push(R.info.memory.geometries); } return o;")
         check('four times over: no geometry piles up', g0[-1] - g0[0] < 25, g0)
-        r = await ev("""DBG.setup({ id: 'imitador', kind: 'monster', t: 0 }); g.eventsOn = false; EV.until(() => g.visitor.phase === 'wait', 1200); const C = DBG.camera, m = g.visitor.inst.mimic, ph = g.visitor.phase, h = g.visitor.inst.h, o = []; for (const y of [0, .5, -.5]) { C.rotation.set(0, y, 0, 'YXZ'); EV.step(40); o.push(+h.head.rotation.y.toFixed(3)); } C.rotation.set(0, 0, 0); return [...o, ph, g.visitor.phase, m];""")
-        check('the mimic turns its head when you do', abs(r[1] - r[2]) > .3 and abs(r[0] - (r[1] + r[2]) / 2) < .15, r)
         check('no errors', not errs, errs[:4]); print('FAIL: ' + str(bad) if bad else 'ALL PASS'); await b.close()
 asyncio.run(main())

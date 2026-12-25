@@ -40,7 +40,6 @@ export const PROFILE = {
   rider: { face: { how: 'press', kind: 'grease', sway: 0.012 }, hands: 'rake', kind: 'grime', palms: 0.4, claws: 'scratch', breath: 1.0 },
   novia: { face: { how: 'press', kind: 'blood', bash: 0.8, crack: 0.5, sway: 0.02 }, hands: 'rake', kind: 'blood', claws: 'scratch', breath: 1.6 },
   nino: { face: { how: 'press', kind: 'grease', sway: 0.03 }, hands: 'slap', kind: 'grime', breath: 2.4 },
-  imitador: { face: { how: 'near', gap: 0.02, kind: 'grease', bash: 0.4 }, hands: 'plant', kind: 'grease', sync: true, breath: 1.8 },
   human: { face: { how: null }, hands: 'snap', kind: 'grease', amount: 0.7 },
 };
 

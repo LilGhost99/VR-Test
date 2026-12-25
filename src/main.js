@@ -367,7 +367,7 @@ const game = {
 
   /** Tonight is about the button: one that can turn (monsters_feast.js), with a CLOSE that fails, and somebody harmless with one too. */
   plantTurn() {
-    const r = makeRng((this.seed ^ 0x6d13) >>> 0); r(); const free = (k) => this.schedule.filter((e, i) => i >= 2 && e.kind === k && !e.event && !e.dark && !e.jam && !e.impostor), any = (l) => l[Math.floor(r() * l.length)], T = ['novia', 'nino', 'imitador'];
+    const r = makeRng((this.seed ^ 0x6d13) >>> 0); r(); const free = (k) => this.schedule.filter((e, i) => i >= 2 && e.kind === k && !e.event && !e.dark && !e.jam && !e.impostor), any = (l) => l[Math.floor(r() * l.length)], T = ['novia', 'nino'];
     const m = free('monster'), h = free('human'); let e = m.find((q) => T.includes(q.def.id)); if (!e && m.length) { e = any(m); const id = any(T), old = this.schedule.find((q) => q.def && q.def.id === id); if (old) old.def = e.def; e.def = MONSTERS.find((d) => d.id === id); }
     for (const q of [e, any(h)]) if (q) q.dud = true;
   },
@@ -787,6 +787,13 @@ const game = {
   /** Storeys being passed without stopping. */
   shaft: [],
   dropShaft() { for (const p of this.shaft) p.c.dispose(); this.shaft = []; this.passed = 0; },
+
+  /** While somebody talks to you the cabin crawls, and it does not get there before you have answered (or let it pass) and heard the reply. */
+  pace: 1,
+  talkPace(dt) {
+    const T = this.rideT || DESCENT_TIME[1], slow = this.stateT > 0 && !events.active && crew.talk.busy, want = slow ? Math.max(0, Math.min(0.35, 0.85 - this.stateT / T)) : 1;
+    this.pace += (want - this.pace) * Math.min(1, dt * (slow ? 5 : 2)); return this.pace;
+  },
 
   updateDescent() {
     const T = this.rideT || DESCENT_TIME[1], total = COR.storey * (this.drops || 1);
@@ -1453,7 +1460,7 @@ const game = {
     // (never less than 25 s after its third floor, however fast you shut the doors, and one floor more if it catches you
     // in the middle of loading: there is time to open the box and load)
     if (L >= 3 && p.tellT == null) p.tellT = this.t;
-    if (L >= 5 && this.state === 'descending' && this.stateT > 2.2 && this.t - p.tellT > 25 && !(L === 5 && gear.loading())) this.passengerAttack(p);
+    if (L >= 5 && this.state === 'descending' && this.stateT > 2.2 && this.t - p.tellT > 25 && !crew.talk.busy && !(L === 5 && gear.loading())) this.passengerAttack(p);
   },
 
   /** 32x40 face paint: black eyes, a mouth that opens too far. */
@@ -1985,7 +1992,7 @@ const game = {
     this.dtLast = dt;
     events.before(); steal.before(); touch.before(); // (the last overlay on is the first one off)
     audio.tickLater(dt); // game-time sound timers (not called while paused)
-    this.t += dt; this.stateT += this.state === 'descending' ? dt * events.rate : dt; // (an event can hold the cabin between floors)
+    this.t += dt; this.stateT += this.state === 'descending' ? dt * events.rate * this.talkPace(dt) : dt; // (an event can hold the cabin between floors, a conversation slows it down)
     // doors
     const ds = dt / 1.3;
     if (this.doorT < this.doorTarget) this.doorT = Math.min(this.doorTarget, this.doorT + ds);

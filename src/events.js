@@ -301,6 +301,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     rate: 1, fakeVR: false,
     hold: false,                     // PC: SPACE or the mouse held on the doors
     get active() { return curK; }, KINDS, ahead,
+    /** Something is going to happen on this ride. */
+    get dueRide() { const e = game.eventsOn && game.schedule.find((q) => q.floor === game.floor); return !!(e && e.event && KINDS[e.event] && KINDS[e.event].when === 'ride'); },
     /** Spread tonight's kinds over the run. Own random stream: the visitors of a seed stay the same. */
     plan(schedule, features, seed, forced = null) {
       for (const e of schedule) e.event = null; const mark = (e, k) => { e.event = k; if (KINDS[k].plant) KINDS[k].plant(e, schedule); };

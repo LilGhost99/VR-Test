@@ -1,7 +1,7 @@
 // The floor turns with whatever is standing on it. When a visitor drops the act (inst.m > 0) the lights blink and the hall is another place.
 //   altar  the bride's: candles come alight down both walls, white cloth and dead flowers, a bell. Then they go out one by one, towards you.
 //   party  the child's: balloons rise from the floor, streamers, a music box running down. All of them turn round at once.
-//   flip   the mimic's: the whole hall upside down, and it hangs there too, copying you.
+//   flip   the whole hall upside down, and it hangs there too.
 //   grins (smiler) eyes (watcher) hands (crawler) web (spider) flesh (open face) meat (butcher) crowd (rider) void (hollow) rows (twins)
 //   float (floater); and those that bend the hall itself: stretch (tall man) long (reversed) tilt (neck snap) lean (backknees).
 //   blood, burn, doors   anybody's. disguise.js HALL says whose is whose.

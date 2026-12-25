@@ -1,7 +1,6 @@
 // Three guests of the parties the hotel gave before the fire.
 //   novia     the bride: a veil to the chin. At the doors she lifts it.
 //   nino      the birthday child: his arms are too long and his balloon looks round by itself.
-//   imitador  the mimic: a perfect person in every way, only it moves when you move. Turn your head and see.
 import * as THREE from 'three';
 import { monster, human } from './registry.js';
 import { faceLife } from './kit.js';
@@ -154,42 +153,6 @@ monster({
       },
       step() { audio.step(outer.position, 0.2); },
       onPhase(p) { if (p === 'turn') audio.later(() => audio.giggle(outer.position), 800); if (p === 'rejected') { audio.later(() => audio.crack(outer.position), 420); audio.later(() => audio.crack(outer.position), 640); } if (p === 'jumpscare') { audio.giggle(); audio.later(() => audio.subtleScream(1.35), 120); } },
-    };
-  },
-});
-
-// ---------------------------------------------------------------- the mimic
-monster({
-  id: 'imitador', name: 'The Mimic', difficulty: 3, doorAttack: 'press',
-  hint: 'It turned its head when you turned yours. Look away and back: it copies you.',
-  build(ctx) {
-    const { rng, audio } = ctx, o = ctx.outfit(rng), h = ctx.makeHumanoid(o), outer = wrap(h), R = rig(outer, h.root), scareT = scareClock(), life = faceLife(h, rng), skin = css(o.skin);
-    const maw = makeMaw(ctx, h, o.skin, { n: 9, len: 1.15, drop: 0.17, seed: 5 }); let key = '';
-    const blank = (k) => { if (k === key) return; key = k; h.face.locked = true; paint(ctx, h, skin, {}, (g, w, hh) => { g.fillStyle = skin; g.fillRect(3, 10, w - 6, hh - 13); px(g, 'rgba(40,30,22,0.28)', 6, 15, 8, 4); px(g, 'rgba(40,30,22,0.28)', 18, 15, 8, 4); px(g, 'rgba(40,30,22,0.22)', 14, 20, 4, 4); if (k === 'open') { openMouth(g, 1, 1); } else px(g, 'rgba(40,30,22,0.35)', 11, 28, 10, 1); }); };
-    // what you did a moment ago
-    const log = [], D = 0.28, e = new THREE.Euler(), q = new THREE.Quaternion(), now = { y: 0, p: 0, r: 0, x: 0, h: 0 }; let T = 0, y0 = null;
-    const copy = (dt, s, k) => {
-      T += dt; if (s.cam) { s.cam.getWorldQuaternion(q); e.setFromQuaternion(q, 'YXZ'); } const P = s.player || { x: 0, y: 1.6 }; if (y0 == null) y0 = P.y; y0 = Math.max(P.y, y0 - dt * 0.02); log.push([T, e.y, e.x, e.z, P.x, P.y - y0]); while (log.length > 2 && log[1][0] < T - D) log.shift(); const L = log[0], f = Math.min(1, dt * 14);
-      const yaw = Math.atan2(Math.sin(L[1]), Math.cos(L[1])); now.y += (clamp(-yaw, -1.5, 1.5) - now.y) * f; now.p += (clamp(-L[2], -0.7, 0.7) - now.p) * f; now.r += (clamp(L[3], -0.5, 0.5) - now.r) * f; now.x += (clamp(L[4], -0.45, 0.45) - now.x) * f; now.h += (clamp(L[5], -0.5, 0) - now.h) * f; // (a mirror image)
-      h.head.rotation.set(now.p * k, now.y * 0.72 * k, now.r * k, 'YXZ'); h.torso.rotation.y = now.y * 0.28 * k; const c = -now.h * k; h.hips.position.y -= c; const a = Math.acos(clamp(1 - c / 0.9, -1, 1)); for (const l of [h.legL, h.legR]) { l.hip.rotation.x -= a; l.knee.rotation.x += 2 * a; l.foot.rotation.x -= a; }
-    };
-    let A = 0, cyc = 0, w = 0, m = 0; const own = rng.chance(0.4);
-    return { object: outer, h, gait: 'custom', speed: 1.02, waitTime: 3.6, turns: 2.4, style: 'flip', tell: 'copy', get m() { return m; }, mimic: now,
-      update(dt, s) {
-        resetPose(h); const v = R.tick(dt, s);
-        if (s.phase === 'jumpscare') { const t = scareT(s, dt), k = smooth(0.2, 0.4, t); R.slide(dt, null, 3); blank(t > 0.18 ? 'open' : 'shut'); maw.set(k * (0.9 + 0.1 * Math.sin(t * 37)), k > 0.6 ? (rng() - 0.5) * 0.006 : 0); h.head.rotation.set(-0.1 * k, 0, 0.6 * smooth(0, 0.18, t) * (1 - k)); for (const [a, sd] of [[h.armL, -1], [h.armR, 1]]) { a.shoulder.rotation.set(-1.45 * k, 0, sd * 0.3); a.elbow.rotation.x = -0.35; } return; }
-        if (s.phase === 'rejected') {
-          A += dt; m = Math.min(1, m + dt * 1.5); if (A > 0.9) blank(R.at && A > 3 ? 'open' : 'shut'); R.slide(dt, WIN_X, 1.2);
-          if (!R.at) { cyc += dt * (3 + v * 2.6); const m = Math.min(1, Math.abs(v) / 0.3); ctx.walkCycle(h, cyc, 0.9 * m, { bob: 0.04, armSwing: 0.25 }); copy(dt, s, 1); R.measure(); return; }
-          w = Math.min(1, w + dt * 2); copy(dt, s, 1); handsOnGlass(h, smooth(0, 1, w), 0.28, 0.12); maw.set(A > 3 ? 0.35 + 0.25 * Math.sin(s.t * 2) : 0); R.measure(); return;
-        }
-        if (s.phase === 'turn' ? s.phaseT > 0.75 : m > 0 || (own && s.phase === 'wait' && s.phaseT > 0.7)) m = Math.min(1, m + dt / 1.6);
-        if (m > 0.2) blank(m > 0.7 ? 'open' : 'shut'); else life.update(dt); if (s.moving) ctx.walkCycle(h, s.walkPhase, 1, { armSwing: 0.24 }); else ctx.idlePose(h, s.t);
-        copy(dt, s, smooth(9, 6, s.dist)); R.slide(dt, s.phase === 'wait' ? outer.position.x + now.x : null, 0.9);
-        if (s.phase === 'turn') { const q = smooth(0, 0.18, s.phaseT) * (1 - smooth(0.5, 0.8, s.phaseT)); h.armL.shoulder.rotation.x += (-1.45 - h.armL.shoulder.rotation.x) * q; h.armL.elbow.rotation.x += (-0.15 - h.armL.elbow.rotation.x) * q; } // (presses a button that is not there, with you)
-        if (m > 0) { const o = smooth(0.6, 1, m); maw.set(o * (0.45 + 0.2 * Math.sin(s.t * 3))); h.head.rotation.z += 0.45 * smooth(0.25, 0.4, m) + (m > 0.3 && m < 0.75 ? (rng() - 0.5) * 0.3 : 0); }
-      },
-      onPhase(p) { if (p === 'turn') audio.later(() => { audio.crack(outer.position); }, 1250); if (p === 'rejected') audio.later(() => audio.subtleTick && audio.subtleTick(outer.position, 3), 900); if (p === 'jumpscare') { audio.crack(); audio.later(() => audio.subtleScream(0.95), 180); } },
     };
   },
 });

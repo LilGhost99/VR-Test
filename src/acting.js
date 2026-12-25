@@ -13,7 +13,7 @@ export const ACT = { on: true, none: 0.25, film: 0.4 };
 /** Hands that are never free, by who it is (what is really held is found out by itself). */
 const BUSY = { hoodie: 'LR', injured: 'LR', 'recien-casada': 'LR', festejado: 'R', nurse: 'L', 'old-man': 'R', schoolgirl: 'R' };
 const STOOP = { hollow: [0.34, 0.3, 0.42, 0.3], 'open-face': [0.2, 0.1, 0.3, 0.5], smiler: [0.14, 0.12, 0, 0] }; // how some of them stand when they are out: trunk, neck, arms, elbows
-const STILL = ['stare', 'twins', 'imitador'], CLOSE = ['hips', 'wave', 'back', 'peek']; // (what does not tremble; what is not done inside the lift)
+const STILL = ['stare', 'twins'], CLOSE = ['hips', 'wave', 'back', 'peek']; // (what does not tremble; what is not done inside the lift)
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); }, sin = Math.sin;
 const _u = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _f = new THREE.Vector3(), _x = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _w = new THREE.Vector3();
 

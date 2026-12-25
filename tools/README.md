@@ -75,7 +75,7 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 
 `disguise.py`: monsters dressed as people: who, the nine tells, always off in time, shot, let in, whole nights.
 `dud.py`: CLOSE failing, monsters that turn, the hall that turns with them.
-`cuatas.py`: the sisters and the flood of blood, start to end; the mimic.
+`cuatas.py`: the sisters and the flood of blood, start to end.
 
 `patio.py`: the courtyard, the board of records, storage, the phone page.
 - `arrival.py`: the arrival film, skipping, the changing room, starting night 1 from it, phone pages, memory.
