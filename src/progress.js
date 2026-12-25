@@ -42,7 +42,7 @@ export const NIGHTS = [
     intro: ['There is a hatch above you.', 'If it opens, pull the chain.', 'And never look behind you.'], introEs: ['Arriba hay una trampilla.', 'Si se abre, jala la cadena.', 'Y no voltees para atrás.'],
     features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'still', 'two', 'mirror', 'copy', 'roof', 'behind'], fresh: ['roof', 'behind', 'still'], eventCount: 4, ghosts: ['cuatas', 'line', 'nada', 'peek'], jam: 0.3 } },
   { n: 7, name: ['Everything', 'Todo junto'], sub: '12:00 AM', line: 'Everything at once.', es: 'Todo al mismo tiempo.',
-    intro: ['The fuses are old. So is the cable.', 'Spares on the back wall.', 'Red lever: emergency brake.'], introEs: ['Los fusibles y el cable: viejos.', 'Hay repuestos en la pared.', 'Palanca roja: freno.'],
+    intro: ['The wires are old. So is the cable.', 'Under the buttons there is a panel.', 'Red lever: emergency brake.'], introEs: ['Los cables ya están viejos.', 'Abajo de los botones hay un panel.', 'Palanca roja: freno.'],
     features: { stops: 15, impostors: 2, gun: true, monsterBias: 0.5, flashlight: true, events: ['bounce', 'loop', 'panic', 'still', 'two', 'mirror', 'copy', 'roof', 'behind', 'fuse', 'cable'], fresh: ['fuse', 'cable'], eventCount: 4, ghosts: ['cuatas', 'self', 'line', 'nada', 'peek'], jam: 0.3 } },
 ];
 

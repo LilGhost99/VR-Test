@@ -311,12 +311,13 @@ export function createFlashlight({ scene, camera }) {
     hit() { if (!fault) return false; fault.n++; fault.kick = 0.16; sfx.toggle(true); if (fault.n >= fault.need) fault = null; return true; },
     /** Flat screen: bottom left, turned toward the mouse (ndc) or the middle of the view. */
     setMouse(x, y) { mouse.set(x, y); },
+    low: 0,
     holdPC(dist = 5) { // dist: how far away the thing under the pointer is (the torch sits off to one side)
       reach += (dist - reach) * 0.2;
-      if (root.parent !== camera) { camera.add(root); root.position.copy(PC_POS); }
+      if (root.parent !== camera) camera.add(root); root.position.copy(PC_POS).y -= this.low * 0.22; // (low: out of the way while you work on something)
       // aim at the point `reach` m along the ray under the pointer
       const h = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      aim.set(mouse.x * h * camera.aspect, mouse.y * h, -1).normalize().multiplyScalar(reach).sub(PC_POS);
+      aim.set(mouse.x * h * camera.aspect, mouse.y * h, -1).normalize().multiplyScalar(reach).sub(root.position);
       m4.lookAt(v.set(0, 0, 0), aim, up); q.setFromRotationMatrix(m4);
       root.quaternion.slerp(q, 0.35);
     },

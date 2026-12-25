@@ -182,22 +182,32 @@ const cv = renderer.domElement;
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('pointerdown', (e) => {
   if (mobile && e.pointerType !== 'mouse') return; // fingers: mobile.js
-  dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
+  dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; wire = e.button === 0 ? fingerAt(e.clientX, e.clientY) : null;
   if (e.button === 2) pcGrab(e); // hold the right button to drag a body (you can still look around)
 });
 window.addEventListener('pointermove', (e) => {
   if (!dragging || renderer.xr.isPresenting) return;
   const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
-  moved += Math.abs(dx) + Math.abs(dy);
+  moved += Math.abs(dx) + Math.abs(dy); if (wire) { wire.move(e.clientX, e.clientY); return; }
   yaw -= dx * 0.004; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.004));
 });
 window.addEventListener('pointerup', (e) => {
   if (e.button === 2) { game.grabEnd('pc'); dragging = false; return; }
-  if (!dragging) return; dragging = false;
+  if (!dragging) return; dragging = false; if (wire) { wire.up(); wire = null; return; }
   if (moved < 8 && !renderer.xr.isPresenting) {
     if (!useAt(e.clientX, e.clientY)) game.shoot(raycaster); // the shot goes from the camera through where you clicked
   }
 });
+/** A finger or the mouse put down on something that is dragged (the wires under the buttons): { move(x, y), up() } or null. */
+let wire = null; const aimAt = (x, y) => { camera.updateMatrixWorld(); raycaster.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera); return raycaster.ray; };
+function fingerAt(x, y) { if (!events || menu.visible || game.paused || renderer.xr.isPresenting || events.active !== 'fuse') return null; const h = events.finger(aimAt(x, y)); return h && { move: (a, b) => h.move(aimAt(a, b)), up: h.up }; }
+/** Phone, PC: bend down to what you are working on, and stand up again. True while bent. */
+const lean = { y: null, k: 0 }, _lp = new THREE.Vector3();
+function bend(dt) {
+  const L = !game.paused && events.lean; if (!L && lean.y == null) return false; const k = Math.min(1, dt * 6); lean.k += ((L ? 1 : 0) - lean.k) * k; flash.low = lean.k; if (gun.root.parent === camera) gun.root.position.y -= lean.k * 0.34; // (what you hold goes down out of the way)
+  if (!L) { const d = lean.y - player.position.y; player.position.y += d * k; if (!dragging && events.active !== 'fuse' && pitch < -0.1) pitch += (-0.05 - pitch) * k; if (Math.abs(d) < 0.004) { player.position.y = lean.y; lean.y = null; lean.k = flash.low = 0; } return false; }
+  if (lean.y == null) lean.y = player.position.y; camera.getWorldPosition(_lp); player.position.addScaledVector(_lp.sub(L.p), -k); _lp.copy(L.look).sub(L.p); const a = Math.atan2(-_lp.x, -_lp.z) - player.rotation.y - yaw; yaw += Math.atan2(Math.sin(a), Math.cos(a)) * k; pitch += (Math.atan2(_lp.y, Math.hypot(_lp.x, _lp.z)) - pitch) * k; camera.rotation.set(pitch, yaw, 0, 'YXZ'); return true;
+}
 /** Click / tap: use whatever is there. False when it was nothing. */
 function useAt(x, y) {
   audio.init(); camera.updateMatrixWorld();
@@ -219,6 +229,7 @@ const mobile = TOUCH ? createMobile({
   canvas: cv,
   look(dx, dy) { tilted = true; const k = menu.settings.look || 1; yaw -= dx * 0.0052 * k; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.0046 * k)); },
   tap(x, y) { if (!renderer.xr.isPresenting) useAt(x, y); },
+  finger: (x, y) => fingerAt(x, y),
   act: {
     go() { audio.init(); game.goUp(); }, close() { audio.init(); game.pressClose(); }, fire() { game.shoot(centre()); }, load() { audio.init(); game.toggleCylinder(); },
     light() { audio.init(); game.toggleFlash(); }, push() { pcPunch(); }, take() { steal.use(centre().ray); }, answer(yes) { crew.answer(yes); }, pause() { game.pause(); },
@@ -239,7 +250,7 @@ function mobileState() {
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
   mobile.update({ hub: !busy && game.outside ? (game.owed ? -1 : game.corridor.hub.sel) : 0, menu: busy || !!game.boarding, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
-    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', ask: crew.asking, mult: game.score.mult, es: tr(0, 1) });
+    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', jamK: events.jamK, work: !!events.lean, ask: crew.asking, mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
 const keys = new Set();
@@ -2342,10 +2353,11 @@ function updateInput(dt) {
   if (!renderer.xr.isPresenting && !menu.visible) { // WASD / arrows
     const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-    movePlayer(kx, ky, dt); if (mobile) movePlayer(mobile.move.x, mobile.move.y, dt);
+    if ((kx || ky) && events.lean) events.leave(); // (a step stands you up)
+    if (!bend(dt)) { movePlayer(kx, ky, dt); if (mobile) movePlayer(mobile.move.x, mobile.move.y, dt); }
   }
-  events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (mobile && mobile.hold) || (dragging && moved < 40 && (mouseOnDoors() || events.holds(raycaster))));
-  clampPlayer();
+  events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (mobile && (events.active === 'door' ? mobile.push : mobile.hold)) || (dragging && moved < 40 && (mouseOnDoors() || events.holds(raycaster))));
+  if (!events.lean || renderer.xr.isPresenting) clampPlayer();
   flash.update(dt, torchShown);
   menu.update(dt);
   if (mobile) mobileState();

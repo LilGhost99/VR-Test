@@ -41,6 +41,11 @@ Object.assign(sfx, {
   chain(p) { const s = go(0.7, p); if (!s) return; const [o, t] = s; for (let i = 0; i < 7; i++) audio._noise(o, t + i * 0.028 + Math.random() * 0.012, 0.03, { type: 'bandpass', f: 2600 + Math.random() * 1800, q: 5, a: 0.001, vol: 0.8 }); },
   rattle(p) { const s = go(1, p); if (!s) return; const [o, t] = s; for (let i = 0; i < 9; i++) audio._noise(o, t + i * 0.075, 0.09, { type: 'bandpass', f: 340 + Math.random() * 120, q: 6, a: 0.005, vol: 1 }); }, // a throat, clicking
   blow(p) { const s = go(1.2, p); if (!s) return; const [o, t] = s; audio._noise(o, t, 0.09, { type: 'highpass', f: 1800, a: 0.001, vol: 1 }); audio._tone(o, t, 0.18, { type: 'sawtooth', f: 900, f2: 90, vol: 0.2, a: 0.001 }); audio._noise(o, t + 0.08, 0.5, { type: 'highpass', f: 4200, a: 0.01, vol: 0.2 }); },
+  /** A short: a crack, then the hiss of it. */
+  zap(p) { const s = go(1.3, p); if (!s) return; const [o, t] = s; audio._noise(o, t, 0.05, { type: 'highpass', f: 1200, a: 0.001, vol: 1 }); for (let i = 0; i < 6; i++) { audio._noise(o, t + 0.03 + i * 0.035 * (0.6 + Math.random()), 0.03, { type: 'bandpass', f: 2200 + Math.random() * 3600, q: 2, a: 0.001, vol: 0.9 }); audio._tone(o, t + i * 0.04, 0.05, { type: 'square', f: 120, vol: 0.12, a: 0.001 }); } },
+  buzz(p, k = 1) { const s = go(0.5 * k, p); if (!s) return; const [o, t] = s; audio._tone(o, t, 0.12 + Math.random() * 0.12, { type: 'sawtooth', f: 120, vol: 0.12, a: 0.004 }); audio._noise(o, t, 0.1, { type: 'bandpass', f: 3600, q: 3, a: 0.002, vol: 0.6 }); },
+  /** Some of the current is back: the motor hums, a little higher every time. */
+  hum(p, n) { const s = go(0.8, p); if (!s) return; const [o, t] = s; audio._tone(o, t, 1.1, { type: 'sawtooth', f: 30 + n * 9, f2: 38 + n * 12, vol: 0.13, a: 0.12 }); },
   clip(p, on) { const s = go(1, p); if (!s) return; const [o, t] = s; audio._noise(o, t, 0.03, { type: 'bandpass', f: on ? 1300 : 2100, q: 2, a: 0.001, vol: 1 }); if (on) audio._tone(o, t + 0.04, 0.5, { type: 'sawtooth', f: 60, f2: 100, vol: 0.12, a: 0.05 }); },
   glass(p) { const s = go(0.7, p); if (!s) return; const [o, t] = s; for (let i = 0; i < 5; i++) audio._tone(o, t + 0.25 + i * 0.03 * Math.random(), 0.12, { f: 2600 + Math.random() * 2600, vol: 0.12, a: 0.001 }); },
 });

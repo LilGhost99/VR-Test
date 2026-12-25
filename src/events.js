@@ -5,15 +5,12 @@
 //          on the doors). Every blow from outside opens them a little; too slow and it gets in.
 //   roof   the cabin stops, something walks on the roof and slides the hatch open. Pull the chain (PC: click it) until the
 //          hatch is shut, or shoot what looks in.
-//   fuse   a fuse blows between floors: dark, and nothing moves until it is swapped (fuse box on the back wall: pull the
-//          burnt one, put a spare in). Take too long and it finds you.
+//   fuse   a short between floors: ev/wires.js.
 //
 // Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
 // The debug page (tools) plays without events unless it asks: game.eventsOn = true (see tools/events.py).
-import { CABIN } from './room.js';
-import { propMesh } from './style/wear.js';
-import { how, tr } from './platform.js';
+import { how, tr, TOUCH } from './platform.js';
 import { createChain, LEN } from './chain.js';
 import * as THREE from 'three';
 import { mat, canvasTex, makeRng, PAL, css } from './psx.js';
@@ -25,6 +22,7 @@ import { sfx } from './sfx_events.js';
 import { create as evTwo } from './ev/two.js';
 import { create as evCopy } from './ev/copy.js';
 import { create as evBehind } from './ev/behind.js';
+import { create as evWires } from './ev/wires.js';
 import { create as evMirror } from './ev/mirror.js';
 import { create as evCable } from './ev/cable.js';
 import { create as evGhosts } from './ev/ghosts.js';
@@ -48,7 +46,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   // five things nobody could guess, the very first time in your life that they happen (`FIRST`; kept in dlii-told). The game over page still says what to do.
   const FIRST = ['fuse', 'roof', 'cable', 'behind', 'still']; let lesson = false;
   const mute = () => game.night > TEXT_NIGHTS && !lesson;
-  const firstTime = (k) => { if (!FIRST.includes(k)) return false; let a = []; try { a = JSON.parse(localStorage.getItem('dlii-told')) || []; } catch (e) { /* private mode */ } if (!Array.isArray(a)) a = []; if (a.includes(k)) return false; try { localStorage.setItem('dlii-told', JSON.stringify([...a, k])); } catch (e) { /* private mode */ } return true; };
+  const firstTime = (k) => { if (!FIRST.includes(k)) return false; if (k === 'fuse') k = 'wires'; /* (new: whoever knew the fuses is told once) */ let a = []; try { a = JSON.parse(localStorage.getItem('dlii-told')) || []; } catch (e) { /* private mode */ } if (!Array.isArray(a)) a = []; if (a.includes(k)) return false; try { localStorage.setItem('dlii-told', JSON.stringify([...a, k])); } catch (e) { /* private mode */ } return true; };
   function say(text, at, rotY = 0, k = 1, voice = false) {
     if (!voice && mute()) return;
     plate.scale.setScalar(k);
@@ -70,7 +68,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     begin() {
       door.jam = JAM.at; door.t = 0; door.at = 0; door.near = 0; door.hits = 0; door.squeal = 0; door.last = {}; door.warned = 0;
       sfx.jam(v.set(0, 1.4, -1)); haptics.play('jam'); game.doorShake = 0.3;
-      say(vr() ? tr('PUSH THE DOORS SHUT', 'EMPUJA LAS PUERTAS') : how('HOLD SPACE TO PUSH', 'HOLD CLOSE TO PUSH', 'NO SUELTES CERRAR', 'DEJA PRESIONADO ESPACIO'), v.set(0, 0.8, -0.93));
+      if (vr() || !TOUCH) say(vr() ? tr('PUSH THE DOORS SHUT', 'EMPUJA LAS PUERTAS') : tr('HOLD SPACE TO PUSH', 'DEJA PRESIONADO ESPACIO'), v.set(0, 0.8, -0.93));
     },
     /** A bullet through the gap: it lets go for a moment, and the gap is easier to close. */
     shot(k) { if (door.jam == null) return; door.jam = Math.max(0.02, door.jam - 0.13 * k); door.near = Math.max(0, door.near - 3 * k); door.t -= 3 * k; game.doorShake = 0.3; },
@@ -169,18 +167,6 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   })();
   hatchAt.add(lurker);
 
-  // ---- fuse box: back wall ----
-  const fuseAt = new THREE.Group(); fuseAt.position.set(0, 1.29, 1.0); /* under the mirror: night 7 has both */ fuseAt.rotation.y = Math.PI; fuseAt.name = 'fuse box'; root.add(fuseAt); fuseAt.add(propMesh([[[0.4, 0.46, CABIN.back - 1], 0x4a4f45, 0, 0, -(CABIN.back - 1) / 2 - 0.001], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, 0.235, -(CABIN.back - 1) / 2], [[0.42, 0.02, CABIN.back - 0.985], 0x34382f, 0, -0.235, -(CABIN.back - 1) / 2], [[0.09, 0.12, 0.06], 0x3e4239, 0, 0.29, -(CABIN.back - 1) + 0.03]])); // local +Z = into the cabin
-  const glowM = mat({ vertexColors: true, emissive: 0x000000 });
-  const fuseBox = build([['#3f4539', 0.34, 0.26, 0.03, 0, 0, 0.016], ['#565b4f', 0.36, 0.02, 0.07, 0, 0.13, 0.035], ['#565b4f', 0.36, 0.02, 0.07, 0, -0.13, 0.035], ['#565b4f', 0.02, 0.26, 0.07, -0.17, 0, 0.035], ['#565b4f', 0.02, 0.26, 0.07, 0.17, 0, 0.035],
-    ['#1a1b16', 0.29, 0.075, 0.012, 0, 0.055, 0.034], ...[-0.09, 0, 0.09].flatMap((x) => [['#9a7a3a', 0.05, 0.012, 0.03, x, 0.087, 0.045], ['#9a7a3a', 0.05, 0.012, 0.03, x, 0.023, 0.045]]), ['#8a5a1e', 0.2, 0.05, 0.004, 0, -0.03, 0.034], ['#26281f', 0.2, 0.02, 0.03, 0, -0.105, 0.045]], glowM);
-  const lampM = new THREE.MeshBasicMaterial({ color: 0x2a0a06 }), lamp = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.016), lampM); lamp.position.set(0.14, 0.1, 0.05);
-  fuseAt.add(fuseBox, lamp);
-  const mkFuse = (burnt) => build([[burnt ? '#1c1712' : '#b9ad86', 0.03, 0.045, 0.03, 0, 0, 0], ['#a08040', 0.034, 0.012, 0.034, 0, 0.026, 0], ['#a08040', 0.034, 0.012, 0.034, 0, -0.026, 0], [burnt ? '#0c0a08' : '#7a2a20', 0.031, 0.008, 0.031, 0, 0, 0]], glowM);
-  const FX = [-0.09, 0, 0.09], slotAt = (i) => new THREE.Vector3(FX[i], 0.055, 0.056), clipAt = (i) => new THREE.Vector3(-0.045 + i * 0.09, -0.07, 0.052);
-  const good = [0, 1, 2].map(() => mkFuse(false)), burnt = mkFuse(true), spare = [0, 1].map(() => mkFuse(false));
-  for (const m of [...good, burnt, ...spare]) fuseAt.add(m);
-
   // ---------------------------------------------------------------- the ride stops
   const lerpRate = (dt, to, k = 2.2) => { events.rate += (to - events.rate) * Math.min(1, dt * k); if (Math.abs(to - events.rate) < 0.004) events.rate = to; };
   function attack(name, hint, pos, body = 'crawler') { hush(); game.attackFrom({ name, hint }, body, pos); }
@@ -237,50 +223,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     end() { roof.open = 0; roof.pull = 0; roof.stage = null; roof.held = null; roof.pose(); },
   };
 
-  // ================================================================ the fuse
-  const dieAt = [[0, 0.3], [0.08, 1], [0.2, 0.1], [0.3, 0.6], [0.42, 0]];
-  const fuse = {
-    when: 'ride', ok: (e, i) => i >= 2, ready: () => riding(1.3), slot: 1,
-    begin(e) {
-      fuse.t = 0; fuse.stage = 'burnt'; fuse.slot = e.floor % 3; fuse.side = null; fuse.knock = 0; fuse.fall = 0; fuse.on = null; sfx.stop(); sfx.blow(world(fuseAt)); audio.setMoving(false); haptics.play('jam'); game.fearPulse = 0.45; fuse.pose();
-    },
-    targets() {
-      if (fuse.stage === 'burnt') return [{ id: 'pull', p: world(fuseAt, ...slotAt(fuse.slot).toArray()), r: 0.13 }];
-      if (fuse.stage === 'empty') return spare.map((_, i) => ({ id: 'spare' + i, p: world(fuseAt, ...clipAt(i).toArray()), r: 0.11 }));
-      return [];
-    },
-    act(id, side, held) {
-      if (id === 'pull') { fuse.stage = 'empty'; fuse.fall = 0.001; sfx.clip(world(fuseAt), false); sfx.glass(world(fuseAt)); haptics.play('latch', side || 'both'); say(tr('NOW PUT A SPARE IN', 'AHORA PON UNO NUEVO'), world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5); }
-      else { fuse.on = +id.slice(5); sfx.clip(world(fuseAt), false); haptics.play('pick', side || 'both'); if (vr() && side && held) { fuse.stage = 'carry'; fuse.side = side; } else { fuse.stage = 'fly'; fuse.flyT = 0; } }
-    },
-    release(side) { if (fuse.stage === 'carry' && fuse.side === side) { fuse.stage = 'empty'; fuse.on = null; sfx.clip(world(fuseAt), false); } }, // let go: it is back in its clip
-    fit() { fuse.stage = 'done'; fuse.back = 0; hush(); sfx.clip(world(fuseAt), true); sfx.go(); haptics.play('shutHard'); },
-    update(dt) {
-      if (game.state !== 'descending') return true;
-      fuse.t += dt; lerpRate(dt, fuse.stage === 'done' && fuse.back > 0.7 ? 1 : 0, 3.5);
-      if (fuse.stage !== 'done') {
-        let p = 0; for (const [t0, k] of dieAt) if (fuse.t >= t0) p = k; game.setPower(p);
-        if (fuse.t > 0.9 && fuse.t - dt <= 0.9) ahead(tr('A FUSE BLEW. BEHIND YOU', 'UN FUSIBLE. DETRÁS DE TI'));
-        if (fuse.t > 5 && fuse.t - dt <= 5 && fuse.stage === 'burnt') say(tr('PULL THE BURNT ONE OUT', 'SACA EL QUEMADO'), world(fuseAt, 0, 0.21, 0.1), Math.PI, 0.5);
-        const knocks = [9, 16, 22, 27, 31, 34]; if (fuse.knock < knocks.length && fuse.t > knocks[fuse.knock]) { fuse.knock++; const q = new THREE.Vector3(Math.random() - 0.5, 1.4, -1.15); audio.bang(q); game.doorShake = 0.25 + fuse.knock * 0.05; haptics.play('touch', 'both'); if (fuse.knock > 3) sfx.rattle(q); if (fuse.knock > 4) audio.heartbeat(0.8); }
-        if (fuse.t > 37) { fuse.stage = 'late'; attack('Whatever lives in the shaft', 'You sat in the dark too long. Pull the burnt fuse, push a spare in.', new THREE.Vector3(0, 0, -0.8)); return true; }
-        if (fuse.stage === 'carry') { const q = hands.palm(fuse.side, v); if (q) { spare[fuse.on].position.copy(fuseAt.worldToLocal(q)); spare[fuse.on].position.z += 0.04; if (spare[fuse.on].position.distanceTo(slotAt(fuse.slot)) < 0.1) fuse.fit(); } }
-        else if (fuse.stage === 'fly') { fuse.flyT += dt / 0.35; const u = Math.min(1, fuse.flyT); spare[fuse.on].position.lerpVectors(clipAt(fuse.on), slotAt(fuse.slot), u); spare[fuse.on].position.z += Math.sin(u * Math.PI) * 0.06; if (u >= 1) fuse.fit(); }
-        if (fuse.fall > 0) fuse.fall += dt;
-      } else { fuse.back += dt; game.setPower(fuse.back < 0.15 ? 0.5 : fuse.back < 0.25 ? 0.1 : fuse.back < 0.5 ? 0.7 : fuse.back < 0.58 ? 0.3 : 1); if (fuse.back > 0.7 && fuse.back - dt <= 0.7) audio.setMoving(true); if (fuse.back > 0.7 && events.rate > 0.97) return true; }
-      fuse.pose(); return false;
-    },
-    pose() {
-      const on = !!fuse.stage, s = fuse.slot; for (let i = 0; i < 3; i++) { good[i].position.copy(slotAt(i)); good[i].visible = !(on && i === s); }
-      burnt.visible = on && (fuse.stage === 'burnt' || (fuse.fall > 0 && fuse.fall < 0.6)); burnt.position.copy(slotAt(s)); if (fuse.fall > 0) { burnt.position.z += fuse.fall * 0.25; burnt.position.y -= 4.9 * fuse.fall * fuse.fall; burnt.rotation.x = fuse.fall * 7; } else burnt.rotation.x = 0;
-      for (let i = 0; i < 2; i++) { if (!(on && fuse.on === i)) spare[i].position.copy(clipAt(i)); else if (fuse.stage === 'done') spare[i].position.copy(slotAt(s)); }
-      const lit = on && fuse.stage !== 'done', b = lit && Math.sin(fuse.t * 9) > -0.2; lampM.color.setHex(b ? 0xff5a30 : lit ? 0x5a1a10 : 0x1d3a16); glowM.emissive.setHex(lit ? 0x38200f : 0x000000);
-    },
-    end() { if (game.power < 1 && !game.outage) game.setPower(1); fuse.stage = null; fuse.on = null; fuse.fall = 0; fuse.pose(); },
-  };
-  fuse.pose(); roof.pose();
-
-  const KINDS = { door, roof, fuse };
+  roof.pose();
+  const KINDS = { door, roof };
   // ---- the ones with a file of their own (src/ev). Besides the usual methods they may have
   //   reset(on)  a new run / back to the title: put everything away; on: tonight has this kind (props that hang there all night)
   //   before()   first thing every frame: take a pose overlay off again
@@ -291,7 +235,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, links, edges,
     get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
   };
-  const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable };
+  const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable, fuse: evWires };
   for (const k in OWN) KINDS[k] = OWN[k](ctx);
   { const G = evDespair(ctx); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
   { const G = evGhosts(ctx, KINDS); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
@@ -338,7 +282,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     },
     reset(features = game.features) {
       events.stop(); const f = (features && features.events) || [], d = game.devRun && game.devRun.events, has = (k) => f.includes(k) || d === k;
-      hatchAt.visible = has('roof'); fuseAt.visible = has('fuse'); for (const k in OWN) if (KINDS[k].reset) KINDS[k].reset(has(k)); links.reset(); tipT = 0; // from the night they matter
+      hatchAt.visible = has('roof'); for (const k in OWN) if (KINDS[k].reset) KINDS[k].reset(has(k)); links.reset(); tipT = 0; // from the night they matter
     },
     stop() { events.rate = 1; if (cur) { const c = cur; cur = null; curK = null; c.end(); } lesson = false; hush(); },
 
@@ -350,6 +294,12 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       if (!best) return false; cur.act(best.q.id, side, false); return true;
     },
     grips: {},
+    /** A finger or the mouse on something that is dragged (the wires): { move(ray), up() }, or null. */
+    finger(ray) { const c = cur; if (!c || !c.down || !c.down(ray)) return null; return { move: (r) => { if (cur === c) c.move(r); }, up: () => { if (cur === c) c.up(); } }; },
+    /** Phone, PC: where the eyes bend down to ({ p, look }), or null. leave(): stand up. */
+    get lean() { return (cur && cur.lean) || null; }, leave() { if (cur && cur.leave) cur.leave(); },
+    /** How far the jammed doors are from shut: 0 where they jammed .. 1 shut. */
+    get jamK() { return door.jam == null ? 0 : Math.max(0, Math.min(1, 1 - door.jam / JAM.at)); },
     /** Every frame per controller. True while this squeeze belongs to an event. */
     grip(side, palm, down) {
       const was = events.grips[side];

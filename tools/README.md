@@ -89,3 +89,4 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 - `talk.py`: conversations with the passengers (asking, answering on every device, silence, interruptions, consequences).
 - `vrtour.py`: pictures and a seven-night soak inside an emulated headset session.
 - `regulars.py`: people who come back from other nights, and that no page or sign is left in English on a Spanish PC / headset.
+- `wires.py`: the wires under the buttons and the button that holds jammed doors, with touches, mouse and hands.
