@@ -107,7 +107,7 @@ for (let i = 0; i < 2; i++) {
     new THREE.LineBasicMaterial({ color: 0xffaa66, transparent: true, opacity: 0.5 }));
   line.scale.z = 2; c.add(line);
   c.userData.line = line;
-  c.addEventListener('selectstart', () => onSelect(c));
+  c.addEventListener('selectstart', () => onSelect(c)); c.addEventListener('selectend', () => arrival.release(c.uuid));
   c.addEventListener('squeezestart', () => { c.userData.squeeze = true; });
   c.addEventListener('squeezeend', () => { c.userData.squeeze = false; });
   c.addEventListener('connected', (e) => { c.userData.input = e.data; });
@@ -147,7 +147,7 @@ function onSelect(src) {
   audio.init();
   if (src) rayFrom(src);
   if (menu.visible) { menu.select(raycaster); return; }
-  if (arrival.active) { arrival.tap(); return; }
+  if (arrival.active) { if (src) arrival.press(src.uuid); return; }
   if (game.board && game.board.select(raycaster)) { haptics.play('button', handOf(src)); return; } // the records in the courtyard
   if (hitsClose()) { game.pressClose(handOf(src)); return; }
   const hand = src && src.userData.input && src.userData.input.handedness;
@@ -201,7 +201,7 @@ function useAt(x, y) {
   audio.init(); camera.updateMatrixWorld();
   raycaster.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
   if (menu.visible) menu.select(raycaster);
-  else if (arrival.active) arrival.tap();
+  else if (arrival.active) { /* kept down: skip (arrival.js) */ }
   else if (game.board && game.board.select(raycaster)) { /* the records in the courtyard */ }
   else if (hitsClose()) game.pressClose();
   else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
@@ -243,7 +243,7 @@ document.addEventListener('visibilitychange', () => { if (TOUCH && document.visi
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
-  if (arrival.active) { if (['Escape', 'Space', 'Enter'].includes(e.code) && !e.repeat) arrival.tap(); return; }
+  if (arrival.active) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (menu.visible && (game.paused || game.state === 'hub')) menu.onAction('resume'); else game.pause(); }
   if ((e.code === 'Space' || e.code === 'KeyC') && !menu.visible) { audio.init(); game.pressClose(); }
   if (e.code === 'Enter' && !e.repeat && !menu.visible && !arrival.active && game.outside) { audio.init(); game.goUp(); }
@@ -2128,7 +2128,7 @@ menu.body = stance; stance.onMove = () => { if (menu.visible && menu.screen === 
 const foot = document.createElement('div'); foot.style.cssText = 'position:fixed;right:18px;bottom:14px;z-index:4;pointer-events:none;display:none;font:700 14px/1.2 "Courier New",monospace;color:#b8ac88;text-shadow:0 1px 3px #000'; document.body.appendChild(foot); let footWas = '';
 function footer() { const s = !TOUCH && !renderer.xr.isPresenting && !menu.visible && !arrival.active && game.outside && !reader.open ? `${game.owed ? '' : `ENTER  play night ${game.corridor.hub.sel}     `}ESC  menu` : ''; if (s === footWas) return; footWas = s; foot.textContent = s; foot.style.display = s ? 'block' : 'none'; }
 let tilted = false; // (somebody turned the view by hand: leave it alone)
-/** Input during the film: look round, press to skip, use the page in front of the mirror. */
+/** Input during the film: look round, keep pressing to skip, use the page in front of the mirror. */
 function arrivalInput(dt) {
   gear.show(false); if (renderer.xr.isPresenting) { hands.room = null; hands.pointAt = null; hands.update(dt); let over = false; for (const c of controllers) { rayFrom(c); const h = menu.visible && !over && menu.hover(raycaster); over = over || h; c.userData.line.scale.z = menu.visible ? 2 : 0.001; c.userData.line.material.opacity = h ? 0.9 : 0.4; } }
   menu.update(dt); if (mobile) { mobile.free = !menu.visible; mobile.update({ menu: true, es: spanish() }); }

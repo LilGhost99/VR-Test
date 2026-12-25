@@ -151,26 +151,6 @@ export function buildSigns() {
   cert.position.set(-SIDE + 0.0095, 1.55, 0.25);
   g.add(cert);
 
-  // ---------------- 5. taped handwritten note (right wall) ----------------
-  const noteTex = canvasTex(48, 60, (x, w, h) => {
-    x.clearRect(0, 0, w, h);
-    x.fillStyle = C.paper; x.fillRect(2, 4, w - 4, h - 6);
-    x.fillStyle = C.paperDk; x.fillRect(2, h - 3, w - 4, 1); x.fillRect(w - 3, 4, 1, h - 6); // curled shadow edge
-    // ruled lines
-    x.fillStyle = '#b8b094'; for (let y = 12; y < h - 6; y += 6) x.fillRect(4, y + 5, w - 8, 1);
-    ["DON'T LOOK", 'AT THEIR', 'EYES TOO', 'LONG.', '', 'THEY KNOW', 'WHEN YOU', 'KNOW'].forEach((l, i) => {
-      if (l) pixelText(x, l, 5, 7 + i * 6, C.inkSoft, { font: '3x5' });
-    });
-    pixelText(x, '-1408', w - 5, h - 9, C.redLt, { font: '3x5', align: 'right' });
-    // tape strips
-    x.fillStyle = C.tape; x.fillRect(16, 0, 16, 6);
-  });
-  const note = plate(noteTex, 0.16, 0.2, { transparent: true });
-  note.rotation.y = -Math.PI / 2;
-  note.name = 'taped note'; note.position.set(1 - 0.004, 1.38, 0.35);
-  note.rotation.z = -0.03;
-  g.add(note);
-
   // ---------------- 6. scratched tally marks (back wall, low) ----------------
   const tallyTex = canvasTex(96, 48, (x, w, h) => {
     x.clearRect(0, 0, w, h);

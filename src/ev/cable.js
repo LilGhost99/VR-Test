@@ -70,7 +70,6 @@ export function create(ctx) {
   const handle = (out = new THREE.Vector3()) => { const a = TH[0] + (TH[1] - TH[0]) * L.u; return wall.localToWorld(out.set(0, PIVOT.y + Math.cos(a) * ARM, PIVOT.z + Math.sin(a) * ARM)); };
   const HUB = () => wall.localToWorld(new THREE.Vector3(0, PIVOT.y, 0.05));
   paint(); poseLever();
-  const note = elev.signs.group.children.find((m) => m.name === 'taped note'); // the note taped there comes down on the nights the brake hangs in its place
 
   // ---------------------------------------------------------------- sparks and dust: one pool, one draw call
   const N = 150, bits = Array.from({ length: N }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, life: 0, w: 0, dust: false })); let next = 0, live = 0;
@@ -312,7 +311,7 @@ export function create(ctx) {
     },
     // ---- besides the event itself
     before,
-    reset(on) { if (S) cable.end(); before(); riders.clear(); clearBits(); L.u = L.goal = L.tick = L.n = L.spring = 0; L.held = null; poseLever(); plateM.emissiveIntensity = leverM.emissiveIntensity = 0; if (on) paint(); wall.visible = on; if (note) note.visible = !on; slam.x = slam.v = 0; },
+    reset(on) { if (S) cable.end(); before(); riders.clear(); clearBits(); L.u = L.goal = L.tick = L.n = L.spring = 0; L.held = null; poseLever(); plateM.emissiveIntensity = leverM.emissiveIntensity = 0; if (on) paint(); wall.visible = on; slam.x = slam.v = 0; },
     frame(dt) {
       if (!wall.visible && !S) return; clock += dt; moveLever(dt); if (live || swarm.visible || S) moveBits(dt);
       const want = S && ['fall', 'brake'].includes(S.stage) ? (L.held ? 0.55 : 0.5 + 0.5 * Math.sin(clock * 2 * Math.PI * 2.2)) : 0, g = plateM.emissiveIntensity + (want * 1.3 - plateM.emissiveIntensity) * Math.min(1, dt * 16); plateM.emissiveIntensity = g < 0.003 ? 0 : g; leverM.emissiveIntensity = plateM.emissiveIntensity * 0.3;

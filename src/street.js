@@ -1,5 +1,6 @@
 // Pieces of Mexico City at night, 1978, painted into one mesh each (hall.js Paint): streets, facades, a taxi. Used by the arrival (arrival.js) and the courtyard's gate (patio.js).
 import * as THREE from 'three';
+import { Fronts, FRONT } from './facades.js';
 
 export const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const _c = new THREE.Color(), _n = new THREE.Vector3(), BALL = new THREE.IcosahedronGeometry(1, 1);
@@ -22,16 +23,25 @@ export const worn = (rng, hex, h) => { const p = Array.from({ length: 9 }, () =>
 
 export { vocho } from './vocho.js';
 
-/** One block of the Centro: s = which side (-1 left, 1 right), faces at x = s * at, from z0 on for len metres. signs collects [text, x, y, z, side, colour]. */
-export function block(k, rng, s, at, z0, len, signs) {
-  let z = z0; const COL = [0x7a6a58, 0x6a4a40, 0x59615c, 0x84745a, 0x5a5464, 0x70503c, 0x6c6a60], NAMES = ['CINE', 'FARMACIA', 'TACOS', 'CANTINA', 'DISCOS', 'BILLAR', 'CAFE', 'SASTRE', 'BANOS', 'LICORES'];
+/** One block of the Centro: s = which side (-1 left, 1 right), faces at x = s * at, from z0 on for len metres. signs collects [text, x, y, z, side, colour, width of the shop, where its middle is].
+ *  The fronts go to k.fronts (facades.js), what stands out of them (cornices, balconies, awnings) is painted. near(z): is it close enough for ironwork? */
+export function block(k, rng, s, at, z0, len, signs, near = () => true) {
+  let z = z0, last = -1; const NAMES = ['CINE', 'FARMACIA', 'TACOS', 'CANTINA', 'DISCOS', 'BILLAR', 'CAFÉ', 'SASTRE', 'BAÑOS', 'LICORES', 'RELOJERÍA', 'ZAPATERÍA'], F = k.fronts || (k.fronts = new Fronts(k.light)), G = 3.5, FL = 3.2;
+  const TRIM = FRONT.map((f) => parseInt(f.trim.slice(1), 16)), WALL = FRONT.map((f) => parseInt(f.wall.slice(1), 16));
   while (z > z0 - len + 1) {
-    let w = 5 + rng() * 4; if (z - w < z0 - len + 4) w = z - (z0 - len); const h = 6 + Math.floor(rng() * 5) * 3, c = COL[Math.floor(rng() * COL.length)], x = s * at, paint = worn(rng, c, h), nu = Math.round(w / 0.8), nv = Math.round(h / 0.9);
-    grid(k, vec(x, 0, s > 0 ? z : z - w), vec(0, 0, s > 0 ? -w : w), vec(0, h, 0), nu, nv, (i, j) => paint(i, j, nu, nv)); k.free(0, 0); k.b(tone(rng, 0x8a8274), 0.3, 0.25, w, x - s * 0.08, h, z - w / 2);
-    const shut = rng() < 0.7; k.b(shut ? 0x4c504e : 0x1a1814, 0.06, 2.6, w * 0.62, x - s * 0.02, 1.35, z - w / 2); if (shut) for (let i = 0; i < 9; i++) k.b(0x3a3e3c, 0.08, 0.03, w * 0.62, x - s * 0.03, 0.3 + i * 0.28, z - w / 2); else glow(k, (q) => q.b([0xb8863a, 0x7a9a7a, 0xb06040][Math.floor(rng() * 3)], 0.07, 1.9, w * 0.5, x - s * 0.03, 1.3, z - w / 2));
-    for (let y = 4.2; y < h - 1; y += 3) for (let q = 0; q < 2; q++) { const zz = z - w * (0.28 + q * 0.44), on = rng() < 0.2; k.b(0x8a8274, 0.08, 1.7, 1.15, x - s * 0.02, y + 0.3, zz); if (on) glow(k, (e) => e.b(rng() < 0.8 ? 0xb98a42 : 0x7a9a90, 0.1, 1.45, 0.92, x - s * 0.03, y + 0.3, zz)); else k.b(0x15181e, 0.1, 1.45, 0.92, x - s * 0.03, y + 0.3, zz); if (rng() < 0.5) { k.b(0x1c1b1a, 0.4, 0.05, 1.3, x - s * 0.2, y - 0.5, zz); k.b(0x1c1b1a, 0.03, 0.5, 1.3, x - s * 0.4, y - 0.25, zz); } }
-    if (rng() < 0.75) signs.push([NAMES[Math.floor(rng() * NAMES.length)], x - s * 0.9, 3.4 + rng() * 1.4, z - w * 0.5, s, [0xff4a5a, 0x5ae0d0, 0xffa03a, 0x7aa8ff, 0xf060c0][Math.floor(rng() * 5)]]);
-    if (rng() < 0.6) { k.cyl(0x3a3a3a, 0.55, 1.1, x + s * 1.2, h + 0.8, z - w / 2); } if (rng() < 0.7) { k.b(0x2a2a2a, 0.03, 1.8, 0.03, x + s * 0.4, h + 0.9, z - w * 0.3); for (let i = 0; i < 4; i++) k.b(0x2a2a2a, 0.02, 0.02, 0.8 - i * 0.15, x + s * 0.4, h + 1.75 - i * 0.14, z - w * 0.3); }
+    let w = 6 + rng() * 2.4; if (z - w < z0 - len + 4.5) w = z - (z0 - len); let row = Math.floor(rng() * FRONT.length); if (row === last) row = (row + 1) % FRONT.length; last = row; const n = 1 + Math.floor(rng() * 4), h = G + n * FL, x = s * at, zc = z - w / 2, m = near(zc), o = (d) => x - s * d; // o: d metres out into the street
+    const a = (y) => vec(x, y, s > 0 ? z - w : z), U = vec(0, 0, s > 0 ? w : -w), kind = rng() < 0.45 ? 0 : rng() < 0.6 ? 1 : 2; F.put(a(0), U, vec(0, G, 0), kind, row); for (let i = 0; i < n; i++) F.put(a(G + i * FL), U, vec(0, FL, 0), 3 + Math.floor(rng() * 4), row); F.put(a(h), U, vec(0, 1.5, 0), 7, row); k.free(0, 0);
+    // its side walls and roof, for what is taller than its neighbour
+    for (const e of [z, z - w]) k.b(WALL[row], 6, h + 1.45, 0.05, x + s * 3.02, (h + 1.45) / 2, e + (e === z ? -0.03 : 0.03)); k.b(0x2c2c2c, 6, 0.1, w, x + s * 3, h + 1.0, zc);
+    // what stands out: the string course, the cornice, the corners
+    k.b(TRIM[row], 0.2, 0.16, w, o(0.09), G - 0.04, zc); k.b(TRIM[row], 0.42, 0.22, w + 0.1, o(0.2), h + 0.62, zc); k.b(TRIM[row], 0.26, 0.12, w + 0.04, o(0.12), h + 0.45, zc); k.b(TRIM[row], 0.2, 0.1, w, o(0.06), h + 1.48, zc); if (row !== 3) for (const e of [z - 0.14, z - w + 0.14]) k.b(TRIM[row], 0.12, h - G + 0.4, 0.24, o(0.05), G + (h - G) / 2, e);
+    if (m && FRONT[row].win === 'balcony') for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) { const zz = s > 0 ? z - w + w * (22 + q * 42) / 128 : z - w * (22 + q * 42) / 128, y = G + i * FL + 0.32; k.b(TRIM[row], 0.55, 0.09, 1.7, o(0.27), y, zz); k.b(0x16171a, 0.03, 0.035, 1.66, o(0.52), y + 0.92, zz); for (const e of [-0.82, 0.82]) k.b(0x16171a, 0.5, 0.03, 0.03, o(0.27), y + 0.92, zz + e); for (let b = 0; b < 9; b++) k.b(0x16171a, 0.022, 0.9, 0.022, o(0.52), y + 0.46, zz - 0.8 + b * 0.2); if (rng() < 0.3) { k.pot(0x6a3a28, 0.1, 0.16, o(0.36), y + 0.13, zz + 0.45, Math.PI); for (let b = 0; b < 4; b++) k.b(0x3a4a2c, 0.16, 0.2, 0.02, o(0.36), y + 0.3, zz + 0.45, 0, b * 0.8, 0.3); } }
+    const shop = s > 0 ? z - w + w * 47 / 128 : z - w * 47 / 128, sw = w * 78 / 128; // the middle of the shop, how wide it is
+    if (kind === 1) { const c = [0x7a2a22, 0x2c4a3c, 0x7a5a2a, 0x34465a][Math.floor(rng() * 4)]; for (let i = 0; i < 7; i++) { const q = shop - sw / 2 + sw * (i + 0.5) / 7; k.b(i % 2 ? 0x9a907a : c, 1.05, 0.03, sw / 7, o(0.5), 2.72, q, 0, 0, s * 0.32); k.b(i % 2 ? 0x9a907a : c, 0.03, 0.2, sw / 7, o(0.99), 2.47, q); } glow(k, (e) => { for (let i = 0; i < 4; i++) e.b(0x4a3a22, 0.5 - i * 0.06, 0.004, sw * (0.8 - i * 0.12), o(0.8 + i * 0.45), 0.157, shop); }); } // an awning, and its light on the pavement
+    if (kind < 2 && rng() < 0.8) signs.push([NAMES[Math.floor(rng() * NAMES.length)], o(0.12), 3.05, shop, s, [0xff5a5a, 0x5ae0d0, 0xffb04a, 0x8ab4ff, 0xf070c8][Math.floor(rng() * 5)], sw]);
+    if (rng() < 0.6) { for (const e of [-0.35, 0.35]) k.b(0x3a3a38, 0.08, 1.0, 0.08, x + s * 1.6, h + 1.5, zc + e); k.cyl(0x55544e, 0.55, 1.2, x + s * 1.6, h + 2.5, zc); k.ball(0x55544e, 0.55, x + s * 1.6, h + 3.05, zc, 0.35); } // a water tank
+    if (rng() < 0.7) { const q = z - w * 0.3; k.b(0x2a2a2a, 0.035, 2.2, 0.035, x + s * 0.8, h + 2.4, q); for (let i = 0; i < 4; i++) k.b(0x2a2a2a, 0.02, 0.02, 0.9 - i * 0.16, x + s * 0.8, h + 3.35 - i * 0.16, q); }
+    if (m && rng() < 0.6) { k.b(0x2e302e, 0.09, h - 0.2, 0.09, o(0.07), h / 2, z - 0.4); for (let y = 1.2; y < h; y += 2.4) k.b(0x222422, 0.13, 0.06, 0.13, o(0.07), y, z - 0.4); } // a drain pipe
     z -= w;
   }
 }

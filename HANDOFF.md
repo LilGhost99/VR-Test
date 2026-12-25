@@ -111,6 +111,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - `src/style/clothes.js` draws every cloth twice as fine (`cloth()`, half units allowed in `rect`), with `crease()` / `veil()` instead of random patches; trousers, belt line, collar, tie and T-shirt letters redone. ev/mirror.js packs them at half size (`userData.fine`).
    - A bottle stands ACROSS the fist (neck towards the thumb), forearm up; he takes a swig now and then. `reachTo()` in acting.js moves the hand along a path: blending two arm turns flips when they are half a circle apart.
 
+25. [DONE, untested on a real phone / headset] The arrival again (test: `tools/arrival.py`): `src/facades.js` draws six kinds of house front and the hotel's own walls on one 1024 x 512 sheet (half transparent = shines by itself); `street.js block()` stacks them floor by floor and paints cornices, balconies, awnings and tanks in front. Skipping is by KEEPING PRESSED for 1.1 s (`arrival.press(id)` / `release(id)`; finger, mouse, Space/Enter/Esc, trigger or pinch), a tap only shows how; a finger that wanders is looking round. Spanish of the taxi, the notice and the desk rewritten, with accents (the 5x7 font has them now). The taped note on the lift's right wall is gone (he did not like it).
+
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
 ## The game: "DON'T LET IT IN"
