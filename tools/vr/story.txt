@@ -1,0 +1,11 @@
+const A=DBG.arrival;DBG.menu.hide();window.RUNF=(n,s)=>{A.stop();A.play(()=>{},[n]);for(let i=0;i<s*60;i++){A.update(1/60);DBG.camera.updateMatrixWorld()}};RUNF('night1',4);return A.shot
+---
+RUNF('night5',13)
+---
+RUNF('endHome',28)
+---
+DBG.arrival.stop();DBG.menu.hide();const g=DBG.game,L=g.last;g.rehearse();const U=(n,f)=>{for(let i=0;i<n&&!(f&&f());i++){DBG.camera.updateMatrixWorld();g.update(1/60)}};window.U=U;U(3000,()=>L.stage==='asks');return [g.state,L.stage]
+---
+const g=DBG.game,L=g.last;g.pressClose();U(300,()=>L.stage==='jam');U(20);return [L.stage,L.z]
+---
+const g=DBG.game,L=g.last;for(let i=0;i<3;i++){g.pressClose();U(12)}U(130);return [L.stage,g.doorT]

@@ -172,7 +172,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
         : [['walk', 'WASD', T('WALK', 'CAMINAR')], ['eye', 'MOUSE', T('LOOK ROUND', 'VOLTEAR')], ['close', T('SPACE', 'ESPACIO'), T('CLOSE', 'CERRAR')], ['tap', T('CLICK', 'CLIC'), T('USE THINGS', 'USAR COSAS')], ['hand', 'Q', T('PUSH', 'EMPUJAR')], ['drum', 'R', T('OPEN THE GUN', 'ABRIR ARMA')], ['torch', 'F', T('FLASHLIGHT', 'LINTERNA')], ['drag', 'E', T('DRAG A BODY', 'SACAR CUERPO')]];
       N.forEach(([p, a, b], i) => put(note(p, a, b, 80), (i % 4 - 1.5) * 0.278, i < 4 ? 0.055 : -0.125));
     }
-    addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4, x: -0.335 }); addButton('WATCH THE ARRIVAL', -0.395, act('arrival'), { w: 0.62, x: 0.225 });
+    addButton('BACK', -0.395, () => nav(() => render('title')), { w: 0.4, x: -0.335 }); addButton('WATCH THE STORY', -0.395, act('arrival'), { w: 0.62, x: 0.225 });
   }
 
   let from = 'title';
@@ -285,7 +285,7 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     if (!won) L.push({ t: `${tr('FLOOR', 'PISO')} ${data.floor ?? '?'}: ${word(data.name || 'It')}`, left: true, wrap: true }, { gap: 3 }, { box: [word(data.why || 'WHAT GAVE IT AWAY'), word(data.hint || 'It was not human.')] });
     if (r) { L.push({ t: `${r.points} ${tr('POINTS', 'PUNTOS')}`, k: 2, left: true }); const n = c ? (r.points > c ? [tr(`YOU BEAT YOUR FRIEND (${c})`, `LE GANASTE A TU AMIGO (${c})`), RED] : [tr(`YOUR FRIEND STILL WINS WITH ${c}`, `TU AMIGO TE SIGUE GANANDO CON ${c}`)]) : r.record ? [tr('NEW RECORD', 'NUEVO RÉCORD'), RED] : r.best ? [tr(`BEST ${r.best}, STREAK X${r.top}`, `RÉCORD ${r.best}, RACHA X${r.top}`)] : null; if (n) L.push({ t: n[0], color: n[1], left: true }); L.push({ gap: 3 }); }
     const two = (a, x, b, y) => L.push({ row: [`${a} ${x || 0}`, `${b} ${y || 0}`] }), gone = (s.leftBehind || 0) + (s.lost || 0) + (s.kicked || 0); two(tr('SAVED', 'SALVADOS'), s.saved, tr('MONSTERS', 'MONSTRUOS'), s.blocked); two(tr('LOST', 'PERDIDOS'), gone, tr('IMPOSTORS', 'IMPOSTORES'), s.impostors);
-    if (p && p.total) L.push({ rule: true }, { row: [`${tr('PAY', 'PAGA')} $${p.total}`, data.owed ? tr('IT WAITS OUTSIDE', 'TE ESPERA AFUERA') : `${tr('YOU HAVE', 'TIENES')} $${data.cash ?? 0}`], color: '#4a2f12' });
+    if (p && p.total) L.push({ rule: true }, { row: [`${tr('PAY', 'PAGA')} $${p.total}`, `${tr('YOU HAVE', 'TIENES')} $${data.cash ?? 0}`], color: '#4a2f12' });
     if (ending) L.push({ gap: 2 }, { t: ending, color: '#6a5836' });
     return paper(L, 320, { mark: r && r.grade && r.grade !== '-' ? { t: r.grade, x: -34, y: won ? 0.32 : 0.6 } : !won ? { t: tr('FIRED', 'BAJA'), x: -44, y: 0.72, word: true } : null });
   }
@@ -305,11 +305,9 @@ export function createMenu({ scene, camera, audio, renderer } = {}) {
     const s = data.stats || {}, left = s.leftBehind ?? 0, text = !left && !s.lost ? tr('Nobody was left behind. The night air has never felt so good.', 'No dejaste a nadie atrás.') : left >= 3 ? tr('You can still hear them knocking. Was it worth it?', 'Todavía los oyes tocar. ¿Valió la pena?') : tr('You made it. Not everyone did.', 'Tú saliste. No todos pudieron.');
     if (dom) dom.result(data, true, { text }); else put(report(true, text), 0, 0.115);
     const y1 = dom ? -0.165 : -0.225, y2 = dom ? -0.32 : -0.38;
-    if (data.finale) { addButton('WALK OUT', y1, act('explore'), { w: 0.72, h: 0.14, sub: 'THE SEVEN NIGHTS ARE OVER' }); share(-0.25); if (!data.forced) addButton('NEXT NIGHT', y2, act('nextnight'), { w: 0.6 }); return; }
-    if (data.owed) { addButton('GET YOUR PAY', y1, act('explore'), { w: 0.72, h: 0.14, sub: 'IN THE COURTYARD' }); share(-0.25); return; }
     addButton('NEXT NIGHT', y1, act('nextnight'), { w: 0.8, h: 0.14, sub: `NIGHT ${(data.night || 1) + 1}` });
     share(-0.25);
-    addButton('WALK OUTSIDE', y2, act('explore'), { w: 0.52, x: -0.275 });
+    addButton('MAIN MENU', y2, act('title'), { w: 0.52, x: -0.275 });
     addButton('RECORDS', y2, toRecords('win'), { w: 0.52, x: 0.275 });
   }
 

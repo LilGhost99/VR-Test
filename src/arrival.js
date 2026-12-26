@@ -14,17 +14,18 @@ import { MANAGER } from './hub.js';
 import { pixelText } from './cabin/panel.js';
 import { audio } from './audio.js';
 import { tr, TOUCH } from './platform.js';
+import { createFilms } from './films.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 const SEEN = 'dlii-arrived', FADE = 0.7;
 
 /** view(x, y | null, z, yaw, pitch): puts the eyes there (y null: standing, whatever their height). world(on): the elevator and its halls. dark(k): 0..1 black. */
-export function createArrival({ scene, camera, lights, fog, view, world, dark, menu, tilt, inVR }) {
+export function createArrival({ scene, camera, lights, fog, view, slide, world, dark, menu, tilt, inVR }) {
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   // ---- what is said
   const TW = 226, TH = 34, tex = canvasTex(TW, TH, () => {}), plate = new THREE.Mesh(new THREE.PlaneGeometry(1.695, 0.255), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false })); plate.renderOrder = 1500; plate.visible = false; scene.add(plate); let sayT = 0;
   // (on a flat screen the words are real text at the foot of the page: the picture is too coarse for small letters)
-  const sub = document.createElement('div'); sub.id = 'arrival-sub'; sub.style.cssText = 'position:fixed;left:50%;bottom:max(26px,6vh);transform:translateX(-50%);z-index:30;display:none;pointer-events:none;text-align:center;white-space:pre-line;font:600 clamp(17px,3.1vh,28px)/1.35 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;padding:8px 18px;background:rgba(6,6,5,.72);text-shadow:0 2px 3px #000'; document.body.appendChild(sub);
+  const sub = document.createElement('div'); sub.id = 'arrival-sub'; sub.style.cssText = 'position:fixed;left:50%;bottom:max(26px,6vh);transform:translateX(-50%);z-index:30;display:none;pointer-events:none;text-align:center;white-space:pre-line;width:max-content;max-width:92vw;box-sizing:border-box;font:600 clamp(17px,3.1vh,28px)/1.35 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;padding:8px 18px;background:rgba(6,6,5,.72);text-shadow:0 2px 3px #000'; document.body.appendChild(sub);
   const hush = () => { plate.visible = false; sub.style.display = 'none'; };
   const eye = new THREE.Vector3(), dir = new THREE.Vector3();
   function say(a, b = '', secs = 3.4, color = '#e8dcb4') {
@@ -116,24 +117,7 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
           const look = t % 5.5 > 5 && t < 14 ? 0 : 1; eyes.material.color.setScalar(0.55 + 0.45 * look); lights[0].intensity = 0.55 + 0.7 * Math.max(0, Math.sin(s * 0.45)) ** 3;
         } };
     },
-    // ------------------------------------------------------------------------------------------ the three endings (story.js) and their title
-    /** You signed: you are the one behind the desk now, and somebody comes in through the door. */
-    endDesk() {
-      const S = SHOTS.lobby(); S.man.root.visible = false; view(1.25, null, -1.72, Math.PI - 0.25, 0); const h = makeHumanoid({ seed: 4242, female: false, height: 0.98, width: 0.97, skin: 0xb07c56, hair: 0x2a1c14, hairStyle: 'messy', top: 'dress-shirt', shirt: 0x8c8a7a, tie: false, print: 'none', jacket: 0x4a4636, jacketStyle: 'plain', pants: 0x2c2a26, faceOpts: { age: 0.1, tired: true } }), o = h.root; o.visible = false; root.add(o); lamp3(1, 0, 2.6, 3.4, 0xffb060, 1.3); let step = 0;
-      return { dur: 21, cues: [[1.2, () => say(tr('A permanent position', 'Puesto de planta'), tr('Nobody retires from here', 'Aquí nadie se jubila'), 3.6)], [6.2, () => say(tr('You are late', 'Llega tarde'))], [10.2, () => say(tr('Seven nights', 'Siete noches'), tr('Not one less', 'Ni una menos'), 3.4)], [14.4, () => say(tr('Outside they cross out a name', 'Afuera están tachando un nombre'), tr('It was yours', 'Era el tuyo'), 4.2)]],
-        update(t, dt) {
-          const off = (t > 5 && t < 5.5) || (t > 9 && t < 9.45); dark(off ? 1 : 0); const n = t > 9.2 ? 2 : t > 5.2 ? 1 : 0; if (n !== step) { step = n; audio.lightPop(); o.visible = true; o.position.set(n > 1 ? 0.75 : 0.1, 0, n > 1 ? 0.75 : 4.0); o.rotation.y = Math.PI + (n > 1 ? -0.2 : -0.18); if (n > 1) lamp3(1, 0.6, 2.4, 1.2, 0xffb060, 1.3); }
-          if (o.visible) { idlePose(h, t); h.head.rotation.y = Math.sin(t * 0.7) * 0.25 * (step < 2 ? 1 : 0.2); } const s = Math.floor(t); if (s !== this.s) { this.s = s; at([1.35, 3.3, -2.5], 1.6, (g, m) => audio._noise(g, m, 0.03, { type: 'bandpass', f: 2600, q: 5, a: 0.001, vol: 0.8 }), 1); }
-        } };
-    },
-    /** You took the taxi alone: it knows only one way. */
-    endSame() { return SHOTS.taxi({ cues: [[0.8, () => say(tr('Seven nights', 'Siete noches'), tr('You can go home now', 'Ya te puedes ir a tu casa'), 3.6, '#ffc46a')], [5.2, () => say(tr('Home? Of course', '¿A su casa? Claro que sí'))], [9.4, () => say(tr('And where is that?', '¿Y por dónde queda?'), '', 3.2)], [13.2, () => say(tr('Do not worry', 'No se apure'), tr('Nobody ever remembers', 'A todos se les olvida'), 3.4)], [17.2, () => say(tr('To the Umbral, then', 'Al Umbral, entonces'), '', 3)]] }); },
-    /** You called him by his name: it is getting light and there are two of you in the back. */
-    endDawn() {
-      const h = makeHumanoid({ ...outfitOf({ body: 0, skin: 1, face: 0, hair: 1, dye: 5, beard: 1, glasses: 0, hat: 0, mask: 0, suit: 3, gloves: 0 }), seed: 1957 }), S = SHOTS.taxi({ dawn: true, cues: [[0.8, () => say(tr('Two passengers', 'Dos pasajeros'), tr('That is a first', 'Eso sí que nunca'), 3.6)], [5.2, () => say(tr('My name is Tomas', 'Me llamo Tomás'), tr('I was starting to forget', 'Ya se me estaba olvidando'), 3.8, '#ffc46a')], [10, () => say(tr('Where to?', '¿A dónde los llevo?'))], [13.6, () => say(tr('Where there is sun', 'A donde haya sol'), '', 3.2, '#ffc46a')], [17.4, () => say(tr('Behind you, there is no hotel', 'Atrás ya no hay ningún hotel'), '', 3.2)]],
-        each: (t) => { idlePose(h, t); for (const l of [h.legL, h.legR]) { l.hip.rotation.x = -1.45; l.knee.rotation.x = 1.3; } h.head.rotation.y = -0.85 * (smooth(4.6, 5.4, t) - smooth(8.8, 9.6, t)) - 0.9 * smooth(16.6, 17.6, t); } });
-      view(0.36, 1.16, 0.62, 0.3, 0); h.root.position.set(-0.36, -0.5, 0.26); h.root.rotation.y = Math.PI; root.add(h.root); lamp3(1, 0.1, 1.35, -0.5, 0xffc890, 1.5); return S;
-    },
+    // ------------------------------------------------------------------------------------------ the title of an ending (the films themselves: films.js)
     card() { air(0x000000, 0.03); view(0, null, 0, 0, 0); return { dur: 8, cues: [[0.6, () => { const [a, b, c] = A.card || ['', '', '']; say(`${a}\n${b}`, c, 6.6, '#e8dcb4'); }]], update() {} }; },
     // ------------------------------------------------------------------------------------------ the front of the hotel
     hotel() {
@@ -166,10 +150,10 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
       const taxi = new THREE.Group(), tk = new Paint(lamps([[3.5, 3.6, -1, 0xffc080, 3.4, 2], [-5, 3.4, 0, 0xffb060, 1.5, 2]], 0x23262f)); vocho(tk, 0, 0, 0, { lights: true }); solid(tk, taxi); beams(taxi, 7, 0.035); taxi.rotation.y = -Math.PI / 2; taxi.position.set(0.7, 0, 7.6); root.add(taxi);
       const puffs = Array.from({ length: 34 }, (_, i) => [-13 + i * 0.8, 0.3 + r() * 1.5, 1.2 + r() * 7.5, 0x75685a, 0.7 + r() * 0.5]), mist = cloud(puffs, 5.5, { opacity: 0.3, tex: puffTex() }); cloud([[0, 3.1, 1.3, 0xffb050, 0.5], [3.1, 16.2, 1, 0xff3a30, 0.5], [3.1, 11.6, 1, 0xff3a30, 0.5], [-7.5, 5.2, 5, 0xffa040, 0.6]], 7, { add: true, tex: roundTex() });
       const fall = rain(900, [-13, 13, 0.4, 23, 11], 10), hiss = wet(0.8); lamp3(0, 0, 3, 2, 0xffb860, 3); let two = false, creak = false;
-      return { dur: 21, cues: [[1.6, () => say(tr('Seven nights of work', 'Siete noches de trabajo'), tr('Paid like seven months', 'y te pagan como siete meses'), 4)], [6.4, () => say(tr('Nobody said why', 'Nadie te dijo por qué'), '', 3)], [12.6, () => say(tr('The ones who came before you', 'Los que vinieron antes que tú'), tr('Every name is crossed out', 'Todos los nombres están tachados'), 3.6)]],
+      const weather = (t, dt) => { const p = mist.geometry.attributes.position; puffs.forEach((q, i) => p.setXYZ(i, ((q[0] + t * 0.35 + 13) % 27) - 13, q[1], q[2])); p.needsUpdate = true; town(t); if (dt > 0) { fall(dt); hiss(dt); } };
+      return { taxi, leaf, down, neon: [neon, neon2, name], weather, rain: root.children.find((n) => n.isLineSegments), dur: 21, cues: [[1.6, () => say(tr('Seven nights of work', 'Siete noches de trabajo'), tr('Paid like seven months', 'y te pagan como siete meses'), 4)], [6.4, () => say(tr('Nobody said why', 'Nadie te dijo por qué'), '', 3)], [12.6, () => say(tr('The ones who came before you', 'Los que vinieron antes que tú'), tr('Every name is crossed out', 'Todos los nombres están tachados'), 3.6)]],
         update(t, dt) {
-          { const p = mist.geometry.attributes.position; puffs.forEach((q, i) => p.setXYZ(i, ((q[0] + t * 0.35 + 13) % 27) - 13, q[1], q[2])); p.needsUpdate = true; }
-          town(t); fall(dt); hiss(dt); tilt(-0.03 + 0.5 * (smooth(3.9, 5.8, t) - smooth(8.4, 10, t))); taxi.position.x = 0.7 + smooth(2.3, 7.4, t) ** 2 * 26; taxi.position.y = Math.sin(t * 47) * 0.003; taxi.visible = t < 7.5; if (t > 2.3 && !this.off) { this.off = true; at([5, 0.5, 8], 1.4, (o, n) => { for (let i = 0; i < 40; i++) audio._noise(o, n + i * 0.09, 0.06, { type: 'lowpass', f: 220 + i * 5, a: 0.004, vol: 0.6 * (1 - i / 44) }); }); }
+          weather(t, dt); tilt(-0.03 + 0.5 * (smooth(3.9, 5.8, t) - smooth(8.4, 10, t))); taxi.position.x = 0.7 + smooth(2.3, 7.4, t) ** 2 * 26; taxi.position.y = Math.sin(t * 47) * 0.003; taxi.visible = t < 7.5; if (t > 2.3 && !this.off) { this.off = true; at([5, 0.5, 8], 1.4, (o, n) => { for (let i = 0; i < 40; i++) audio._noise(o, n + i * 0.09, 0.06, { type: 'lowpass', f: 220 + i * 5, a: 0.004, vol: 0.6 * (1 - i / 44) }); }); }
           const u = clamp((t - 3.4) / 6.6), fl = Math.floor((1 - u) * 16); down.position.y = 19.2 + fl * 2.125; down.visible = t > 3.4 && t < 10 && Math.sin(t * 40) > -0.85; const a = Math.sin(t * 31) * Math.sin(t * 7.7) > 0.45 ? 0.25 : 1; neon.material.color.setScalar(a); neon2.material.color.setScalar(t % 3.1 < 0.12 ? 0.2 : 1);
           if (t > 10.2 && !two) { two = true; } const cut = t > 10.4 && t < 11.6; if (cut) { dark(smooth(10.4, 10.9, t) - smooth(11.1, 11.6, t)); if (t > 11 && !this.near) { this.near = true; view(-0.35, null, 3.1, 0.1, 0); } }
           const o = smooth(16, 19.5, t); for (let i = 0; i < 2; i++) leaf[i].rotation.y = (i ? 1 : -1) * -1.25 * o; if (t > 16 && !creak) { creak = true; at([0, 1.4, 0], 2, (g, n) => { for (let i = 0; i < 60; i++) { const f = 240 + 120 * Math.sin(i * 0.09); audio._tone(g, n + i * 0.055, 0.04, { type: 'sawtooth', f, f2: f * 0.8, a: 0.004, vol: 0.12 }); } }); }
@@ -191,9 +175,10 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
       const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), flat({ map: canvasTex(24, 12, () => {}) })), num = (n) => { const g = dial.material.map.image.getContext('2d'); g.fillStyle = '#120a04'; g.fillRect(0, 0, 24, 12); pixelText(g, String(n), 12, 3, '#ff9a2c', { align: 'center' }); dial.material.map.needsUpdate = true; }; dial.position.set(-1.6, 3.05, -5.8); root.add(dial); num(20); let shown = 20;
       const h = makeHumanoid(MANAGER); h.face.frozen = true; h.root.position.set(1.25, 0, -1.62); h.root.rotation.y = -0.32; root.add(h.root);
       lamp3(0, 1.5, 1.35, -0.75, 0xffc070, 1.5); lamp3(1, -1.6, 2.6, -4.6, 0xffb060, 1.6); let tick = 0, gone = false, snap = false;
-      return { man: h, dur: 25, cues: [[1.2, () => say(tr('You must be the new one', 'Usted es el nuevo, ¿verdad?'), tr('You are late', 'Llega tarde'), 3.4)], [5, () => say(tr('You will run the elevator', 'Va a manejar el elevador'), tr('Seven nights, not one less', 'Siete noches, ni una menos'), 3.6)], [9.4, () => say(tr('Take the guests up', 'Suba a los huéspedes'), tr('Only the guests', 'Nada más a los huéspedes'), 3.8)], [13.8, () => say(tr('Some will only look like people', 'Algunos nada más parecen gente'), tr('Close the doors on those', 'A esos, ciérreles la puerta'), 4.2)]],
+      const clock = (dt) => { tick -= dt; if (tick < 0) { tick = 1; at([1.35, 3.3, -5.9], 1.6, (o, n) => audio._noise(o, n, 0.03, { type: 'bandpass', f: 2600, q: 5, a: 0.001, vol: 0.8 }), 1); at([0, 3, 0], 0.4, (o, n) => audio._noise(o, n, 1.3, { type: 'bandpass', f: 420, q: 0.8, a: 0.5, vol: 0.12 }), 2); } };
+      return { man: h, doors, num, clock, dur: 25, cues: [[1.2, () => say(tr('You must be the new one', 'Usted es el nuevo, ¿verdad?'), tr('You are late', 'Llega tarde'), 3.4)], [5, () => say(tr('You will run the elevator', 'Va a manejar el elevador'), tr('Seven nights, not one less', 'Siete noches, ni una menos'), 3.6)], [9.4, () => say(tr('Take the guests up', 'Suba a los huéspedes'), tr('Only the guests', 'Nada más a los huéspedes'), 3.8)], [13.8, () => say(tr('Some will only look like people', 'Algunos nada más parecen gente'), tr('Close the doors on those', 'A esos, ciérreles la puerta'), 4.2)]],
         update(t, dt) {
-          tick -= dt; if (tick < 0) { tick = 1; at([1.35, 3.3, -5.9], 1.6, (o, n) => audio._noise(o, n, 0.03, { type: 'bandpass', f: 2600, q: 5, a: 0.001, vol: 0.8 }), 1); at([0, 3, 0], 0.4, (o, n) => audio._noise(o, n, 1.3, { type: 'bandpass', f: 420, q: 0.8, a: 0.5, vol: 0.12 }), 2); }
+          clock(dt);
           const n = t < 14 ? Math.max(1, 20 - Math.floor(t * 1.4)) : 1; if (n !== shown) { shown = n; num(n); if (n === 1) audio.ding(); }
           idlePose(h, t); camera.getWorldPosition(eye); const o = h.root; h.armL.shoulder.rotation.set(-0.35, 0, -0.1); h.armR.shoulder.rotation.set(-0.35, 0, 0.1); h.armL.elbow.rotation.x = h.armR.elbow.rotation.x = -0.75;
           // the light goes; he is on this side of the desk; the light goes; nobody
@@ -219,6 +204,8 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
       } };
     },
   };
+
+  Object.assign(SHOTS, createFilms({ root, SHOTS, say, view, slide, dark, lamp3, lights, air, at, solid, clear, avenue, inVR }));
 
   // ---- keep pressing to skip: a small line in the corner, which fills up
   const HOLD = 1.1, grip = new Set(); let held = 0, hintT = 0, drawn = -1;
@@ -248,7 +235,7 @@ export function createArrival({ scene, camera, lights, fog, view, world, dark, m
     /** Not seen yet on this device. */
     get due() { try { return !localStorage.getItem(SEEN); } catch (e) { return false; } },
     /** shots: which ones, in order. */
-    play(then, shots = ['taxi', 'hotel', 'lobby', 'mirror']) { if (A.active) return; A.active = true; done = then; order = shots.slice(); world(false); root.visible = true; held = 0; grip.clear(); hintT = shots.length > 1 ? 7 : 0; try { if (shots.includes('taxi')) localStorage.setItem(SEEN, '1'); } catch (e) { /* storage unavailable */ } next(); },
+    play(then, shots = ['taxi', 'hotel', 'lobby', 'mirror', 'board']) { if (A.active) return; A.active = true; done = then; order = shots.slice(); world(false); root.visible = true; held = 0; grip.clear(); hintT = shots[0] === 'mirror' ? 0 : 7; try { if (shots.includes('taxi')) localStorage.setItem(SEEN, '1'); } catch (e) { /* storage unavailable */ } next(); },
     /** The page in front of the mirror is finished. */
     ready() { if (name === 'mirror' && !leaving) { leaving = 0.001; menu(false); inMenu = false; } },
     /** Something is being kept down (id: a finger, the mouse, a key, a hand), or let go of. One second of it skips to the mirror; a tap only says so. */

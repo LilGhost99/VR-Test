@@ -327,7 +327,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     clampDoor(t) { return door.jam != null ? door.jam : t; },
     /** A line of help in front of the eyes for a few seconds, when nothing else is going on. */
     tip(text, s = 3.5, voice = false) { if (cur || (!voice && mute())) return false; ahead(text, voice); tipT = s; return true; },
-    get tipping() { return tipT > 0; },
+    get tipping() { return tipT > 0; }, hushTip() { if (tipT > 0) { tipT = 0; hush(); } },
     /** First thing in a frame: poses laid over people come off again. */
     update(dt) {
       hangChain(dt); for (const k in OWN) if (KINDS[k].frame) KINDS[k].frame(dt);

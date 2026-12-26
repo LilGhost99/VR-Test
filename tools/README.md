@@ -85,7 +85,7 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 
 - `reset.py`: SETTINGS > START FROM ZERO (asks once, wipes the `dlii-` keys, reloads; PLAY shows the arrival again).
 - `hub.py`: the courtyard as the first screen: clock, mirror, walking into the elevator, quick button, menu, hints, happenings, phones, and the page as a player opens it.
-- `story.py`: notes, the telephone, the finale after night 7, the three endings, DEV > ENDINGS, notes on phones.
+- `story.py`: a film after each of the first six nights, the last door of night 7, both endings, DEV > ENDINGS, WATCH THE STORY, what is kept, memory, every line on phones. Pictures: `vrtour.py out.png story`.
 - `talk.py`: conversations with the passengers (asking, answering on every device, silence, interruptions, consequences).
 - `vrtour.py`: pictures and a seven-night soak inside an emulated headset session.
 - `regulars.py`: people who come back from other nights, and that no page or sign is left in English on a Spanish PC / headset.
