@@ -232,6 +232,8 @@ export function buildPistol() {
       if (!open) return false; const k = nextFree(); if (k < 0) return false;
       ch[k] = 'live'; slide = k; slideT = 0; dirty = true; return true;
     },
+    /** Six live ones, shut or open (the basement: nobody has time to load down there). */
+    refill() { ch.fill('live'); dirty = true; },
     /** Pull the trigger: the cylinder turns one chamber, the hammer falls. 'live' = it went off, 'empty' = a dry click. */
     fire() {
       if (open) return null;

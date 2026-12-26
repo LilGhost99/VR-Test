@@ -135,6 +135,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
 33. [DONE, untested on a real phone / headset] One new thing per night (src/progress.js: fresh / old / odd): 1 intro, 2 gun, 3 power cuts, 4 roof, 5 wires, 6 crank, 7 cable + basement. Everything else only as a surprise, one per night at most, from night 4.
 34. [DONE, untested on a real phone / headset] Night 6, `src/ev/crank.js`: the motor dies, a plate FLUSH with the back wall springs open and you wind the lift down; red lamp = fingers in the vent, do not turn. Josh: no pillar, nothing that sticks into the cabin; he likes the room there is.
 35. [DONE, untested on a real phone / headset] Night 7 ends in `src/basement.js` (game.below): past the lobby, out to the motor, three pulls, run back (they move only when the lamps are off), CLOSE. Dying there starts again from there. To try it: DEV, night 7, COURTYARD NEXT.
+36. [DONE, untested on a real phone / headset] The basement is longer (a rolling grille at z -6, washing on lines, then the old machine room 10 m further). On the way back: one or two of four screamers at random (JUMPS), nobody bunches up any more (WAYS: gait, distance, side; march()), and the padlock of the grille has to be shot once you are past it (GATE, release(), gateway()): it holds them for 9 s, then they lift it. The doors do not shut before that. Rounds do not run out down there.
+37. [DONE, untested on a real phone / headset] Running, wherever you walk outside the cabin: a button over the stick (one tap on / off), Shift on PC, the left stick pressed in while walking in VR (main.js: runs()).
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

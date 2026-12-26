@@ -253,7 +253,7 @@ function mobileState() {
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
   mobile.update({ hub: !busy && game.outside ? (game.owed ? -1 : game.corridor.hub.sel) : 0, menu: busy || !!game.boarding, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
-    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', jamK: events.jamK, work: !!events.lean, ask: crew.asking, mult: game.score.mult, es: tr(0, 1) });
+    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', jamK: events.jamK, work: !!events.lean, ask: crew.asking, walks: game.exploring || game.below.walk, mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
 const keys = new Set();
@@ -1503,6 +1503,7 @@ const game = {
     // the cabin lights flare for a frame (no extra light: the existing one is just pushed)
     if (this.state !== 'descending') { this.cabin(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') this.cabin(1); }, 60); }
     this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
+    if (this.below.active) { const hit = this.below.shoot(ray); if (hit) { if (hit === 'gate') audio.ricochet(ray.ray.origin); return hit; } }
     if (events.shoot(ray)) { gore.spurt(events.KINDS.roof.head(new THREE.Vector3()), new THREE.Vector3(0, -1, 0)); return 'roof'; }
     return this.tryKick(ray);
   },
@@ -2116,10 +2117,10 @@ events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
 const contact = createContact({ game, glass: elev.glass, camera, haptics }); game.contact = contact;
 const shift = createShift({ game, camera, events, haptics }), dud = createDud({ game, events, shift, camera, haptics, elev }); dud.on = !DEBUG; const disguise = createDisguise({ game, shift }); disguise.on = !DEBUG; dud.blink = (k) => disguise.blink(k); disguise.before = (v) => { dud.before(); contact.undo(v); }; // (tests turn it on: tools/dud.py) CLOSE failing, and the hall that turns
 const regulars = createRegulars({ humans: HUMANS }); regulars.on = !DEBUG; game.regulars = regulars; // who rode with you before (tests turn it on)
-game.below = { active: false, walk: false, drop() {}, select() {}, grab() {} };
+game.below = { active: false, walk: false, drop() {}, select() {}, grab() {}, shoot() { return null; } };
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
 game.crewApi = crew;
-game.below = createBelow({ game, elev, camera, scene, haptics, events, crew, flash, mirror: () => events.KINDS.mirror, speed: () => (menu.settings.moveSpeed || 1.2) / 1.2, place() { yaw = pitch = 0; player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); } });
+game.below = createBelow({ game, elev, camera, scene, haptics, events, crew, flash, mirror: () => events.KINDS.mirror, gear, gun, inVR: () => renderer.xr.isPresenting, speed: () => (menu.settings.moveSpeed || 1.2) / 1.2, place() { yaw = pitch = 0; player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); } });
 game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
 game.helpPush = () => crew.push(); game.busyHelping = (p) => crew.helping(p);
 game.eventsOn = !DEBUG; // tests play without them unless they ask
@@ -2264,12 +2265,15 @@ function clampPlayer() {
   const dz = Math.max(CAB_LIMIT.zMin, Math.min(CAB_LIMIT.zMax, headW.z)) - headW.z;
   player.position.x += dx; player.position.z += dz;
 }
+/** Running, outside the cabin only: the button over the stick (phone), Shift (PC), the left stick pressed in while you walk (VR). */
+let runK = 0, vrRun = false;
+function runs(dt) { const on = game.exploring && !game.paused && (keys.has('ShiftLeft') || keys.has('ShiftRight') || vrRun || !!(mobile && mobile.run)); runK += ((on ? 1 : 0) - runK) * Math.min(1, dt * 6); }
 function movePlayer(ax, ay, dt) { // ax/ay: -1..1 stick (y forward = -1)
   if (Math.abs(ax) < 0.15 && Math.abs(ay) < 0.15) return;
   camera.getWorldQuaternion(_fq);
   const fwd = _mvF.set(0, 0, -1).applyQuaternion(_fq); fwd.y = 0; fwd.normalize();
   const right = _mvR.set(-fwd.z, 0, fwd.x);
-  const sp = (menu.settings.moveSpeed || 1.2) * dt * (game.exploring ? 1.6 : 1); // (the courtyard: nobody wants to cross it slowly)
+  const sp = (menu.settings.moveSpeed || 1.2) * dt * (game.exploring ? 1.6 * (1 + 0.45 * runK) : 1); // (the courtyard: nobody wants to cross it slowly; runK: running)
   player.position.addScaledVector(fwd, -ay * sp).addScaledVector(right, ax * sp);
 }
 function turnPlayer(angle) { // rotate the dolly around the head so the view pivots in place
@@ -2281,7 +2285,7 @@ function turnPlayer(angle) { // rotate the dolly around the head so the view piv
 const _palm = new THREE.Vector3(), _gq = new THREE.Quaternion();
 function updateInput(dt) {
   let hover = false;
-  pokeCooldown -= dt;
+  pokeCooldown -= dt; runs(dt);
   gear.show(!menu.visible && !game.paused && !['intro', 'hub', 'gameover'].includes(game.state)); steal.show(!menu.visible && !game.paused);
   const torchShown = flash.enabled && !menu.visible && !game.paused && !['intro', 'hub', 'gameover', 'jumpscare'].includes(game.state);
   if (renderer.xr.isPresenting) {
@@ -2293,7 +2297,7 @@ function updateInput(dt) {
       const src = c.userData.input, gp = src && src.gamepad;
       if (gp && !menu.visible && game.state !== 'jumpscare') {
         const ax = gp.axes[2] || 0, ay = gp.axes[3] || 0;
-        if (src.handedness === 'left') movePlayer(ax, ay, dt);
+        if (src.handedness === 'left') { const walks = Math.hypot(ax, ay) > 0.4; if (!walks) vrRun = false; else if (game.exploring && gp.buttons[3] && gp.buttons[3].pressed) vrRun = true; movePlayer(ax, ay, dt); }
         else if (menu.settings.snapTurn !== false) {
           if (Math.abs(ax) > 0.7 && snapReady) { snapReady = false; turnPlayer(ax > 0 ? -Math.PI / 4 : Math.PI / 4); }
           if (Math.abs(ax) < 0.3) snapReady = true;
@@ -2302,7 +2306,7 @@ function updateInput(dt) {
       if (gp && gp.buttons[5] && gp.buttons[5].pressed) pauseBtn = true; // B or Y button
       if (gp && gp.buttons[4] && gp.buttons[4].pressed && (src.handedness === 'left' || !leftHand)) torchBtn = true; // X: flashlight (A if there is no left controller)
       if (gp && gp.buttons[4] && gp.buttons[4].pressed && src.handedness === 'right') cylBtn = true; // A: the revolver's cylinder
-      if (gp && gp.buttons[3] && gp.buttons[3].pressed) stick += src.handedness; // stick click: holster / chest clip
+      if (gp && gp.buttons[3] && gp.buttons[3].pressed && !(vrRun && src.handedness === 'left')) stick += src.handedness; // stick click: holster / chest clip
       if (gp && gp.buttons[1]) c.userData.squeeze = gp.buttons[1].value > 0.5 || (c.userData.squeeze && gp.buttons[1].value > 0.3);
       rayFrom(c);
       if (menu.visible) {
