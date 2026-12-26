@@ -18,7 +18,8 @@ import { createArrival } from './arrival.js';
 import { DESPAIR } from './ev/despair.js';
 import { createMenu } from './menu.js';
 import { makeTextPanel } from './ui.js';
-import { walkCycle, idlePose } from './humanoid.js';
+import { walkCycle, idlePose, cadence, paceFor } from './humanoid.js';
+import { createFright } from './fright.js';
 import { MONSTERS, HUMANS } from './visitors/index.js';
 import { createRegulars } from './regulars.js';
 import { createBelow } from './basement.js';
@@ -468,7 +469,7 @@ const game = {
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     if (this.corridor) this.corridor.group.position.y = 0;
     this.dropShaft(); this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
-    this.autoCloseAt = null; this.paused = false; this.exploring = false; this.boarding = null; hints.hush(); reader.hush(); this.hallWalk = this.lost = false; this.drag = 1;
+    this.autoCloseAt = null; this.paused = false; this.exploring = false; this.boarding = null; hints.hush(); reader.hush(); this.hallWalk = this.lost = false; this.drag = 1; fright.reset();
     elev.group.position.y = 0; elev.group.rotation.z = 0;
     elev.glass.clear(); contact.reset(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
     audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater(); haptics.stop();
@@ -984,7 +985,7 @@ const game = {
       if (v.twin) { /* counted */ } else if (v.def.kind === 'monster' || v.impostor) this.stats.blocked++;
       else if (v.z > -9) this.stats.leftBehind++; // only counts if they got close enough to see you do it
       v.slam = { t: 0, cool: 0.4, hits: 0, freeze: v.z > -3 ? 0.35 + v.rng() * 0.25 : 0.12, startZ: v.z };
-      v.vel = v.moving ? (v.moveSpeed ?? (v.inst.speed ?? 1.1)) : 0; // carries on at the pace it had
+      if (v.def.kind === 'human' || v.inst.mask) fright.refused(); v.vel = v.moving ? (v.moveSpeed ?? (v.inst.speed ?? 1.1)) : 0; // carries on at the pace it had
       this.callPhase(v, 'rejected');
     }
   },
@@ -992,7 +993,7 @@ const game = {
   updateVisitor(dt) {
     const v = this.visitor; if (!v) return;
     const inst = v.inst, o = inst.object;
-    contact.undo(v);
+    contact.undo(v); if (inst.fr) fright.undo(inst);
     if (v.hurt) { if (v.react) undoReact(v.react); if (this.updateHurt(v, dt)) return; }
     if (v.react) {
       undoReact(v.react);
@@ -1004,7 +1005,7 @@ const game = {
     if (v.holdT > 0) v.holdT -= dt; // busy with somebody in the hall (crew.js)
     const speed = v.run || (inst.speed ?? 1.1) * (v.rush || 1) * (v.weak || 1) * (v.phase === 'approach' ? v.pace || 1 : 1); // (v.run, cad, rig: somebody running, ev/two.js)
     if (v.rig) v.rig.undo(); unact(inst);
-    v.moving = false; v.moveSpeed = speed;
+    v.moving = false; v.moveSpeed = speed; if (inst.h && (v.def.kind === 'human' || inst.mask)) inst.h.paceK = v.cad ? 1 : paceFor(v.phase === 'enter' ? v.run || 1 : v.phase === 'rejected' ? Math.abs(v.vel || 0) : speed);
     if (v.phase === 'approach') {
       if ((this.doorT > (v.pace ? 0.35 : 0.5) || v.walks || (!v.pace && v.z > -12)) && !(v.holdT > 0) && !(v.room && v.room.k < 0.6)) {
         v.walks = true; // starts walking once the doors open
@@ -1025,7 +1026,7 @@ const game = {
     if (v.phase === 'rejected') this.updateRejected(v, dt); // moves v.z before the root is placed (no one-frame lag)
     if (!inst.ownsTransform) { o.position.z = v.z; o.position.x = v.x; }
     if (v.moving) {
-      v.walkPhase += dt * Math.max(0.3, Math.abs(v.moveSpeed)) * (v.cad || 5.2); // legs keep up with a rush, slow down for a creep
+      v.walkPhase += dt * Math.max(0.3, Math.abs(v.moveSpeed)) * (v.cad || (v.inst.h && (v.def.kind === 'human' || v.inst.mask) ? cadence(v.inst.h) : 5.2)); // (nobody slides: the step fits the speed) legs keep up with a rush, slow down for a creep
       const stepIdx = Math.floor(v.walkPhase / Math.PI);
       if (stepIdx !== v.lastStep) {
         v.lastStep = stepIdx;
@@ -1037,7 +1038,7 @@ const game = {
     }
     if (v.phase === 'rejected') this.rejectedPose(v, dt);
     try { inst.update && inst.update(dt, this.sInfo(v)); } catch (e) { console.error(e); }
-    actVisitor(v, dt); this.stirAir(v.inst, dt);
+    actVisitor(v, dt); this.stirAir(v.inst, dt); if (inst.fr && inst.h) { inst.fr.lvl = Math.max(0, inst.fr.lvl - dt * (inst.fr.hold > 0 || inst.fr.fresh ? 0 : 0.5)); if (v.phase === 'approach' || v.phase === 'wait') fright.pose(inst, dt, inst.fr.lvl, { inside: false }); }
     if (v.rig) v.rig.pose(dt, v.walkPhase);
     this.keepContinuous(v, dt);
     this.doorCollide(v);
@@ -1314,7 +1315,7 @@ const game = {
       const ang = Math.atan2(target.x - o.position.x, target.z - o.position.z);
       yawRel = angDiff(o.rotation.y, ang);
     }
-    if (f > 0.3 && !p.inst.ownsTransform) { // turn the whole body toward the threat
+    if (f > 0.3 && !p.inst.ownsTransform && fright.face(p) == null) { // turn the whole body toward the threat
       o.rotation.y += Math.max(-dt * 3, Math.min(dt * 3, yawRel * 0.5));
       yawRel *= 0.5;
     }
@@ -1323,21 +1324,8 @@ const game = {
     p.headYaw = before + (Math.max(-neck, Math.min(neck, yawRel)) - before) * Math.min(1, dt * (neck > 2 ? 1.2 : 3));
     if (Math.abs(p.headYaw) > 1.5 && Math.abs(before) <= 1.5) audio.crack(o.position);
     h.head.rotation.y = p.headYaw;
-    if (f > 0.05) {
-      // arms up to protect the face, head pulled back, trembling
-      const k = f;
-      h.armL.shoulder.rotation.x += (-1.25 - h.armL.shoulder.rotation.x) * k;
-      h.armR.shoulder.rotation.x += (-1.25 - h.armR.shoulder.rotation.x) * k;
-      h.armL.elbow.rotation.x += (-1.6 - h.armL.elbow.rotation.x) * k;
-      h.armR.elbow.rotation.x += (-1.6 - h.armR.elbow.rotation.x) * k;
-      h.armL.shoulder.rotation.z = -0.25 * k; h.armR.shoulder.rotation.z = 0.25 * k;
-      h.head.rotation.x = -0.15 * k + Math.sin(p.t * 37) * 0.02 * k;
-      h.torso.rotation.z = Math.sin(p.t * 41) * 0.015 * k;
-      h.torso.rotation.x = 0.12 * k; // hunched
-      if (h.legL && h.legR) { h.legL.knee.rotation.x = 0.25 * k; h.legR.knee.rotation.x = 0.25 * k; h.hips.position.y = 0.95 - 0.04 * k; }
-    } else {
-      h.head.rotation.x = Math.sin(p.t * 0.6) * 0.04; // breathing / looking around
-    }
+    if (!(f > 0.05)) h.head.rotation.x = Math.sin(p.t * 0.6) * 0.04; // breathing / looking around
+    if (!crew.helping(p)) fright.pose(p.inst, dt, f, { fake: p.impostor }); // (both hands on the doors)
   },
 
   passengerLeave(p) { p.state = 'leaving'; try { p.inst.onPhase && p.inst.onPhase('leaving', {}); } catch (e) { /* ignore */ } },
@@ -1346,7 +1334,7 @@ const game = {
     for (const p of this.passengers.slice()) {
       const o = p.inst.object, h = p.inst.h;
       if (p.react) { undoReact(p.react); p.react.lit = this.litOf(p.inst); }
-      crew.undo(p); if (p.rig) p.rig.undo(); unact(p.inst);
+      crew.undo(p); if (p.rig) p.rig.undo(); unact(p.inst); fright.undo(p.inst);
       p.t += dt;
       let tx, tz;
       // ---- fear: ONLY once the door has shut (it must not give the answer away while you're still deciding).
@@ -1357,10 +1345,10 @@ const game = {
       if (this.state === 'jumpscare') want = 1;
       if (this.glareUntil > this.t) want = Math.max(want, 0.8);       // you just shot someone
       else if (this.corpseInside()) want = Math.max(want, 0.5);       // ...and they're still lying there
-      if (p.impostor) want = 0; // tell: nothing frightens it
       const prevFear = p.fear || 0;
+      want = fright.level(p, dt, want); // (what is not a person does the same, a little late: fright.js)
       p.fear = prevFear + (want - prevFear) * Math.min(1, dt * (want > prevFear ? 4 : 0.5));
-      if (prevFear < 0.6 && p.fear >= 0.6 && (!p.gaspT || p.t - p.gaspT > 4)) { p.gaspT = p.t; audio.gasp ? audio.gasp(o.position) : audio.breath(o.position); }
+      if (!p.impostor && prevFear < 0.6 && p.fear >= 0.6 && (!p.gaspT || p.t - p.gaspT > 4)) { p.gaspT = p.t; audio.gasp ? audio.gasp(o.position) : audio.breath(o.position); }
       if (p.state === 'walking') { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
       else if (p.state === 'leaving') {
         // out of the doors, then step aside to the wall and walk off along it (never through whoever is coming)
@@ -1372,24 +1360,26 @@ const game = {
         else { tx = side * 0.85; tz = endZ; }
       }
       else { [tx, tz] = PASSENGER_SPOTS[p.spot]; }
-      const at = p.state === 'standing' ? crew.place(p) : null; if (at) { tx = at[0]; tz = at[1]; }
+      const at = p.state === 'standing' ? crew.place(p) : null; if (at) { tx = at[0]; tz = at[1]; } else if (p.state === 'standing' && !p.caught && !touch.holds(p)) { const a = fright.away(p), f = p.fear > 0.05 && !p.inst.ownsTransform ? p.fear : 0; tx *= 1 + 0.1 * f; tz = Math.max(tz, Math.min(0.74 + GROW, tz + 0.25 * f)); if (a) { tx += a[0]; tz += a[1]; } tz = Math.min(0.76 + GROW, tz); } // (scared: a step towards the wall)
+      const x0 = p.x, z0 = p.z, ry0 = o.rotation.y, wild = !!p.rig || p.run;
       if (p.caught) { tx = p.x; tz = p.z; }
       if (touch.holds(p)) { tx = p.x; tz = p.z; } // pushed about by the player (touch.js walks them back)
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       const canMove = p.state !== 'leaving' || this.doorT > 0.8;
-      if (d > 0.04 && canMove) {
-        const sp = (at ? 0.6 : p.run || 0.9) * dt;
+      const near = p.state === 'standing' && !at && d < 0.4; // a step or two without turning round
+      p.going = p.state !== 'standing' || (at ? d > 0.04 : p.going ? d > 0.02 : d > 0.07);
+      if (p.going && d > 1e-4 && canMove) {
+        const back = !!(at && at[2]), yaw1 = near ? touch.faceYaw(p) ?? steal.faceYaw(p) ?? fright.face(p) ?? crew.face(p) ?? Math.PI : at && at[3] != null ? at[3] : back ? Math.PI : Math.atan2(dx, dz), sp = (near ? 0.4 : at || p.state === 'standing' ? 0.55 : p.run || 0.9) * dt * (wild || near || back || p.inst.ownsTransform ? 1 : Math.max(0.06, Math.cos(angDiff(o.rotation.y, yaw1)) ** 3)); // (first they turn, then they go: nobody walks sideways)
         p.x += (dx / d) * Math.min(sp, d); p.z += (dz / d) * Math.min(sp, d);
         if (!p.inst.ownsTransform) {
-          const targetYaw = at && at[3] != null ? at[3] : at && at[2] ? Math.PI : Math.atan2(dx, dz); // (backs away from the doors without turning)
-          o.rotation.y += angDiff(o.rotation.y, targetYaw) * Math.min(1, dt * 6);
+          o.rotation.y += Math.max(-dt * 7, Math.min(dt * 7, angDiff(o.rotation.y, yaw1) * Math.min(1, dt * 7))); // (backs away from the doors without turning)
         }
-        p.wp += dt * (at ? (at[2] ? -3.2 : 3.4) : (p.run || 0.9) * 5);
+        if (wild || !h) p.wp += dt * (p.run || 0.9) * 5; else { const m = Math.min(sp, d), turnV = Math.abs(angDiff(ry0, o.rotation.y)); h.paceK = paceFor(m / Math.max(dt, 1e-3)); p.wp += (back || (near && dx * Math.sin(o.rotation.y) + dz * Math.cos(o.rotation.y) < 0) ? -1 : 1) * (m * cadence(h) + turnV * 1.4); }
         if (h && p.inst.gait !== 'custom') walkCycle(h, p.wp, 1);
       } else {
         if (p.state === 'walking') p.state = 'standing';
         if (p.state === 'standing' && !p.inst.ownsTransform) {
-          const want = touch.faceYaw(p) ?? steal.faceYaw(p) ?? crew.face(p) ?? Math.PI; // face the doors like everyone else (or whoever just poked them)
+          const want = touch.faceYaw(p) ?? steal.faceYaw(p) ?? fright.face(p) ?? crew.face(p) ?? Math.PI; // face the doors like everyone else (or whoever just poked them)
           o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 3);
         }
         if (p.caught && !p.inst.ownsTransform) o.rotation.y += angDiff(o.rotation.y, crew.face(p) ?? o.rotation.y) * Math.min(1, dt * 11); // spins round to it
@@ -1397,14 +1387,9 @@ const game = {
           camera.getWorldPosition(camWorld); const by = Math.hypot(camWorld.x - p.x, camWorld.z - p.z) < 3.2, want = by ? Math.atan2(camWorld.x - p.x, camWorld.z - p.z) : Math.atan2(-p.x, -11.2 - p.z);
           o.rotation.y += angDiff(o.rotation.y, want) * Math.min(1, dt * 2.5);
         }
-        if (h && p.inst.gait !== 'custom') idlePose(h, p.t, 0.35); // (little room in here)
-      }
-      // backing away toward the rear wall when scared
-      if (p.state === 'standing' && p.fear > 0.05 && !at && !p.inst.ownsTransform) {
-        const [sx, sz] = PASSENGER_SPOTS[p.spot];
-        const backZ = Math.min(0.84 + GROW, sz + 0.25 * p.fear);
-        p.z += (backZ - p.z) * Math.min(1, dt * 2);
-        p.x += (sx * (1 + 0.1 * p.fear) - p.x) * Math.min(1, dt * 2);
+        // little room in here: pushed, or turning round, they take small steps instead of sliding
+        const mv = p.mv || 0, tv = p.tv || 0; p.shuf = Math.max(0, Math.min(1, (p.shuf || 0) + (Math.abs(mv) > 0.09 || tv > 0.55 ? dt * 6 : -dt * 4)));
+        if (h && p.inst.gait !== 'custom') { p.stepping = p.stepping ? p.shuf > 0.1 : p.shuf > 0.65; if (p.stepping && !wild && !touch.holds(p)) { const s = Math.max(Math.abs(mv), tv * 0.16); h.paceK = Math.max(0.28, Math.min(0.7, s / 0.7)); p.wp += (mv < -0.05 ? -1 : 1) * dt * Math.max(2.6, s * cadence(h)); walkCycle(h, p.wp, 1, { armSwing: 0.12 }); } else idlePose(h, p.t, 0.35); }
       }
       // personal space: never overlap another passenger or the player
       if (p.state !== 'leaving' || p.z > -1.2) {
@@ -1428,6 +1413,7 @@ const game = {
         if (p.state !== 'leaving') { p.x = Math.max(-0.8 - GROW, Math.min(0.8 + GROW, p.x)); p.z = Math.max(-0.85, Math.min(0.84 + GROW, p.z)); }
       }
       if (!p.inst.ownsTransform) { o.position.x = p.x; o.position.z = p.z; }
+      if (dt > 0) { const f = ((p.x - x0) * Math.sin(o.rotation.y) + (p.z - z0) * Math.cos(o.rotation.y)) / dt, side = Math.abs((p.x - x0) * Math.cos(o.rotation.y) - (p.z - z0) * Math.sin(o.rotation.y)) / dt; p.mv = (p.mv || 0) + ((Math.abs(f) > side ? f : side) - (p.mv || 0)) * Math.min(1, dt * 9); }
       // once out of the cabin they belong to that storey and ride away with it
       if (p.state === 'leaving' && p.z < -1.3 && this.corridor && o.parent !== this.corridor.group) attachUpright(this.corridor.group, o);
       if (p.state === 'leaving' && this.state !== 'win' && (p.z < -16 || (this.state === 'descending' && p.z < -1.3))) {
@@ -1435,14 +1421,15 @@ const game = {
         crew.gone(p);
         if (p.z < -16) disposeObject(o); else this.riding.push(o); // otherwise it rides away with its storey and is freed with it
       }
+      const turned = () => { if (dt > 0) p.tv = (p.tv || 0) + (Math.abs(angDiff(ry0, o.rotation.y)) / dt - (p.tv || 0)) * Math.min(1, dt * 9); }; // (what is left of all the turning of this frame)
       try { p.inst.update && p.inst.update(dt, { t: p.t, phase: 'inside', phaseT: p.t, z: p.z, dist: 1, walkPhase: p.wp, moving: d > 0.04, player: camWorld, cam: camera, lit: p.react ? p.react.lit : 0, dark: this.dark() }); } catch (e) { /* ignore */ }
       if (h && p.state === 'standing') this.passengerLife(p, h, o, dt); else p.stood = 0;
       if (p.state !== 'standing') this.stirAir(p.inst, dt);
-      actPassenger(p, dt, !at && !p.rig && !touch.holds(p) && touch.faceYaw(p) == null && steal.faceYaw(p) == null && crew.face(p) == null);
+      actPassenger(p, dt, !at && !p.rig && !touch.holds(p) && touch.faceYaw(p) == null && steal.faceYaw(p) == null && fright.face(p) == null && crew.face(p) == null);
       if (p.rig) p.rig.pose(dt, p.wp);
       if (h) crew.pose(p, h, dt);
       if (p.impostor) this.impostorTick(p, h, o, dt);
-      if (p.unmasked) o.rotation.y = Math.atan2(camWorld.x - o.position.x, camWorld.z - o.position.z); // backs out, eyes on you
+      turned(); if (p.unmasked) o.rotation.y = Math.atan2(camWorld.x - o.position.x, camWorld.z - o.position.z); // backs out, eyes on you
     }
   },
 
@@ -1495,7 +1482,8 @@ const game = {
   /** Pull the trigger. ray: a THREE.Raycaster (VR: along the barrel; PC: camera through the click).
    *  Returns 'impostor' | 'human' | 'body' | 'wasted' | 'empty' | 'closed' (it only shut the cylinder) | null (no gun in
    *  hand / can't shoot now). */
-  shoot(ray) {
+  shoot(ray) { const n = this.bodies.length, r = this.fire(ray), b = this.bodies.length > n ? this.bodies[this.bodies.length - 1] : null; if (r) fright.shot(r, { hall: !!(b && b.far) }); return r; },
+  fire(ray) {
     if (!this.gunOn() || this.paused || menuOpen()) return null;
     if (['intro', 'gameover', 'jumpscare'].includes(this.state)) return null;
     const pull = gear.trigger();
@@ -2095,7 +2083,7 @@ const game = {
     touch.after(dt); steal.after(dt);
     this.updateBodies(dt);
     gear.update(dt);
-    events.update(dt); this.teach();
+    fright.update(dt); events.update(dt); this.teach();
     if (this.corridor) this.corridor.update(dt, this.exploring ? camera.getWorldPosition(camWorld) : null, this.exploring ? camera.getWorldDirection(gazeW) : null);
     if (this.nextCorridor) this.nextCorridor.update(dt);
     for (const p of this.shaft) p.c.update(dt);
@@ -2121,7 +2109,8 @@ const shift = createShift({ game, camera, events, haptics }), dud = createDud({ 
 const regulars = createRegulars({ humans: HUMANS }); regulars.on = !DEBUG; game.regulars = regulars; // who rode with you before (tests turn it on)
 game.below = { active: false, walk: false, drop() {}, select() {}, grab() {}, shoot() { return null; } };
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
-game.crewApi = crew;
+game.crewApi = crew; const fright = game.fright = createFright({ game, camera, crew, events, gear, gun, inVR: () => renderer.xr.isPresenting });
+fright.ray = () => { if (renderer.xr.isPresenting) { const c = controllers.find((q) => q.userData.input && q.userData.input.handedness === 'right'); if (!c) return null; rayFrom(c); return gun.ray ? gun.ray(raycaster).ray : raycaster.ray; } return centreRay(); };
 game.below = createBelow({ game, elev, camera, scene, haptics, events, crew, flash, mirror: () => events.KINDS.mirror, gear, gun, inVR: () => renderer.xr.isPresenting, speed: () => (menu.settings.moveSpeed || 1.2) / 1.2, place() { yaw = pitch = 0; player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); } });
 game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
 game.helpPush = () => crew.push(); game.busyHelping = (p) => crew.helping(p);

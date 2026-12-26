@@ -142,10 +142,9 @@ human({
       object: h.root, h, speed: 0.6, waitTime: 3.4,
       update(dt, s) {
         fc.update(dt);
-        if (s.moving) ctx.walkCycle(h, s.walkPhase, 0.7, { limp: true, stiff: true, armSwing: 0.1 });
-        h.torso.rotation.x = 0.28; h.head.rotation.x = -0.22; // hunched, but looks ahead
+        h.torso.rotation.x = 0.17 + (s.moving ? h.torso.rotation.x * 0.4 : 0); h.head.rotation.x = -0.13; // a little bent, slow and steady: the cane goes down with the other foot
         if (!carry(h, 'cane', h.armR, 1, dt, [-0.35 + (s.moving ? Math.sin(s.walkPhase) * 0.15 : 0), 0])) { h.torso.rotation.x += 0.08 + Math.sin(s.t * 2.3) * 0.02; h.hips.rotation.z += Math.sin(s.t * 1.6) * 0.02; } // not steady without it
-        h.hips.position.y -= 0.04;
+        
         if (s.phase === 'wait') {
           doorLook(h, s, 0.5);
           breathT -= dt; if (breathT < 0) { breathT = 2.2; ctx.audio.breath(h.root.position); }
@@ -291,11 +290,10 @@ human({
       object: h.root, h, speed: 0.85, waitTime: 3.0,
       update(dt, s) {
         fc.update(dt);
-        const sw = Math.sin(s.t * 1.3) * 0.09 + Math.sin(s.t * 0.7) * 0.05;
-        h.hips.rotation.z = sw; h.hips.position.x = sw * 0.25;
-        h.head.rotation.z = -sw * 1.2; h.head.rotation.x = 0.12;
+        const sw = (Math.sin(s.t * 1.3) * 0.09 + Math.sin(s.t * 0.7) * 0.05) * (s.moving ? 0.28 : 0.5); // (he smells of it and hums; he does not walk crooked)
+        h.torso.rotation.z += sw; h.head.rotation.z = -sw * 1.2; h.head.rotation.x = 0.12;
         const has = carry(h, 'bottle', h.armL, -1, dt, [h.armL.shoulder.rotation.x * 0.35 - 0.12, -1.28 + sw * 0.5, -0.12]);
-        sipT -= dt; if (sipT < 0 && has && ['wait', 'inside', 'approach'].includes(s.phase)) { sip = 2.3; sipT = rng.range(6, 12); } // a swig now and then
+        sipT -= dt; if (sipT < 0 && has && ['wait', 'inside'].includes(s.phase) && !s.moving) { sip = 2.3; sipT = rng.range(6, 12); } // a swig now and then
         if (s.phase === 'wait') h.head.rotation.y = Math.sin(s.phaseT * 0.5) * 0.25;
         if (sip > 0) { sip = has && s.phase !== 'rejected' ? sip - dt : 0; const u = 1 - sip / 2.3, q = Math.min(1, u / 0.25, (1 - u) / 0.25), k = Math.max(0, q * q * (3 - 2 * q)); h.head.rotation.x -= 0.42 * k; h.head.rotation.y *= 1 - k; h.head.rotation.z *= 1 - k; reachTo(h.armL, -0.035, 0.7 + 0.02 * k, 0.25, -1, -0.5, 0.15, k); }
         humT -= dt;

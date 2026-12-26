@@ -77,6 +77,8 @@ export function createActor(h, id, rnd = Math.random) {
     /** Start one (tests, events). */
     play(n, secs, s) { const G = GESTURES[n]; g = { n, G, t: 0, secs: secs || r(...G.secs), off: false, s: s || (free(1) && (rnd() < 0.62 || !free(-1)) ? 1 : -1) }; },
     stop() { if (g) g.off = true; },
+    /** ...and quickly: something has happened. */
+    drop() { if (g) { g.off = true; g.fast = 3; } },
     /** It is out: from now on it moves like what it is. */
     throe(secs = 0.95) { fury = secs; g = null; film = rnd() < ACT.film ? r(9, 14) : 0; },
     undo() { if (!on) return; on = false; for (let i = 0; i < J.length; i++) J[i].rotation.copy(was[i]); h.hips.position.copy(wasY); },
@@ -84,7 +86,7 @@ export function createActor(h, id, rnd = Math.random) {
     pose(dt, c) {
       for (let i = 0; i < J.length; i++) was[i].copy(J[i].rotation); wasY.copy(h.hips.position); on = true; if (!ACT.on || dt <= 0) return;
       // ---- no cuts: when the whole body is suddenly in another pose it gets there in a few frames
-      if (seen) { let n = 0; for (let i = 0; i < J.length; i++) { const a = J[i].rotation, b = prev[i]; if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) > 0.2) n++; } if (n >= 3 || Math.abs(h.hips.position.y - prevY.y) > 0.03) { const e = melt * melt * (3 - 2 * melt); for (let i = 0; i < J.length; i++) { const a = J[i].rotation, b = prev[i], o = off[i]; o.set(b.x - a.x + o.x * e, b.y - a.y + o.y * e, b.z - a.z + o.z * e); } offY.multiplyScalar(e).add(prevY).sub(h.hips.position); melt = 1; } }
+      if (c.raw) melt = 0; else if (seen) { let n = 0; for (let i = 0; i < J.length; i++) { const a = J[i].rotation, b = prev[i]; if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) > 0.2) n++; } if (n >= 3 || Math.abs(h.hips.position.y - prevY.y) > 0.03) { const e = melt * melt * (3 - 2 * melt); for (let i = 0; i < J.length; i++) { const a = J[i].rotation, b = prev[i], o = off[i]; o.set(b.x - a.x + o.x * e, b.y - a.y + o.y * e, b.z - a.z + o.z * e); } offY.multiplyScalar(e).add(prevY).sub(h.hips.position); melt = 1; } }
       for (let i = 0; i < J.length; i++) prev[i].copy(J[i].rotation); prevY.copy(h.hips.position); seen = true;
       if (melt > 0) { melt = Math.max(0, melt - dt / 0.2); const e = melt * melt * (3 - 2 * melt); for (let i = 0; i < J.length; i++) { const a = J[i].rotation, o = off[i]; a.x += o.x * e; a.y += o.y * e; a.z += o.z * e; } h.hips.position.addScaledVector(offY, e); }
       // ---- weight
@@ -111,17 +113,17 @@ export function createActor(h, id, rnd = Math.random) {
   return api;
 }
 const actorOf = (inst, id) => inst.acts || (inst.acts = createActor(inst.h, id)), usable = (h) => h && h.torso && h.neck && h.armL && h.armR && h.legL && h.legR && h.legL.foot;
-const _c = {}, FITS = (w) => Math.abs(w.x) < (w.z > -0.93 ? 0.94 + GROW : w.z > -1.22 ? 0.47 : 1.12) && w.z < 0.98 + GROW;
+const scared = (inst) => !!inst.fr && (!!inst.fr.style || inst.fr.jolt < 0.7 || inst.fr.swap != null); const _c = {}; export const FITS = (w) => Math.abs(w.x) < (w.z > -0.93 ? 0.94 + GROW : w.z > -1.22 ? 0.47 : 1.12) && w.z < 0.98 + GROW;
 /** Somebody out in the hall. */
 export function actVisitor(v, dt, game) {
   const inst = v.inst, h = inst.h; if (!usable(h)) return; const human = v.def.kind === 'human', mask = !!inst.mask, A = actorOf(inst, v.def.id), O = inst.object;
-  const c = _c; c.person = human || mask; c.moving = v.moving; c.dist = Math.abs(v.z); c.inside = false; c.x = O.position.x; c.z = O.position.z; c.ry = O.rotation.y; c.t = v.t; c.look = v.contact ? 0 : 1; c.at = O.position; c.fits = FITS; c.fury = !!v.unmasked; c.touching = !!v.contact;
+  const c = _c; c.person = human || mask; c.moving = v.moving; c.dist = Math.abs(v.z); c.inside = false; c.x = O.position.x; c.z = O.position.z; c.ry = O.rotation.y; c.t = v.t; c.look = v.contact ? 0 : 1; c.at = O.position; c.fits = FITS; c.raw = scared(inst); c.fury = !!v.unmasked; c.touching = !!v.contact;
   c.calm = (v.phase === 'approach' || v.phase === 'wait') && !v.room && !(inst.m > 0) && !v.rig && !v.run && !(v.holdT > 0) && !(v.react && v.react.k > 0.15) && !v.hurt && !(v.flinchT > 0 && v.react && v.react.lit > 0.3);
   if (v.unmasked && !A.mad && v.phase !== 'jumpscare') A.throe(); A.pose(dt, c);
 }
 /** Somebody in the lift (or getting out of it). */
 export function actPassenger(p, dt, calm) {
   const inst = p.inst, h = inst.h; if (!usable(h) || p.unmasked) return; const A = actorOf(inst, p.def ? p.def.id : ''), O = inst.object, c = _c;
-  c.person = true; c.moving = p.state !== 'standing'; c.dist = 0; c.inside = true; c.x = O.position.x; c.z = O.position.z; c.ry = O.rotation.y; c.t = p.t; c.look = p.impostor && p.floors ? 0 : 0.8; c.fits = FITS; c.fury = false; c.touching = false; c.calm = calm && p.state === 'standing' && !((p.fear || 0) > 0.12) && !p.caught && !(p.react && p.react.k > 0.15); A.pose(dt, c);
+  c.person = true; c.moving = p.state !== 'standing'; c.dist = 0; c.inside = true; c.x = O.position.x; c.z = O.position.z; c.ry = O.rotation.y; c.t = p.t; c.look = p.impostor && p.floors ? 0 : 0.8; c.fits = FITS; c.fury = false; c.raw = scared(inst); c.touching = false; c.calm = calm && p.state === 'standing' && !((p.fear || 0) > 0.12) && !p.caught && !(p.react && p.react.k > 0.15); A.pose(dt, c);
 }
 export const unact = (inst) => { if (inst && inst.acts) inst.acts.undo(); };

@@ -539,7 +539,7 @@ const L1 = 0.45, L2 = 0.455, ANKLE = 0.038, TOE = 0.15, STAND = 0.62; // thigh, 
 const clamp1 = (x, a, b) => Math.max(a, Math.min(b, x)), sm = (k) => k * k * (3 - 2 * k), TAU = Math.PI * 2;
 const wayOf = (h) => {
   if (h.way) return h.way; const r = makeRng(((h.seed || 1) * 7919 + 13) >>> 0); r(); r(); const q = (a, b) => a + (b - a) * r();
-  return (h.way = { sway: q(0.6, 1.35) * (h.sex === 'f' ? 1.25 : 1), arm: q(0.7, 1.25), side: q(-0.22, 0.22), stride: q(0.86, 1.06), lean: q(-0.015, 0.065), bounce: q(0.6, 1.4), toe: q(0.02, 0.16), nod: q(0.4, 1.3), t: q(0, 50), slow: q(0.8, 1.25), lazy: r() < 0.5 ? -1 : 1 });
+  return (h.way = { sway: q(0.45, 0.9) * (h.sex === 'f' ? 1.2 : 1), arm: q(0.75, 1.15), side: q(-0.05, 0.05), stride: q(0.92, 1.06), lean: q(0, 0.045), bounce: q(0.7, 1.2), toe: q(0.03, 0.11), nod: q(0.4, 1), t: q(0, 50), slow: q(0.8, 1.25), lazy: r() < 0.5 ? -1 : 1 });
 };
 /** Foot of one leg at u (0..1 of its own cycle; 0: the heel lands). out: z, y (ankle), p (pitch, toes down +). */
 function footAt(u, A, lift, out) {
@@ -560,13 +560,19 @@ function plantLeg(leg, side, z, y, pitch, hy, roll, dx, toe) {
 const _fl = {}, _fr = {};
 const feet = (h) => h.feet || (h.feet = { k: null, lz: 0, ly: 0, lp: 0, rz: 0, ry: 0, rp: 0 });
 
+/** How far the feet reach (m) at amt. */
+const reachOf = (h, amt, o) => Math.min(0.46, (o.stiff ? 0.19 : h.skirt ? 0.28 : 0.36) * wayOf(h).stride * amt * (h.paceK || 1));
+/** Radians of the cycle per metre walked, so that a foot on the floor stays where it is. */
+export const cadence = (h, amt = 1, o = {}) => (STAND * TAU) / (2 * Math.max(0.03, reachOf(h, amt, o)) * (h.body ? h.body.scale.y : 1));
+/** People take shorter steps when they are slow and longer ones when they hurry. */
+export const paceFor = (speed) => clamp1(Math.sqrt(Math.max(0, speed) / 1.15), 0.5, 1.15);
 /** Standard walk cycle. phase in radians (a foot lands at every multiple of PI), amt 0..1. o: { stiff, limp, armSwing, bob, crouch (m) } */
 export function walkCycle(h, phase, amt = 1, o = {}) {
   const W = wayOf(h), F = feet(h), s = Math.sin(phase), c = Math.cos(phase); F.k = F.k == null ? 1 : Math.min(1, F.k + 0.09); const k = F.k, a1 = amt * k; // (the first step grows out of standing)
-  const A = Math.min(0.46, (o.stiff ? 0.19 : h.skirt ? 0.235 : 0.325) * W.stride * amt), lift = (o.stiff ? 0.035 : h.skirt ? 0.03 : 0.075) * Math.min(1.5, amt), u = ((phase / TAU) % 1 + 1) % 1;
+  amt = Math.min(1.5, amt); const A = reachOf(h, amt, o), lift = (o.stiff ? 0.035 : h.skirt ? 0.03 : 0.075) * Math.min(1.5, amt), u = ((phase / TAU) % 1 + 1) % 1;
   footAt(u, A, lift, _fl); footAt((u + 0.5) % 1, A * (o.limp ? 0.55 : 1), lift * (o.limp ? 0.25 : 1), _fr);
   for (const [q, z, y, p] of [[_fl, 'lz', 'ly', 'lp'], [_fr, 'rz', 'ry', 'rp']]) { F[z] = q.z * k + F[z] * (1 - k); F[y] = q.y * k + F[y] * (1 - k); F[p] = q.p * k + F[p] * (1 - k); }
-  let hy = 0.963 - (h.skirt ? 0.026 : 0.05) * a1 + (0.034 + ((o.bob ?? 0.03) - 0.03) * 0.6) * W.bounce * s * s * a1 - (o.limp ? Math.max(0, -s) * 0.045 * a1 : 0);
+  let hy = 0.963 - (h.skirt ? 0.026 : 0.05) * a1 + (0.043 + ((o.bob ?? 0.03) - 0.03) * 0.6) * Math.min(1.06, W.bounce) * s * s * a1 - (o.limp ? Math.max(0, -s) * 0.045 * a1 : 0);
   for (const [z, y] of [[F.lz, F.ly], [F.rz, F.ry]]) if (y < 0.09) hy = Math.min(hy, 0.02 + ANKLE + y + Math.sqrt(Math.max(0.2, 0.9 * 0.9 - z * z))); // (never further from the floor than the legs reach)
   hy -= (o.crouch || 0) * amt;
   const roll = -s * 0.042 * W.sway * a1 - (o.limp ? Math.max(0, -s) * 0.05 * a1 : 0), dx = -s * 0.021 * W.sway * a1;
@@ -581,6 +587,10 @@ export function walkCycle(h, phase, amt = 1, o = {}) {
   swayHair(h, s * s * 0.07 * amt, c * 0.07 * amt);
 }
 
+/** After a pose: lower by d (m), the feet stay where they are. bent: hips pushed back. */
+export function squat(h, d, bent = 0) {
+  const F = feet(h), W = wayOf(h), P = h.hips.position, r = h.hips.rotation.z; P.y -= d; h.hips.rotation.x = 0; plantLeg(h.legL, -1, F.lz + bent, F.ly, F.lp, P.y, r, P.x, -W.toe * 1.6); plantLeg(h.legR, 1, F.rz + bent, F.ry, F.rp, P.y, r, P.x, -W.toe * 1.6); P.z = -bent;
+}
 /** Subtle breathing / weight-shift idle: the weight goes to one leg for a while and the other knee gives. */
 export function idlePose(h, t, amt = 1) {
   const W = wayOf(h), F = feet(h), was = F.k || 0; F.k = was * 0.9; if (F.k < 0.01) F.k = 0;

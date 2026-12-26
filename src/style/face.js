@@ -224,7 +224,7 @@ export function drawHumanFace(g, w, h, o = {}) {
   // ---- eyes: 6 x 3 px (lid line, white, iris), the same place and size on everyone
   const iris = parse(o.irisCss, [74, 48, 32]), look = Math.max(-1, Math.min(1, Math.round(o.look || 0)));
   const white = mix(mix(hexRgb(PAL.bone), S.base, 0.16), [120, 110, 96], 0.12), lash = mix(S.deep, [30, 22, 18], 0.5);
-  const closed = !!o.blink, heavy = !!o.lid || !!o.half;
+  const closed = !!o.blink, heavy = !o.wide && (!!o.lid || !!o.half);
   for (const [cx, d] of [[L, -1], [R, 1]]) {
     const x0 = d < 0 ? cx - 3 : cx - 3, inner = d < 0 ? cx + 2 : cx - 3, outer = d < 0 ? cx - 3 : cx + 2;
     if (closed) {
@@ -238,13 +238,14 @@ export function drawHumanFace(g, w, h, o = {}) {
     px(iris, ix, ey - 1, 2, 2); px(mul(iris, 1.5), ix + (d < 0 ? 0 : 1), ey, 1, 1);   // iris, lit from below
     px([24, 19, 16], ix + (d < 0 ? 1 : 0), ey - 1, 1, 1);                              // pupil
     px(lash, x0, ey - 2, 6, 1); px(lash, outer, ey - 1, 1, 1);                         // upper lid
+    if (o.wide) { px(white, x0 + 1, ey - 2, 4, 1); px(lash, x0 + 1, ey - 3, 4, 1); px(lash, outer, ey - 2, 1, 1); px(white, x0 + (d < 0 ? 1 : 0), ey - 1, 5, 2); px(mul(white, 0.82), x0 + 1, ey + 1, 4, 1); px(iris, ix, ey - 1, 2, 2); px([24, 19, 16], ix + (d < 0 ? 1 : 0), ey - 1, 1, 1); } // (scared: white all round)
     if (heavy) { px(mix(S.base, S.mid, 0.8), x0, ey - 2, 6, 1); px(lash, x0 + 1, ey - 1, 4, 1); px(iris, ix, ey, 2, 1); }
     if (fem) { px(lash, outer + d, ey - 2, 1, 1); if (o.shadow) px(parse(o.shadow, S.shadow), x0, ey - 3, 6, 1); }
   }
 
   // ---- brows
   const brow = parse(o.browCss, [46, 32, 24]), kind = o.brow || 'flat';
-  const lift = mood === 'raise' ? -1 : 0;
+  const lift = mood === 'raise' || o.wide ? -1 : 0;
   for (const [cx, d] of [[L, 1], [R, -1]]) for (let i = -4; i <= 3; i++) { // i: -4 outer end .. 3 inner end
     let y = ey - 5 + lift, th = 2;
     if (kind === 'arch') { y += i === -4 ? 0 : i <= 0 ? -1 : 0; th = fem ? 1 : 2; }

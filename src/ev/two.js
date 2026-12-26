@@ -44,10 +44,10 @@ const sfx = {
 let audio; // (from ctx: the same object everywhere)
 
 /** Scared stiff: brows up, mouth open, whatever expression the body asks for. Returns what takes it off again. */
-function terror(f) {
+export function terror(f) {
   const human = f.human, over = f.overlay;
   f.overlay = (g, w, h, x) => { if (over) over(g, w, h, x); const m = w / 2; g.fillStyle = '#2a0f0c'; g.fillRect(m - 2, 26, 5, 4); g.fillStyle = '#8a4238'; g.fillRect(m - 1, 29, 3, 1); g.fillStyle = '#c9c0a0'; g.fillRect(m - 1, 26, 3, 1); };
-  f.human = function (x = {}) { human.call(this, { ...x, half: false, mood: 'worried' }); }; f.human();
+  f.human = function (x = {}) { human.call(this, { ...x, half: false, wide: true, mood: 'worried' }); }; f.human();
   return () => { f.human = human; f.overlay = over; f.human(); };
 }
 /** Eyes that never shut and a grin that is much too long. */

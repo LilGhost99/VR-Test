@@ -255,6 +255,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
 
   // ---------------------------------------------------------------- the ride
   function updateRide(dt) {
+    if (game.fright && game.fright.ask && game.stateT > 1.2 && !events.active && !game.gearHold && !game.outage && quiet > 2.2 && !talk.busy) { const c = standing((p) => free(p)), Q = game.fright.ask; game.fright.ask = null; if (c.length) { talk.ask(pick(c), pick(Q)); if (ride) ride.chat = false; return; } } // (you shot somebody: they want to know: fright.js)
     if (!ride) { ride = { chat: chance(CREW.chat) && !calm(), at: 0.9 + rng() * 1.8 }; if (events.dueRide) ride.chat = false; else talk.roll(ride, calm()); } // (one thing at a time: no small talk on a ride where something is going to happen)
     if (ride.talk && game.stateT > ride.at && !game.gearHold && !events.active && !game.outage && quiet > 2.5 && !busy()) { if (talk.begin(ride)) { ride.chat = false; return; } }
     if (!ride.chat || game.stateT < ride.at || game.gearHold || events.active || game.outage || quiet < 2.5) return;
