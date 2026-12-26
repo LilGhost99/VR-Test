@@ -1,3 +1,4 @@
+// NOT IN THE GAME ANY MORE (Josh did not like it): no night has it. The file stays because ghosts.js draws its people with the stand-ins made here.
 // THE MIRROR: old, cracked, filthy, leaning out from the back wall over the fuse box. It tells the truth about who is aboard.
 //
 // NOTES

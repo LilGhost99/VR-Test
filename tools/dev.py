@@ -52,7 +52,7 @@ async def main():
         check('READY GEAR: in hand and loaded; off: all in the box', r == [[True, True, 6, False], False, False, 0, 6], r)
         ammo = await pg.evaluate(f"(() => {{ const g = DBG.game; g.start({{night:4, dev:{base}}}); const G = DBG.gear, a = G.rounds, out = {{}}; G.ready(); for (let i = 0; i < 20; i++) {{ const r = g.shoot(new DBG.THREE.Raycaster(new DBG.THREE.Vector3(0,1.6,0), new DBG.THREE.Vector3(0,0,1))); out[r] = (out[r] || 0) + 1; if (r === 'empty') G.ready(); DBG.step(0.3); }} return [a, G.rounds, out]; }})()")
         check('endless ammo: the box never empties, the cylinder does', ammo[0] == ammo[1] == 6 and ammo[2].get('empty', 0) >= 2 and ammo[2].get('wasted', 0) >= 16, ammo)
-        for kind in ('cable', 'behind', 'mirror', 'roof', 'fuse', 'two'):
+        for kind in ('cable', 'behind', 'roof', 'fuse', 'two'):
             q = await pg.evaluate('''(k) => { const g = DBG.game, E = DBG.events; g.eventsOn = true; g.seed = 328; g.start({ night: 4, dev: { night: 4, visitor: null, dark: 'normal', impostor: 'normal', immortal: true, ammo: true, ready: false, events: k, crew: 'normal', battery: true, length: 20 } });
               let at = null, i = 0; for (; i < 60 * 90 && !at; i++) { DBG.camera.updateMatrixWorld(); g.update(1 / 60); if (E.active === k) at = g.floor; const v = g.visitor; if (v && v.def.kind === 'monster' && g.state === 'open' && v.z > -4) g.pressClose(); } g.eventsOn = false; g.toTitle(); return [at, Math.round(i / 60)]; }''', kind); check(f'EVENTS: {kind}, with the red box never touched: it comes within a stop or two', q[0] and q[1] < 75, q)
         r = await pg.evaluate('(() => { const g = DBG.game; g.start({night:1}); return [g.devRun, g.night, g.schedule.length]; })()')

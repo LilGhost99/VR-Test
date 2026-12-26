@@ -130,6 +130,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
 31. [DONE, untested on a real phone / headset] The fuses are gone (Josh: they kept annoying him). The kind `fuse` is now `src/ev/wires.js`: a short, open the little door under the buttons, drag four cut wires to the terminal of the same colour and mark. A tap / click opens it and the view bends down (`bend()` in main.js, `events.lean`); `events.finger(ray)` hands a finger or the mouse to whatever is dragged; in VR the board tips up and wires are carried with the grip. A wrong one is a short (3.5 s and a flash). 46 s before something gets in.
    - Phone, jammed doors: `#t-hold`, one big button in the middle with 16 lamps that show how far they are shut; CLOSE is away meanwhile (a finger left on CLOSE does not count). PC: SPACE or the mouse on the doors; VR: hands.
    - Tests: tools/wires.py (real touches), tools/vr/wires.txt.
+32. [DONE] The mirror in the lift is out of every night and of DEV (Josh did not like it). ev/mirror.js stays for its stand-ins (ghosts.js). The changing mirror in the courtyard stays. Night 4 has 3 events now.
+   - Being decided with him: ONE new mechanic per night (1 intro, 2 gun, 3 power cuts, 4 roof, 5 the wires, 6 and 7 open). He said no to an overload needle ("El peso").
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
