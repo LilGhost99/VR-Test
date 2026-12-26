@@ -195,6 +195,10 @@ export class Audio {
     this._tone(o, t, dur, { type: 'sawtooth', f: 73, f2: 52, a: 0.2, vol: 0.3, detune: 30 });
     this._noise(o, t, dur, { type: 'bandpass', f: 300, q: 1, a: 0.2, vol: 0.5 });
   }
+  breathe(inwards, k) { // your own, close to the ear
+    if (!this.ready) return; const o = this._plain(k), t = this.now;
+    this._noise(o, t, inwards ? 0.34 : 0.5, { type: 'bandpass', f: inwards ? 1500 : 900, f2: inwards ? 2300 : 480, q: 1.1, a: inwards ? 0.16 : 0.06, vol: 0.8 });
+  }
   gasp(p) { // sharp frightened inhale
     if (!this.ready) return; const o = this._out(p, 0.9);
     this._noise(o, this.now, 0.35, { type: 'bandpass', f: 900, f2: 2200, q: 2, a: 0.02, vol: 0.9 });

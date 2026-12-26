@@ -91,4 +91,5 @@ One test per new event: `two.py`, `copy.py`, `behind.py`, `mirror.py`, `cable.py
 - `regulars.py`: people who come back from other nights, and that no page or sign is left in English on a Spanish PC / headset.
 - `wires.py`: the wires under the buttons and the button that holds jammed doors, with touches, mouse and hands.
 - `crank.py`: the crank in the back wall (night 6), and what each night plans.
+- `help.py`: somebody down the hall who cannot walk (night 5): every way it can end.
 - `basement.py`: the end of night 7: a walker goes to the motor and runs back; death, again, leaks.

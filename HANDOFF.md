@@ -137,6 +137,8 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
 35. [DONE, untested on a real phone / headset] Night 7 ends in `src/basement.js` (game.below): past the lobby, out to the motor, three pulls, run back (they move only when the lamps are off), CLOSE. Dying there starts again from there. To try it: DEV, night 7, COURTYARD NEXT.
 36. [DONE, untested on a real phone / headset] The basement is longer (a rolling grille at z -6, washing on lines, then the old machine room 10 m further). On the way back: one or two of four screamers at random (JUMPS), nobody bunches up any more (WAYS: gait, distance, side; march()), and the padlock of the grille has to be shot once you are past it (GATE, release(), gateway()): it holds them for 9 s, then they lift it. The doors do not shut before that. Rounds do not run out down there.
 37. [DONE, untested on a real phone / headset] Running, wherever you walk outside the cabin: a button over the stick (one tap on / off), Shift on PC, the left stick pressed in while walking in VR (main.js: runs()).
+38. [DONE, untested on a real phone / headset] Night 5 (sometimes 6), `src/ev/help.js`: somebody sits down the hall and cannot walk. CLOSE, or go out (game.hallWalk) and bring them in, slowly (game.drag), while the lamps go out behind you. One in three is not a person: it hangs on to one leg and limps on the other; half way it turns, PUSH / click / hand / bullet, and run. DEV > EVENTS > HELP.
+39. [DONE, untested on a real phone / headset] Your own steps outside the cabin, and your breath when you run or carry (main.js: footfall()).
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 

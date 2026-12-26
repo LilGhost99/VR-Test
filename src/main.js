@@ -173,6 +173,7 @@ function pcGrab(e) {
 function pcPunch() {
   if (renderer.xr.isPresenting || menu.visible) return;
   audio.init(); camera.updateMatrixWorld(); raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  if (events.active === 'help' && events.KINDS.help.push()) return;
   touch.punch(raycaster.ray);
 }
 
@@ -253,7 +254,7 @@ function mobileState() {
   const busy = menu.visible || game.paused || ['intro', 'gameover', 'jumpscare'].includes(game.state); camera.getWorldPosition(camWorld);
   const near = (o) => Math.hypot(o.x - camWorld.x, o.z - camWorld.z) < 1.15;
   mobile.update({ hub: !busy && game.outside ? (game.owed ? -1 : game.corridor.hub.sel) : 0, menu: busy || !!game.boarding, gun: gear.inHand('gun'), open: gun.open, torch: gear.has('torch'), charge: flash.charge, lit: flash.on, held: game.grabs.has('pc'),
-    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', jamK: events.jamK, work: !!events.lean, ask: crew.asking, walks: game.exploring || game.below.walk, mult: game.score.mult, es: tr(0, 1) });
+    body: game.bodies.some((b) => b.rd && b.rd.mode === 'sim' && !b.out && !b.pending), person: events.KINDS.help.onYou || game.passengers.some((p) => p.state === 'standing' && near(p.inst.object.position)), take: busy ? null : steal.offer(centreRay()), jam: events.active === 'door', jamK: events.jamK, work: !!events.lean, ask: crew.asking, walks: (game.exploring || game.below.walk || game.hallWalk) && !(game.drag < 1), mult: game.score.mult, es: tr(0, 1) });
 }
 document.addEventListener('visibilitychange', () => { if (TOUCH && document.visibilityState !== 'visible') game.pause(); });
 const keys = new Set();
@@ -467,7 +468,7 @@ const game = {
     if (this.nextCorridor) { this.nextCorridor.dispose(); this.nextCorridor = null; }
     if (this.corridor) this.corridor.group.position.y = 0;
     this.dropShaft(); this.fearPulse = 0; this.doorShake = 0; this.doorPunch = 0; this.flickerT = 0; this.entry = null; this.travel = 0;
-    this.autoCloseAt = null; this.paused = false; this.exploring = false; this.boarding = null; hints.hush(); reader.hush();
+    this.autoCloseAt = null; this.paused = false; this.exploring = false; this.boarding = null; hints.hush(); reader.hush(); this.hallWalk = this.lost = false; this.drag = 1;
     elev.group.position.y = 0; elev.group.rotation.z = 0;
     elev.glass.clear(); contact.reset(); this.cabin(1); vignette.material.opacity = 0; blackout.material.opacity = 0; blackout.visible = false;
     audio.setDread(0); audio.setPresence(0); audio.setMoving(false); audio.cancelLater(); haptics.stop();
@@ -479,7 +480,7 @@ const game = {
     const dv = this.devRun = opts.dev ? { ...opts.dev } : null; // DEV page (dev.js)
     START_FLOOR = dv ? dv.length : 20;
     menu.hide();
-    if (this.state === 'hub' || this.boarding || this.exploring) { yaw = pitch = 0; this.doorT = this.doorTarget = 0; elev.setDoor(0); } // up from the courtyard: facing the doors, and they are shut
+    if (this.state === 'hub' || this.boarding || this.exploring || this.hallWalk) { yaw = pitch = 0; this.doorT = this.doorTarget = 0; elev.setDoor(0); } // up from the courtyard: facing the doors, and they are shut
     if (!dv) story.due = false; // (went up again instead)
     this.challenge = opts.challenge || null; this.lobby = null; if (mobile) mobile.full();
     this.night = clampNight(opts && opts.night != null ? opts.night : loadProgress().night);
@@ -711,6 +712,7 @@ const game = {
     const L = this.shared; c.board.share = L && !renderer.xr.isPresenting ? () => share(L) : null;
   },
   /** Out in the courtyard, whichever way you got there. */
+  get walkPace() { return (menu.settings.moveSpeed || 1.2) / 1.2; },
   get outside() { return (this.state === 'hub' || this.state === 'win') && !!this.exploring && !this.boarding && !!(this.corridor && this.corridor.hub); },
   /** The first pay ever is waiting in the courtyard: you go and get it, so that you know the place. Afterwards all of it can be skipped. */
   get owed() { return !!(this.corridor && this.corridor.hub && this.corridor.hub.owed); },
@@ -1504,7 +1506,7 @@ const game = {
     if (this.state !== 'descending') { this.cabin(1.6); audio.later(() => { if (this.state !== 'jumpscare' && this.state !== 'gameover') this.cabin(1); }, 60); }
     this.fearPulse = Math.max(this.fearPulse || 0, 0.35); // everyone human flinches at a gunshot
     if (this.below.active) { const hit = this.below.shoot(ray); if (hit) { if (hit === 'gate') audio.ricochet(ray.ray.origin); return hit; } }
-    if (events.shoot(ray)) { gore.spurt(events.KINDS.roof.head(new THREE.Vector3()), new THREE.Vector3(0, -1, 0)); return 'roof'; }
+    if (events.active === 'help') { if (events.shoot(ray)) return 'help'; } else if (events.shoot(ray)) { gore.spurt(events.KINDS.roof.head(new THREE.Vector3()), new THREE.Vector3(0, -1, 0)); return 'roof'; }
     return this.tryKick(ray);
   },
 
@@ -1855,7 +1857,7 @@ const game = {
     let dist = stage === 'shake' ? 0.44 - Math.min(1, (t - T_FREEZE) / 0.8) * 0.06 : 0.44;
     for (let i = 0; i < 12; i++) {
       const x = camWorld.x + fwd.x * dist, z = camWorld.z + fwd.z * dist;
-      if (this.below.active || Math.abs(x) <= 0.8 + GROW && z >= -0.95 && z <= 0.88 + GROW) break;
+      if (this.below.active || this.hallWalk || Math.abs(x) <= 0.8 + GROW && z >= -0.95 && z <= 0.88 + GROW) break;
       dist = Math.max(0.3, dist - 0.08);
     }
     const yawEnd = Math.atan2(-fwd.x, -fwd.z);
@@ -1936,7 +1938,7 @@ const game = {
 
   /** Dev mode "can't die": the scare plays, then the ride goes on from where it was. */
   surviveScare(sc) {
-    if (this.visitor === sc.v) this.visitor = null;
+    if (this.visitor === sc.v) this.visitor = null; if (this.hallWalk) { this.hallWalk = this.lost = false; this.drag = 1; player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); yaw = pitch = 0; }
     this.fearPulse = 0; this.cabin(1);
     audio.setDread(0.1); audio.setPresence && audio.setPresence(0);
     this.autoCloseAt = null;
@@ -2247,6 +2249,10 @@ let stickHeld = '';
 function clampPlayer() {
   camera.getWorldPosition(headW);
   if (game.below.walk) { const [x, z] = game.below.clamp(headW); player.position.x += x - headW.x; player.position.z += z - headW.z; return; }
+  if (game.hallWalk) { // out into the hall for somebody (ev/help.js); between the open doors nothing holds you
+    let x = headW.x, z = headW.z; if (z > -1.35) { const lim = z > -0.83 ? 0.78 + GROW : 0.4; if (z > -1.25 || Math.abs(x) < 0.9) x = Math.max(-lim, Math.min(lim, x)); z = Math.min(0.82 + GROW, z); if (!events.KINDS.help.walk && z > -0.95) z = Math.max(CAB_LIMIT.zMin, z); } else { [x, z] = events.KINDS.help.limit(x, z); if (z > -1.4 && Math.abs(x) > 0.4) z = -1.4; }
+    player.position.x += x - headW.x; player.position.z += z - headW.z; return;
+  }
   if (game.exploring && game.state !== 'below') { // out of the cabin, through the passage, into the courtyard (no further than the gate)
     const inPassage = headW.z > -4.4;
     let wallZ = 0, lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 + GROW : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : PATIO.side + 0.85;
@@ -2267,15 +2273,24 @@ function clampPlayer() {
 }
 /** Running, outside the cabin only: the button over the stick (phone), Shift (PC), the left stick pressed in while you walk (VR). */
 let runK = 0, vrRun = false;
-function runs(dt) { const on = game.exploring && !game.paused && (keys.has('ShiftLeft') || keys.has('ShiftRight') || vrRun || !!(mobile && mobile.run)); runK += ((on ? 1 : 0) - runK) * Math.min(1, dt * 6); }
+function runs(dt) { const on = (game.exploring || game.hallWalk) && !(game.drag < 1) && !game.paused && (keys.has('ShiftLeft') || keys.has('ShiftRight') || vrRun || !!(mobile && mobile.run)); runK += ((on ? 1 : 0) - runK) * Math.min(1, dt * 6); }
 function movePlayer(ax, ay, dt) { // ax/ay: -1..1 stick (y forward = -1)
   if (Math.abs(ax) < 0.15 && Math.abs(ay) < 0.15) return;
   camera.getWorldQuaternion(_fq);
   const fwd = _mvF.set(0, 0, -1).applyQuaternion(_fq); fwd.y = 0; fwd.normalize();
   const right = _mvR.set(-fwd.z, 0, fwd.x);
-  const sp = (menu.settings.moveSpeed || 1.2) * dt * (game.exploring ? 1.6 * (1 + 0.45 * runK) : 1); // (the courtyard: nobody wants to cross it slowly; runK: running)
+  const sp = (menu.settings.moveSpeed || 1.2) * dt * (game.exploring || game.hallWalk ? 1.6 * (1 + 0.45 * runK) * (game.drag ?? 1) : 1); // (the courtyard: nobody wants to cross it slowly; runK: running)
   player.position.addScaledVector(fwd, -ay * sp).addScaledVector(right, ax * sp);
 }
+/** Your own feet and breath, outside the cabin only: what you hear of the others comes in between. */
+const stepAt = new THREE.Vector3(); let gone = 0, breath = 0, breathT = 0, inhale = false;
+function footfall(dt) {
+  camera.getWorldPosition(headW); const d = Math.hypot(headW.x - stepAt.x, headW.z - stepAt.z); stepAt.copy(headW); const out = (game.exploring || game.hallWalk || game.below.walk) && headW.z < -1 && !game.paused && !menu.visible && !['jumpscare', 'gameover'].includes(game.state), tense = game.hallWalk || game.below.walk;
+  if (out && d < 0.5) { gone += d; if (gone > (runK > 0.5 ? 0.95 : 0.7)) { gone = 0; audio.step(stepAt.clone().setY(headW.y - 1.6), runK > 0.5 ? 0.5 : 0.22); } }
+  breath = Math.max(0, Math.min(1, breath + (out && d > 0.005 && (runK > 0.5 || game.drag < 1) ? dt / 5 : -dt / 7)));
+  if (breath > 0.18 && !game.paused && tense) { breathT -= dt; if (breathT <= 0) { inhale = !inhale; breathT = (inhale ? 0.42 : 0.62) * (1.7 - breath * 0.8); audio.breathe && audio.breathe(inhale, 0.12 + breath * 0.3); } }
+}
+game.breath = () => breath;
 function turnPlayer(angle) { // rotate the dolly around the head so the view pivots in place
   camera.getWorldPosition(headW);
   player.position.sub(headW).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle).add(headW);
@@ -2297,7 +2312,7 @@ function updateInput(dt) {
       const src = c.userData.input, gp = src && src.gamepad;
       if (gp && !menu.visible && game.state !== 'jumpscare') {
         const ax = gp.axes[2] || 0, ay = gp.axes[3] || 0;
-        if (src.handedness === 'left') { const walks = Math.hypot(ax, ay) > 0.4; if (!walks) vrRun = false; else if (game.exploring && gp.buttons[3] && gp.buttons[3].pressed) vrRun = true; movePlayer(ax, ay, dt); }
+        if (src.handedness === 'left') { const walks = Math.hypot(ax, ay) > 0.4; if (!walks) vrRun = false; else if ((game.exploring || game.hallWalk) && gp.buttons[3] && gp.buttons[3].pressed) vrRun = true; movePlayer(ax, ay, dt); }
         else if (menu.settings.snapTurn !== false) {
           if (Math.abs(ax) > 0.7 && snapReady) { snapReady = false; turnPlayer(ax > 0 ? -Math.PI / 4 : Math.PI / 4); }
           if (Math.abs(ax) < 0.3) snapReady = true;
@@ -2371,7 +2386,7 @@ function updateInput(dt) {
     if (!bend(dt)) { movePlayer(kx, ky, dt); if (mobile) movePlayer(mobile.move.x, mobile.move.y, dt); }
   }
   events.hold = !renderer.xr.isPresenting && !menu.visible && (keys.has('Space') || keys.has('KeyC') || (mobile && (events.active === 'door' ? mobile.push : mobile.hold)) || (dragging && moved < 40 && (mouseOnDoors() || events.holds(raycaster))));
-  if (!events.lean || renderer.xr.isPresenting) clampPlayer();
+  if (!events.lean || renderer.xr.isPresenting) clampPlayer(); footfall(dt);
   flash.update(dt, torchShown);
   menu.update(dt);
   if (mobile) mobileState();

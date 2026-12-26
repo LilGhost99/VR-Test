@@ -26,11 +26,12 @@ import { create as evCrank } from './ev/crank.js';
 import { create as evWires } from './ev/wires.js';
 import { create as evMirror } from './ev/mirror.js';
 import { create as evCable } from './ev/cable.js';
+import { create as evHelp } from './ev/help.js';
 import { create as evGhosts } from './ev/ghosts.js';
 import { create as evDespair } from './ev/despair.js';
 
 export const TEXT_NIGHTS = 3; // from the next night on nobody tells you what to do
-export const KIND_NAMES = ['door', 'roof', 'fuse', 'two', 'copy', 'behind', 'cable', 'crank', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'nada', 'cuatas'];
+export const KIND_NAMES = ['door', 'roof', 'fuse', 'two', 'copy', 'behind', 'cable', 'crank', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'nada', 'cuatas', 'help'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -45,7 +46,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   plate.renderOrder = 1400; plate.visible = false; plate.userData.keep = true; scene.add(plate);
   // Orders are for the first three nights: after that a line of text only gives you room to breathe. What stays: anything SOMEBODY says (voice), and
   // five things nobody could guess, the very first time in your life that they happen (`FIRST`; kept in dlii-told). The game over page still says what to do.
-  const FIRST = ['crank', 'fuse', 'roof', 'cable', 'behind', 'still']; let lesson = false;
+  const FIRST = ['crank', 'fuse', 'roof', 'cable', 'behind', 'still', 'help']; let lesson = false;
   const mute = () => game.night > TEXT_NIGHTS && !lesson;
   const firstTime = (k) => { if (!FIRST.includes(k)) return false; if (k === 'fuse') k = 'wires'; /* (new: whoever knew the fuses is told once) */ let a = []; try { a = JSON.parse(localStorage.getItem('dlii-told')) || []; } catch (e) { /* private mode */ } if (!Array.isArray(a)) a = []; if (a.includes(k)) return false; try { localStorage.setItem('dlii-told', JSON.stringify([...a, k])); } catch (e) { /* private mode */ } return true; };
   function say(text, at, rotY = 0, k = 1, voice = false) {
@@ -236,7 +237,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, links, edges,
     get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
   };
-  const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable, fuse: evWires, crank: evCrank };
+  const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable, fuse: evWires, crank: evCrank, help: evHelp };
   for (const k in OWN) KINDS[k] = OWN[k](ctx);
   { const G = evDespair(ctx); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
   { const G = evGhosts(ctx, KINDS); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
@@ -262,8 +263,8 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       for (let q = 0; q < n; q++) {
         const k = order[q % order.length], K = KINDS[k];
         const c = schedule.map((e, i) => i).filter((i) => K.ok(schedule[i], i) && !schedule[i].event && !schedule[i].dud && !(schedule[i].kept && K.when === 'stop') && (K.when === 'stop' || i < schedule.length - 1));
-        const far = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 3)), near = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 2)), pool = far.length ? far : near.length ? near : c;
-        if (!pool.length) continue;
+        const far = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 3)), near = c.filter((i) => taken.every((t) => Math.abs(t - i) >= 2)), pool = far.length ? far : near.length ? near : K.make ? [] : c;
+        if (!pool.length) { const e = K.make && K.make(schedule, rng, taken); if (e) { mark(e, k); taken.push(schedule.indexOf(e)); } continue; }
         const i = pool[Math.floor(rng() * pool.length)]; mark(schedule[i], k); taken.push(i);
       }
       events.ghosts(schedule, features, seed); events.jams(schedule, features, seed);
