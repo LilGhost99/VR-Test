@@ -5,7 +5,7 @@
 //          on the doors). Every blow from outside opens them a little; too slow and it gets in.
 //   roof   the cabin stops, something walks on the roof and slides the hatch open. Pull the chain (PC: click it) until the
 //          hatch is shut, or shoot what looks in.
-//   fuse   a short between floors: ev/wires.js.
+//   fuse   a short between floors: ev/wires.js.   crank   the motor dies, you wind it down: ev/crank.js.
 //
 // Rides are stretched / stopped through events.rate (main.js scales the ride's clock with it).
 // A kind is an object in KINDS: { when: 'stop' | 'ride', ok(entry, i), begin(entry), update(dt) -> true when over, end() }.
@@ -22,6 +22,7 @@ import { sfx } from './sfx_events.js';
 import { create as evTwo } from './ev/two.js';
 import { create as evCopy } from './ev/copy.js';
 import { create as evBehind } from './ev/behind.js';
+import { create as evCrank } from './ev/crank.js';
 import { create as evWires } from './ev/wires.js';
 import { create as evMirror } from './ev/mirror.js';
 import { create as evCable } from './ev/cable.js';
@@ -29,7 +30,7 @@ import { create as evGhosts } from './ev/ghosts.js';
 import { create as evDespair } from './ev/despair.js';
 
 export const TEXT_NIGHTS = 3; // from the next night on nobody tells you what to do
-export const KIND_NAMES = ['door', 'roof', 'fuse', 'two', 'copy', 'behind', 'cable', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'nada', 'cuatas'];
+export const KIND_NAMES = ['door', 'roof', 'fuse', 'two', 'copy', 'behind', 'cable', 'crank', 'bounce', 'panic', 'still', 'loop', 'peek', 'line', 'self', 'nada', 'cuatas'];
 export const JAM = { at: 0.34, push: 0.11, hold: 0.018, back: 0.025, pc: 0.1, max: 0.18, blow: 0.03, reach: 10, limit: 16 };
 
 export function createEvents({ game, elev, hands, haptics, renderer, camera, scene }) {
@@ -44,7 +45,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
   plate.renderOrder = 1400; plate.visible = false; plate.userData.keep = true; scene.add(plate);
   // Orders are for the first three nights: after that a line of text only gives you room to breathe. What stays: anything SOMEBODY says (voice), and
   // five things nobody could guess, the very first time in your life that they happen (`FIRST`; kept in dlii-told). The game over page still says what to do.
-  const FIRST = ['fuse', 'roof', 'cable', 'behind', 'still']; let lesson = false;
+  const FIRST = ['crank', 'fuse', 'roof', 'cable', 'behind', 'still']; let lesson = false;
   const mute = () => game.night > TEXT_NIGHTS && !lesson;
   const firstTime = (k) => { if (!FIRST.includes(k)) return false; if (k === 'fuse') k = 'wires'; /* (new: whoever knew the fuses is told once) */ let a = []; try { a = JSON.parse(localStorage.getItem('dlii-told')) || []; } catch (e) { /* private mode */ } if (!Array.isArray(a)) a = []; if (a.includes(k)) return false; try { localStorage.setItem('dlii-told', JSON.stringify([...a, k])); } catch (e) { /* private mode */ } return true; };
   function say(text, at, rotY = 0, k = 1, voice = false) {
@@ -235,7 +236,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     game, elev, hands, haptics, renderer, camera, scene, audio, root, vr, build, world, say, ahead, hush, lerpRate, attack, riding, links, edges,
     get events() { return events; }, get crew() { return game.crewApi; }, get entry() { return curE; },
   };
-  const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable, fuse: evWires };
+  const OWN = { two: evTwo, copy: evCopy, behind: evBehind, mirror: evMirror, cable: evCable, fuse: evWires, crank: evCrank };
   for (const k in OWN) KINDS[k] = OWN[k](ctx);
   { const G = evDespair(ctx); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
   { const G = evGhosts(ctx, KINDS); for (const k in G) { OWN[k] = G[k]; KINDS[k] = G[k]; } }
@@ -257,6 +258,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
       const n = Math.max(1, features.eventCount || 1), taken = [];
       const fresh = features.fresh && features.fresh.length ? features.fresh.filter((k) => KINDS[k]) : [kinds[kinds.length - 1]];
       const order = [...fresh, ...kinds.filter((k) => !fresh.includes(k)).map((k) => [rng(), k]).sort((a, b) => a[0] - b[0]).map((q) => q[1])]; // tonight's new ones always happen
+      if (features.odd) { const pick = (l, m) => l.map((k) => [rng(), k]).sort((a, b) => a[0] - b[0]).slice(0, m).map((q) => q[1]); order.splice(0, order.length, ...fresh, ...pick(features.old || [], n - fresh.length - (features.odd.length ? 1 : 0)), ...pick(features.odd, 1)); } // (one new thing a night: twice; something known; at most one surprise)
       for (let q = 0; q < n; q++) {
         const k = order[q % order.length], K = KINDS[k];
         const c = schedule.map((e, i) => i).filter((i) => K.ok(schedule[i], i) && !schedule[i].event && !schedule[i].dud && !(schedule[i].kept && K.when === 'stop') && (K.when === 'stop' || i < schedule.length - 1));
@@ -297,6 +299,7 @@ export function createEvents({ game, elev, hands, haptics, renderer, camera, sce
     /** A finger or the mouse on something that is dragged (the wires): { move(ray), up() }, or null. */
     finger(ray) { const c = cur; if (!c || !c.down || !c.down(ray)) return null; return { move: (r) => { if (cur === c) c.move(r); }, up: () => { if (cur === c) c.up(); } }; },
     /** Phone, PC: where the eyes bend down to ({ p, look }), or null. leave(): stand up. */
+    get handy() { return !!(cur && cur.down); },
     get lean() { return (cur && cur.lean) || null; }, leave() { if (cur && cur.leave) cur.leave(); },
     /** How far the jammed doors are from shut: 0 where they jammed .. 1 shut. */
     get jamK() { return door.jam == null ? 0 : Math.max(0, Math.min(1, 1 - door.jam / JAM.at)); },

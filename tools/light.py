@@ -51,8 +51,8 @@ async def checks(pg, errs):
     def check(name, cond, info=''):
         nonlocal ok; ok = ok and bool(cond); print(('PASS ' if cond else 'FAIL ') + name, info)
     ev = pg.evaluate
-    # ---- nights 1-3: nothing of it exists ----
-    for n in (1, 2, 3):
+    # ---- nights 1-2: nothing of it exists ----
+    for n in (1, 2):
         r = await ev('''(n) => { const g = DBG.game; g.start({ night: n }); LT.step(5); return { flag: !!g.features.flashlight, dark: g.schedule.filter(e => e.dark).length,
           lights: LT.lights(), inScene: !!DBG.flash.root.parent, toggled: g.toggleFlash(), on: DBG.flash.on }; }''', n)
         check(f'night {n}: no flashlight, no outages, no extra light', not r['flag'] and r['dark'] == 0 and r['lights']['spot'] == 0 and not r['inScene'] and not r['on'], r)
@@ -99,7 +99,7 @@ async def checks(pg, errs):
     # ---- the reflex pose is put back exactly ----
     r = await ev('''(() => { const g = DBG.game, res = {}; for (const id of DBG.ids().humans) for (const kind of ['squint', 'hand']) { DBG.setup({ id, kind: 'human', night: 4, dark: true, torch: true, t: 0.05 }); const v = g.visitor; v.react.kind = kind;
         LT.until(() => v.phase === 'wait' && v.phaseT > 0.5); v.react.t = 0; LT.step(60); const k = v.react.k; g.toggleFlash(); LT.step(150); const h = v.inst.h;
-        const val = Math.max(...[h.head, h.torso, h.armL.shoulder, h.armR.shoulder, h.armL.elbow, h.armR.elbow].flatMap(j => [j.rotation.x, j.rotation.y, j.rotation.z]).map(x => Math.abs(x)));
+        const val = Math.max(...[h.head, h.torso, h.armL.shoulder, h.armR.shoulder, h.armL.elbow, h.armR.elbow].flatMap(j => [j.rotation.x, j.rotation.y, j.rotation.z]).map(x => Math.abs(Math.atan2(Math.sin(x), Math.cos(x)))));
         res[id + ' ' + kind] = [+k.toFixed(2), +v.react.k.toFixed(3), +val.toFixed(2)]; } return res; })()''')
     check('people react when lit and relax afterwards', all(v[0] > 0.9 and v[1] < 0.02 and v[2] < 2.6 for v in r.values()), r)
     # ---- light restored: game over, restart, menu ----

@@ -21,6 +21,7 @@ import { makeTextPanel } from './ui.js';
 import { walkCycle, idlePose } from './humanoid.js';
 import { MONSTERS, HUMANS } from './visitors/index.js';
 import { createRegulars } from './regulars.js';
+import { createBelow } from './basement.js';
 import { makeCtx } from './visitors/kit.js';
 import { createHands } from './hands.js';
 import { loadProgress, setCurrentNight, completeNight, featuresForNight, nightInfo, clampNight } from './progress.js';
@@ -153,6 +154,7 @@ function onSelect(src) {
   if (game.board && game.board.select(raycaster)) { haptics.play('button', handOf(src)); return; } // the records in the courtyard
   if (hitsClose()) { game.pressClose(handOf(src)); return; }
   const hand = src && src.userData.input && src.userData.input.handedness;
+  if (game.below.select(raycaster)) return;
   if (gear.select(raycaster, hand)) return; // the supply box
   if (!(hand === 'right' && hands.holding('right')) && events.select(raycaster, hand)) return;
   // right trigger with the revolver in hand: fire along the barrel
@@ -200,12 +202,12 @@ window.addEventListener('pointerup', (e) => {
 });
 /** A finger or the mouse put down on something that is dragged (the wires under the buttons): { move(x, y), up() } or null. */
 let wire = null; const aimAt = (x, y) => { camera.updateMatrixWorld(); raycaster.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera); return raycaster.ray; };
-function fingerAt(x, y) { if (!events || menu.visible || game.paused || renderer.xr.isPresenting || events.active !== 'fuse') return null; const h = events.finger(aimAt(x, y)); return h && { move: (a, b) => h.move(aimAt(a, b)), up: h.up }; }
+function fingerAt(x, y) { if (!events || menu.visible || game.paused || renderer.xr.isPresenting || !events.handy) return null; const h = events.finger(aimAt(x, y)); return h && { move: (a, b) => h.move(aimAt(a, b)), up: h.up }; }
 /** Phone, PC: bend down to what you are working on, and stand up again. True while bent. */
 const lean = { y: null, k: 0 }, _lp = new THREE.Vector3();
 function bend(dt) {
   const L = !game.paused && events.lean; if (!L && lean.y == null) return false; const k = Math.min(1, dt * 6); lean.k += ((L ? 1 : 0) - lean.k) * k; flash.low = lean.k; if (gun.root.parent === camera) gun.root.position.y -= lean.k * 0.34; // (what you hold goes down out of the way)
-  if (!L) { const d = lean.y - player.position.y; player.position.y += d * k; if (!dragging && events.active !== 'fuse' && pitch < -0.1) pitch += (-0.05 - pitch) * k; if (Math.abs(d) < 0.004) { player.position.y = lean.y; lean.y = null; lean.k = flash.low = 0; } return false; }
+  if (!L) { const d = lean.y - player.position.y; player.position.y += d * k; if (!dragging && !events.handy && pitch < -0.1) pitch += (-0.05 - pitch) * k; if (Math.abs(d) < 0.004) { player.position.y = lean.y; lean.y = null; lean.k = flash.low = 0; } return false; }
   if (lean.y == null) lean.y = player.position.y; camera.getWorldPosition(_lp); player.position.addScaledVector(_lp.sub(L.p), -k); _lp.copy(L.look).sub(L.p); const a = Math.atan2(-_lp.x, -_lp.z) - player.rotation.y - yaw; yaw += Math.atan2(Math.sin(a), Math.cos(a)) * k; pitch += (Math.atan2(_lp.y, Math.hypot(_lp.x, _lp.z)) - pitch) * k; camera.rotation.set(pitch, yaw, 0, 'YXZ'); return true;
 }
 /** Click / tap: use whatever is there. False when it was nothing. */
@@ -217,6 +219,7 @@ function useAt(x, y) {
   else if (game.board && game.board.select(raycaster)) { /* the records in the courtyard */ }
   else if (hitsClose()) game.pressClose();
   else if (gear.select(raycaster)) { /* the supply box: lid, items, rounds */ }
+  else if (game.below.select(raycaster)) { /* the lever down there */ }
   else if (events.select(raycaster)) { /* chain, fuses */ }
   else if ((TOUCH || !gear.inHand('gun')) && steal.select(raycaster)) { /* somebody's hat... (PC with the revolver in hand: a click fires, use X) */ }
   else if (flash.root.visible && raycaster.intersectObject(flash.body, false).length) game.toggleFlash(); // tap the torch
@@ -454,7 +457,7 @@ const game = {
 
   /** Wipe everything a run leaves behind (people, storeys, decals, flags, the player's position). */
   resetRun() {
-    darkness.reset(); steal.reset(); events.reset(); dud.reset(); disguise.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
+    if (this.below) this.below.drop(); this.sunk = false; darkness.reset(); steal.reset(); events.reset(); dud.reset(); disguise.reset(); crew.reset(this.seed); this.endOutage(); flash.set(false, true); gore.clear(); flash.charge = 1; flash.drains = !(this.devRun && this.devRun.battery === false); this.tipped = {}; gear.reset(this.features); touch.reset();
     for (const p of this.passengers) disposeObject(p.inst.object);
     this.passengers = []; this.dropRiding();
     for (const b of this.bodies) disposeObject(b.inst.object);
@@ -858,7 +861,7 @@ const game = {
     if (entry && entry.repeat) elev.setDisplay(entry.repeat); // (the same floor again)
     this.clearVisitor(); elev.glass.age(); // what is on the glass dries
     for (const b of this.bodies.slice()) if (b.out) this.removeBody(b);
-    if (this.floor === 1) { this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
+    if (this.floor === 1) { if (this.features.basement && !this.sunk && !this.passengers.some((p) => p.impostor && p.state !== 'leaving') && !this.bodies.some((b) => b.impostor && !b.out)) { this.sunk = true; this.below.sink(); return; } this.setState('opening'); this.doorTarget = 1; audio.door(); return; }
     if (entry && entry.def) { this.spawnVisitor(entry.def, entry.seed, entry.impostor, entry.back); this.visitor.regular = entry.regular || null; disguise.wear(this.visitor, entry); if (!this.farStart) this.comeFrom(entry); }
     this.entry = entry; dud.roll(entry);
     // small things that happen on a floor by themselves: always on an empty one, now and then on the others
@@ -957,6 +960,7 @@ const game = {
     elev.pressAnim(1); audio.later(() => elev.pressAnim(0), 150);
     if (this.paused || menuOpen()) return;
     haptics.play('button', hand); // the same click whether or not the door obeys
+    if (this.state === 'below') { if (this.below.close()) { audio.click(); audio.door(); } else audio.buzz(); return; }
     if (events.press(hand)) return;
     if (this.deadPress(hand) || dud.press(hand)) return;
     const canClose = this.state === 'open' || (this.state === 'opening' && this.floor !== 1);
@@ -1850,7 +1854,7 @@ const game = {
     let dist = stage === 'shake' ? 0.44 - Math.min(1, (t - T_FREEZE) / 0.8) * 0.06 : 0.44;
     for (let i = 0; i < 12; i++) {
       const x = camWorld.x + fwd.x * dist, z = camWorld.z + fwd.z * dist;
-      if (Math.abs(x) <= 0.8 + GROW && z >= -0.95 && z <= 0.88 + GROW) break;
+      if (this.below.active || Math.abs(x) <= 0.8 + GROW && z >= -0.95 && z <= 0.88 + GROW) break;
       dist = Math.max(0.3, dist - 0.08);
     }
     const yawEnd = Math.atan2(-fwd.x, -fwd.z);
@@ -1911,6 +1915,7 @@ const game = {
       elev.setLight(0.05);
       audio.setDread(0.3); audio.setPresence && audio.setPresence(0);
       const d = sc.v.def;
+      if (this.below.active) { this.exploring = false; this.setPower(1); this.openMenu('gameover', { floor: 'S3', name: d.name, hint: d.hint, stats: { ...this.stats }, below: true }); return; } // (the night is not over: from here again)
       this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: (this.scare && this.scare.v.inst.hint) || d.hint || 'It was not human.', tip, stats: { ...this.stats }, ...this.result(false) });
     }
   },
@@ -2074,6 +2079,7 @@ const game = {
         }
         break;
       case 'jumpscare': this.updateJumpscare(dt); break;
+      case 'below': this.below.update(dt); break;
     }
     this.updateOutage(dt); this.updateTorch(dt); darkness.update(dt, this.dark() && this.state !== 'jumpscare', this.doorT > 0.5, !!events.active || !!this.scare, this.visitor && this.visitor.z);
     if (this.state !== 'jumpscare') { dud.before(); this.updateVisitor(dt); disguise.update(dt); this.leaveRoom(); }
@@ -2110,8 +2116,10 @@ events = createEvents({ game, elev, hands, haptics, renderer, camera, scene });
 const contact = createContact({ game, glass: elev.glass, camera, haptics }); game.contact = contact;
 const shift = createShift({ game, camera, events, haptics }), dud = createDud({ game, events, shift, camera, haptics, elev }); dud.on = !DEBUG; const disguise = createDisguise({ game, shift }); disguise.on = !DEBUG; dud.blink = (k) => disguise.blink(k); disguise.before = (v) => { dud.before(); contact.undo(v); }; // (tests turn it on: tools/dud.py) CLOSE failing, and the hall that turns
 const regulars = createRegulars({ humans: HUMANS }); regulars.on = !DEBUG; game.regulars = regulars; // who rode with you before (tests turn it on)
+game.below = { active: false, walk: false, drop() {}, select() {}, grab() {} };
 const crew = createCrew({ game, camera, scene, spots: PASSENGER_SPOTS, events, haptics, inVR: () => renderer.xr.isPresenting });
 game.crewApi = crew;
+game.below = createBelow({ game, elev, camera, scene, haptics, events, crew, flash, mirror: () => events.KINDS.mirror, speed: () => (menu.settings.moveSpeed || 1.2) / 1.2, place() { yaw = pitch = 0; player.position.set(0, 0, 0.3); player.rotation.set(0, 0, 0); } });
 game.spareRound = () => { if (gear.available('gun') && !gear.ammo.endless) gear.ammo.putBack(); };
 game.helpPush = () => crew.push(); game.busyHelping = (p) => crew.helping(p);
 game.eventsOn = !DEBUG; // tests play without them unless they ask
@@ -2173,6 +2181,7 @@ menu.onAction = (action, value) => {
   if (action === 'challenge') game.start({ night: challenge.night, challenge });
   else if (action === 'share') share(value);
   else if (action === 'start') game.start(value || {});           // value: { night } (title: continue / new game / night select)
+  else if (action === 'restart' && game.below.active) { menu.hide(); game.below.retry(); }
   else if (action === 'restart') game.start({ night: game.night, dev: game.devRun, challenge: game.challenge }); // try again = same night
   else if (action === 'nextnight') game.start({ night: game.night + 1, dev: game.devRun });
   else if (action === 'resume') { if (game.state === 'hub' && game.reworded) { game.toTitle(); return; } menu.hide(); crew.show(true); game.paused = false; if (game.state === 'descending') audio.setMoving(true); }
@@ -2236,7 +2245,8 @@ let snapReady = true, pauseHeld = false, torchHeld = false, cylHeld = false;
 let stickHeld = '';
 function clampPlayer() {
   camera.getWorldPosition(headW);
-  if (game.exploring) { // out of the cabin, through the passage, into the courtyard (no further than the gate)
+  if (game.below.walk) { const [x, z] = game.below.clamp(headW); player.position.x += x - headW.x; player.position.z += z - headW.z; return; }
+  if (game.exploring && game.state !== 'below') { // out of the cabin, through the passage, into the courtyard (no further than the gate)
     const inPassage = headW.z > -4.4;
     let wallZ = 0, lim = headW.z > -1.0 ? (headW.z > -0.83 ? 0.78 + GROW : 0.4) : inPassage ? 0.98 : headW.z < PATIO.gate + 0.6 ? 1.05 : PATIO.side + 0.85;
     if (!inPassage || Math.abs(headW.x) < 1.15) wallZ = 0; else if (headW.z < -3.4) wallZ = -4.72; // (against the wall beside the passage: stay in the courtyard)
@@ -2311,7 +2321,7 @@ function updateInput(dt) {
       // squeeze at the supply box: its lid / an item. Near a body: grab it; it follows the hand until you let go
       const id = 'c' + controllers.indexOf(c), pm = hands.palm && hands.palm(hand, _palm);
       if (!pm) c.localToWorld(_palm.set(0, -0.04, 0.05));
-      const fresh = !!c.userData.squeeze && !c.userData.wasSq; c.userData.wasSq = !!c.userData.squeeze;
+      const fresh = !!c.userData.squeeze && !c.userData.wasSq; if (fresh && !game.paused) game.below.grab(_palm); c.userData.wasSq = !!c.userData.squeeze;
       const sq = !!c.userData.squeeze && !game.paused, own = steal.busy(hand), mine = events.grip(hand, _palm, sq && !own), box = gear.grip(hand, _palm, sq && !mine && !own);
       if (box || mine || steal.grip(hand, _palm, sq && !mine && !box, raycaster.ray)) { if (game.grabs.has(id)) game.grabEnd(id); } else if (c.userData.squeeze && !game.paused) {
         if (game.grabs.has(id)) game.grabMove(id, _palm); else if (!game.grabStart(id, _palm) && fresh) game.grabFar(id, raycaster.ray, _palm);

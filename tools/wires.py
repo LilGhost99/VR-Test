@@ -7,7 +7,7 @@ RIDE = """() => { const { g, E, T } = EV; EV.ride = (k, seed = 77, night = 7) =>
   EV.K = E.KINDS.fuse; EV.both = (n) => { for (let i = 0; i < n; i++) { DBG.updateInput(1 / 60); DBG.frameCam && DBG.frameCam(); EV.step(); } }; EV.at2 = (p) => { DBG.camera.updateMatrixWorld(); const q = p.clone().project(DBG.camera); return [(q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight, q.z]; }; EV.lidXY = () => EV.at2(EV.K.targets()[0].p); EV.wire = (k) => { const t = EV.K.targets().find((q) => q.id === 'w' + k); return t && EV.at2(t.p); }; EV.postXY = (i) => EV.at2(EV.K.post(i)); }"""
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']); errs = []; bad = []
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-watchdog']); errs = []; bad = []
         def check(n, c, i=''): print('PASS' if c else 'FAIL', n, str(i)[:700], flush=True); bad.append(n) if not c else None
         async def page(**k):
             cx = await b.new_context(**({'viewport': {'width': 800, 'height': 500}} | k)); pg = await cx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))

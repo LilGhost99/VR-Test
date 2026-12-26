@@ -42,11 +42,11 @@ async def checks(pg, errs):
     ev = pg.evaluate
     # ---- what is in it ----
     r = await ev('''(() => { const o = {}; for (const n of [1, 2, 3, 4, 7]) { GT.g.start({ night: n }); GT.step(5); o[n] = { items: ['note', 'gun', 'torch'].filter(k => GT.G.available(k)), rounds: GT.G.rounds, imps: GT.g.schedule.filter(e => e.impostor).length, s: GT.state(), inBox: DBG.gun.root.parent === GT.G.places.gun, torchIn: DBG.flash.root.parent === GT.G.places.torch, vis: [DBG.gun.root.visible, DBG.flash.root.visible] }; } return o; })()''')
-    want = {'1': ['note'], '2': ['gun'], '3': ['gun'], '4': ['gun', 'torch'], '7': ['gun', 'torch']}
+    want = {'1': ['note'], '2': ['gun'], '3': ['gun', 'torch'], '4': ['gun', 'torch'], '7': ['gun', 'torch']}
     check('contents per night', {k: v['items'] for k, v in r.items()} == want, {k: (v['items'], v['rounds']) for k, v in r.items()})
     check('rounds = impostors + 2 or 3, all in the box, gun empty, hands empty, lid shut', all(v['rounds'] == (0 if k == '1' else v['imps'] + (2 if k == '2' else 3)) and v['s']['live'] == 0 and not v['s']['gun'] and not v['s']['torch'] and not v['s']['lid'] for k, v in r.items()))
     await ev('GT.g.spare = 1')  # (the rest counts from three rounds)
-    check('the revolver and the torch lie in their places', all(r[k]['inBox'] for k in '2347') and not r['1']['inBox'] and r['4']['torchIn'] and not r['3']['torchIn'])
+    check('the revolver and the torch lie in their places', all(r[k]['inBox'] for k in '2347') and not r['1']['inBox'] and r['3']['torchIn'] and not r['2']['torchIn'])
     # ---- hint, and time to do it ----
     r = await ev('''(() => { const g = GT.g, o = {}; for (const n of [2, 4]) { g.start({ night: n }); let t = 0; while (g.travel === 0 && t < 40) { GT.step(); t += 1/60; } const moves = t; while (g.state !== 'open') { GT.step(); t += 1/60; } o[n] = { moves: +moves.toFixed(1), doors: +t.toFixed(1), waiting: GT.G.waiting() };
         g.start({ night: n }); GT.step(60 * 5); GT.G.ready(); t = 0; while (g.travel === 0) { GT.step(); t += 1/60; } o[n].after = +t.toFixed(1); } return o; })()''')

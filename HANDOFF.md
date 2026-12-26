@@ -132,6 +132,9 @@ Josh's brother found a run too long and repetitive. Plan agreed with Josh (2026-
    - Tests: tools/wires.py (real touches), tools/vr/wires.txt.
 32. [DONE] The mirror in the lift is out of every night and of DEV (Josh did not like it). ev/mirror.js stays for its stand-ins (ghosts.js). The changing mirror in the courtyard stays. Night 4 has 3 events now.
    - Being decided with him: ONE new mechanic per night (1 intro, 2 gun, 3 power cuts, 4 roof, 5 the wires, 6 and 7 open). He said no to an overload needle ("El peso").
+33. [DONE, untested on a real phone / headset] One new thing per night (src/progress.js: fresh / old / odd): 1 intro, 2 gun, 3 power cuts, 4 roof, 5 wires, 6 crank, 7 cable + basement. Everything else only as a surprise, one per night at most, from night 4.
+34. [DONE, untested on a real phone / headset] Night 6, `src/ev/crank.js`: the motor dies, a plate FLUSH with the back wall springs open and you wind the lift down; red lamp = fingers in the vent, do not turn. Josh: no pillar, nothing that sticks into the cabin; he likes the room there is.
+35. [DONE, untested on a real phone / headset] Night 7 ends in `src/basement.js` (game.below): past the lobby, out to the motor, three pulls, run back (they move only when the lamps are off), CLOSE. Dying there starts again from there. To try it: DEV, night 7, COURTYARD NEXT.
 
 Do them ONE AT A TIME: finish, run the tests, push, tick it here. Unfinished work goes on a branch named `wip-...`, with a note here, never on `main`.
 
