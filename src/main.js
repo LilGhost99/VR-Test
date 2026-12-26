@@ -941,7 +941,7 @@ const game = {
   sInfo(v) {
     camera.getWorldPosition(camWorld);
     const o = v.inst.object.position, S = this._s || (this._s = { player: new THREE.Vector3(), cam: camera });
-    S.t = v.t; S.phase = v.unmasked && ['turn', 'approach', 'wait', 'enter'].includes(v.phase) ? 'rejected' : v.phase; // (out of its disguise: no more manners)
+    S.t = v.t; S.phase = v.torn >= 9 && v.phase === 'enter' ? 'approach' : v.unmasked && ['turn', 'approach', 'wait', 'enter'].includes(v.phase) ? 'rejected' : v.phase; // (out of its disguise: no more manners)
      S.phaseT = v.phaseT; S.z = v.z; S.walkPhase = v.walkPhase; S.moving = v.moving;
     S.lit = v.react ? v.react.lit : 0; S.dark = this.dark();
     S.scareT = this.scare ? this.scare.t : 0; S.scareStage = this.scare ? this.scare.stage : null; S.vel = v.vel || 0;
@@ -1018,9 +1018,9 @@ const game = {
     } else if (v.phase === 'turn') { // CLOSE did not obey, and it stops pretending where it stands (dud.js)
       v.vel = 0; if (v.phaseT > (inst.turns || MASK.turns)) { v.turned = true; v.rush = 1.3; const w = v.after === 'wait'; this.callPhase(v, w ? 'wait' : 'approach'); if (w) v.phaseT = (inst.waitTime ?? 2.5) + (v.flinchT || 0) - 0.9; }
     } else if (v.phase === 'enter') {
-      v.z = Math.min(ENTER_Z, v.z + (v.run || 1.0) * dt); v.moving = true;
+      v.z = Math.min(ENTER_Z, v.z + (v.run || (v.torn >= 9 ? MASK.rush : 1.0)) * dt); v.moving = true; if (v.torn >= 9) v.moveSpeed = 2.4;
       if (v.z > -1.15 && this.state === 'open') {
-        if (v.def.kind === 'monster') { this.jumpscare(); return; }
+        if (v.def.kind === 'monster') { if (v.real && !v.unmasked && !v.torn) { disguise.tear(v); v.torn = 0.001; } if (v.torn == null || v.torn >= 9) { this.jumpscare(); return; } v.torn += dt; v.z = -1.15; v.moving = false; if (v.torn > 1.2) disguise.drop(v); }
         if (v.z >= ENTER_Z) this.boardPassenger(v);
       }
     }
@@ -1909,7 +1909,7 @@ const game = {
       audio.setDread(0.3); audio.setPresence && audio.setPresence(0);
       const d = sc.v.def;
       if (this.below.active) { this.exploring = false; this.setPower(1); this.openMenu('gameover', { floor: 'S3', name: d.name, hint: d.hint, stats: { ...this.stats }, below: true }); return; } // (the night is not over: from here again)
-      this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: (this.scare && this.scare.v.inst.hint) || d.hint || 'It was not human.', tip, stats: { ...this.stats }, ...this.result(false) });
+      this.openMenu('gameover', { floor: this.floor, name: d.name || 'It', hint: sc.v.worn || sc.v.inst.hint || d.hint || 'It was not human.', dressed: !!sc.v.worn, tip, stats: { ...this.stats }, ...this.result(false) });
     }
   },
 

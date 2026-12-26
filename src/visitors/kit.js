@@ -4,6 +4,7 @@ import { makeHumanoid, walkCycle, idlePose, drawHumanFace } from '../humanoid.js
 import { mat, flat, canvasTex, PAL } from '../psx.js';
 import { audio } from '../audio.js';
 import { propMesh } from '../style/wear.js';
+import { chatter } from '../style/face.js';
 
 // Warm stylised skin range built around PAL.skin (#c28a5e / light #d49d72 / shadow #6b442d), pale to deep.
 const SKINS = [0xc28a5e, 0xd49d72, 0xb47e55, 0xdcae88, 0xc99470, 0x9a6844, 0x7e5236, 0xa87250, 0xd0a07c, 0x64402c, 0x8a5a3a, 0xe0b894];
@@ -149,7 +150,8 @@ export function faceLife(h, rng, { half = false, mood = null, glances = 1 } = {}
     setMood(m) { m = m === 'normal' ? mood : m; if (m !== base) { base = m; dirty = true; } },
     update(dt) {
       if (f.locked) return;
-      if (f.frozen) { if (closed) { closed = false; paint(); } return; } // never freeze mid-blink
+      if (chatter(f, dt)) dirty = true; // (everybody's mouth moves, whoever they are)
+      if (f.frozen) { if (closed || dirty) { closed = false; paint(); } return; } // never freeze mid-blink
       blinkT -= dt;
       if (blinkT <= 0) { closed = !closed; blinkT = closed ? 0.12 : rng.range(2, 5); dirty = true; }
       lookT -= dt;

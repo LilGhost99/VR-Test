@@ -111,7 +111,7 @@ export function createCrew({ game, camera, scene, spots, events, haptics, inVR }
     const hgt = inst.h ? inst.h.height / 1.72 : 1;
     Object.assign(pl, { who: inst, text, rows: rows(text), sub, ask, up, n: 0, t: 0, side: 0, mood, end: text.length * 0.045 + hold, pitch: Math.max(0.85, Math.min(1.7, 1 + (1.02 - hgt) * 5)), at: null });
     pl.m.visible = true; pl.m.material.opacity = 1; draw(pl); quiet = 0; crew.log.push([game.floor, text]); if (crew.log.length > 200) crew.log.shift();
-    if (inst.h) inst.h._talk = 0;
+    if (inst.h) { inst.h._talk = 0; if (inst.h.face) inst.h.face.saying = text.length * 0.045 + 0.1; }
   }
   const headOf = (inst, out) => { if (inst.h && inst.h.head) return inst.h.head.localToWorld(out.set(0, 0.12, 0)); inst.object.getWorldPosition(out); out.y += 1.5; return out; };
   function updatePlates(dt) {

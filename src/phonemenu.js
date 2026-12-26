@@ -115,7 +115,7 @@ export function createPhoneMenu() {
     result(d, won, ending) {
       const s = d.stats || {}, r = d.score, t = (a, b) => tr(a, b); root.classList.toggle('dead', !won);
       form(won ? t('SHIFT REPORT', 'REPORTE DE TURNO') : t('END OF CONTRACT', 'AVISO DE BAJA'), won ? '6:00 AM' : `${t('NIGHT', 'NOCHE')} ${d.night || 1}`);
-      if (!won) { el('p', 'big', `${t('Floor', 'Piso')} ${d.floor ?? '?'}: ${word(d.name || 'It')}`, L); this.box(d.why || 'WHAT GAVE IT AWAY', d.hint || 'It was not human.'); }
+      if (!won) { el('p', 'big', `${t('Floor', 'Piso')} ${d.floor ?? '?'}: ${word(d.name || 'It')}${d.dressed ? t(', dressed as a person', ', con disfraz de persona') : ''}`, L); this.box(d.why || 'WHAT GAVE IT AWAY', d.hint || 'It was not human.'); }
       if (r) {
         const a = el('div', 'sum', '', L); if (r.grade && r.grade !== '-') { const q = stamp(r.grade); q.className = 'st'; put(a, q); } const c = el('div', '', '', a); put(c, ink(`${r.points} ${t('POINTS', 'PUNTOS')}`, won ? 2.67 : 2));
         const [txt, hot] = d.beat ? (r.points > d.beat ? [t(`YOU BEAT YOUR FRIEND (${d.beat})`, `LE GANASTE A TU AMIGO (${d.beat})`), 1] : [t(`Your friend still wins with ${d.beat}`, `Tu amigo te sigue ganando con ${d.beat}`), 0]) : r.record ? [t('NEW RECORD', 'NUEVO RÉCORD'), 1] : r.best ? [t(`Best ${r.best}, streak x${r.top}`, `Récord ${r.best}, racha x${r.top}`), 0] : ['', 0]; if (txt) el('div', 'sub' + (hot ? ' hot' : ''), txt, c); if (!won) { const q = stamp(t('FIRED', 'BAJA'), RED, false); q.classList.add('fired'); put(a, q); }

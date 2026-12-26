@@ -15,12 +15,15 @@ import { pixelText } from './cabin/panel.js';
 import { audio } from './audio.js';
 import { tr, TOUCH } from './platform.js';
 import { createFilms } from './films.js';
+import { furnish, car, CAR } from './lobby.js';
+import { chatter } from './style/face.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 const SEEN = 'dlii-arrived', FADE = 0.7;
 
 /** view(x, y | null, z, yaw, pitch): puts the eyes there (y null: standing, whatever their height). world(on): the elevator and its halls. dark(k): 0..1 black. */
-export function createArrival({ scene, camera, lights, fog, view, slide, world, dark, menu, tilt, inVR }) {
+export function createArrival({ scene, camera, lights, fog, view, slide, world, dark: cover, menu, tilt, inVR }) {
+  let black = 0; const dark = (k) => { black = k; cover(k); };
   const root = new THREE.Group(); root.visible = false; scene.add(root);
   // ---- what is said
   const TW = 226, TH = 34, tex = canvasTex(TW, TH, () => {}), plate = new THREE.Mesh(new THREE.PlaneGeometry(1.695, 0.255), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false })); plate.renderOrder = 1500; plate.visible = false; scene.add(plate); let sayT = 0;
@@ -162,29 +165,31 @@ export function createArrival({ scene, camera, lights, fog, view, slide, world, 
     // ------------------------------------------------------------------------------------------ the desk
     lobby() {
       const r = makeRng(31); air(0x0c0b0a, 0.03); view(-0.3, null, 3.4, 0, 0);
-      const k = new Paint(lamps([[1.35, 1.75, -0.7, 0xffc070, 1.5, 0.8], [-1.6, 3.0, -4.7, 0xffb060, 1.4, 1.2], [0, 3.6, 2, 0xffa850, 0.7, 1.5]], 0x15130f)); k.free(0, 0); const H = 4.2;
+      const k = new Paint(lamps([[1.35, 1.75, -0.7, 0xffc070, 1.5, 0.8], [-1.6, 3.0, -4.7, 0xffb060, 1.4, 1.2], [0.1, 3.2, 1.5, 0xffb868, 1.5, 1.6], [-3.6, 2.2, -1.1, 0xffb060, 0.8, 0.7], [-3.6, 2.2, 2.6, 0xffb060, 0.8, 0.7], [3.6, 2.2, -4.2, 0xffb060, 0.6, 0.7]], 0x15130f)); k.free(0, 0); const H = 4.2;
       grid(k, vec(-4, 0, 5), vec(8, 0, 0), vec(0, 0, -11), 16, 22, (i, j) => tone(r, (i + j) % 2 ? 0x8a8270 : 0x26241f, 0.08)); grid(k, vec(-4, H, -6), vec(8, 0, 0), vec(0, 0, 11), 12, 16, () => tone(r, 0x4a4234)); const w = worn(r, 0x6a5a48, 4);
-      grid(k, vec(-4, 0, 5 - 11), vec(8, 0, 0), vec(0, H, 0), 24, 13, (i, j) => (j < 4 ? tone(r, 0x3a2618, 0.1) : w(i, j, 24, 13))); grid(k, vec(4, 0, -6), vec(0, 0, 11), vec(0, H, 0), 30, 13, (i, j) => null); grid(k, vec(4, 0, 5), vec(0, 0, -11), vec(0, H, 0), 30, 13, (i, j) => (j < 4 ? tone(r, 0x3a2618, 0.1) : w(i, j, 30, 13))); grid(k, vec(-4, 0, -6), vec(0, 0, 11), vec(0, H, 0), 30, 13, (i, j) => (j < 4 ? tone(r, 0x3a2618, 0.1) : w(i, j, 30, 13)));
+      grid(k, vec(-4, 0, 5 - 11), vec(8, 0, 0), vec(0, H, 0), 24, 13, (i, j) => (i > 4 && i < 9 && j < 7 ? null : j < 4 ? tone(r, 0x3a2618, 0.1) : w(i, j, 24, 13))); grid(k, vec(4, 0, 5), vec(0, 0, -11), vec(0, H, 0), 30, 13, (i, j) => (j < 4 ? tone(r, 0x3a2618, 0.1) : w(i, j, 30, 13))); grid(k, vec(-4, 0, -6), vec(0, 0, 11), vec(0, H, 0), 30, 13, (i, j) => (j < 4 ? tone(r, 0x3a2618, 0.1) : w(i, j, 30, 13)));
       grid(k, vec(4, 0, 5), vec(-8, 0, 0), vec(0, H, 0), 24, 13, (i, j) => (j < 4 ? tone(r, 0x3a2618, 0.1) : w(i, j, 24, 13))); k.b(0x4a3020, 2.0, 2.9, 0.1, 0, 1.45, 4.95); for (const s of [-1, 1]) { k.b(0x6a4a30, 0.84, 2.6, 0.06, s * 0.44, 1.3, 4.88); k.b(0x1a1c24, 0.5, 1.3, 0.04, s * 0.44, 1.75, 4.85); k.b(0xb08a3a, 0.03, 0.34, 0.05, s * 0.1, 1.2, 4.83); }
       for (const [x, z] of [[-2.9, -2.4], [2.9, -3.4], [-2.9, 1.6], [2.9, 1.6]]) { k.cyl(0x7a6e5c, 0.24, H, x, H / 2, z); k.b(0x8a7e6a, 0.7, 0.25, 0.7, x, 0.12, z); k.b(0x8a7e6a, 0.8, 0.3, 0.8, x, H - 0.15, z); }
       k.b(0x4a2e1c, 2.3, 1.05, 0.6, 1.35, 0.52, -1.0); k.b(0x6a4428, 2.45, 0.07, 0.74, 1.35, 1.08, -1.0); for (let i = 0; i < 4; i++) k.b(0x35200f, 0.5, 0.75, 0.03, 0.5 + i * 0.56, 0.5, -0.69); k.b(0x3a2618, 2.3, 1.5, 0.08, 1.35, 1.85, -2.6); for (let i = 0; i < 40; i++) { const x = 0.38 + (i % 10) * 0.215, y = 1.28 + Math.floor(i / 10) * 0.34; k.b(0x1c1008, 0.18, 0.28, 0.03, x, y, -2.55); if (i % 7 !== 3) { k.b(0xb08a3a, 0.02, 0.1, 0.02, x, y + 0.02, -2.52); k.b(0x7a2a22, 0.045, 0.06, 0.012, x, y - 0.06, -2.515); } }
       k.cyl(0xb08a3a, 0.1, 0.03, 1.55, 1.13, -0.86); k.pot(0xb08a3a, 0.02, 0.36, 1.55, 1.3, -0.86); k.b(0x2a4a38, 0.36, 0.1, 0.16, 1.55, 1.5, -0.86); glow(k, (q) => q.b(0xffe0a0, 0.32, 0.02, 0.12, 1.55, 1.445, -0.86)); k.pot(0xc0a050, 0.055, 0.045, 0.75, 1.14, -0.82); k.b(0xc8bc98, 0.32, 0.012, 0.42, 1.0, 1.122, -0.88, 0, 0.1); k.b(0x7a1c14, 0.2, 0.004, 0.02, 1.0, 1.131, -0.78, 0, 0.1);
       // the elevator at the end, its dial, a clock
-      k.b(0x7a746a, 1.9, 2.75, 0.14, -1.6, 1.37, -5.93); k.b(0xa8842e, 0.9, 0.5, 0.06, -1.6, 3.05, -5.86); k.b(0x1a1814, 0.78, 0.38, 0.07, -1.6, 3.05, -5.85); k.cyl(0x3a2c1c, 0.3, 0.06, 1.35, 3.3, -5.92, Math.PI / 2); k.cyl(0xb8ac8c, 0.26, 0.07, 1.35, 3.3, -5.92, Math.PI / 2); k.b(0x15120e, 0.02, 0.2, 0.02, 1.33, 3.39, -5.87, 0, 0, 0.08); k.b(0x15120e, 0.02, 0.14, 0.02, 1.33, 3.36, -5.87, 0, 0, 0.35); k.b(0x5a201c, 1.3, 0.012, 8, -1.2, 0.008, -1.5); const inner = new Paint(() => 1); inner.free(0, 0); inner.b(0x6e7264, 1.1, 2.1, 0.02, -1.6, 1.05, -5.84); inner.b(0xd9dfc2, 0.5, 0.05, 0.03, -1.6, 2.03, -5.82); inner.b(0x3a3d36, 1.1, 0.05, 0.03, -1.6, 0.9, -5.82); solid(k); solid(inner);
-      const doors = [-1, 1].map((s) => { const q = new Paint(lamps([[-1.6, 3.0, -4.7, 0xffb060, 1.4, 1.2]], 0x24221c)); q.free(0, 0); q.b(0x5e635b, 0.56, 2.12, 0.05, 0, 1.06, 0); q.b(0x14160f, 0.2, 0.7, 0.055, 0, 1.5, 0); const m = solid(q); m.position.set(-1.6 + s * 0.28, 0, -5.8); return m; });
+      for (const q of [-1, 1]) { k.b(0x7a746a, 0.5, 2.12, 0.14, -1.6 + q * 0.81, 1.06, -5.93); k.b(0x8e887c, 0.05, 2.12, 0.17, -1.6 + q * 0.57, 1.06, -5.93); } k.b(0x7a746a, 2.12, 0.63, 0.14, -1.6, 2.435, -5.93); k.b(0x8e887c, 1.16, 0.05, 0.17, -1.6, 2.13, -5.93); furnish(k, r); k.b(0xa8842e, 0.9, 0.5, 0.06, -1.6, 3.05, -5.86); k.b(0x1a1814, 0.78, 0.38, 0.07, -1.6, 3.05, -5.85); k.cyl(0x3a2c1c, 0.3, 0.06, 1.35, 3.3, -5.92, Math.PI / 2); k.cyl(0xb8ac8c, 0.26, 0.07, 1.35, 3.3, -5.92, Math.PI / 2); k.b(0x15120e, 0.02, 0.2, 0.02, 1.33, 3.39, -5.87, 0, 0, 0.08); k.b(0x15120e, 0.02, 0.14, 0.02, 1.33, 3.36, -5.87, 0, 0, 0.35); k.b(0x5a201c, 1.3, 0.012, 8, -1.2, 0.008, -1.5); solid(k); solid(car(r));
+      const doors = [-1, 1].map((s) => { const q = new Paint(lamps([[-1.6, 3.0, -4.7, 0xffb060, 1.4, 1.2]], 0x24221c)); q.free(0, 0); q.b(0x5e635b, 0.56, 2.12, 0.05, 0, 1.06, 0); q.b(0x14160f, 0.2, 0.7, 0.055, 0, 1.5, 0); q.b(0x8a8f80, 0.02, 2.1, 0.06, -s * 0.27, 1.06, 0); for (const y of [0.35, 0.75]) q.b(0x4c5149, 0.46, 0.3, 0.054, 0, y, 0); const m = solid(q); m.position.set(-1.6 + s * 0.28, 0, -5.965); return m; });
       const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), flat({ map: canvasTex(24, 12, () => {}) })), num = (n) => { const g = dial.material.map.image.getContext('2d'); g.fillStyle = '#120a04'; g.fillRect(0, 0, 24, 12); pixelText(g, String(n), 12, 3, '#ff9a2c', { align: 'center' }); dial.material.map.needsUpdate = true; }; dial.position.set(-1.6, 3.05, -5.8); root.add(dial); num(20); let shown = 20;
       const h = makeHumanoid(MANAGER); h.face.frozen = true; h.root.position.set(1.25, 0, -1.62); h.root.rotation.y = -0.32; root.add(h.root);
       lamp3(0, 1.5, 1.35, -0.75, 0xffc070, 1.5); lamp3(1, -1.6, 2.6, -4.6, 0xffb060, 1.6); let tick = 0, gone = false, snap = false;
+      const spoke = (secs) => { h.face.saying = secs * 0.8; };
       const clock = (dt) => { tick -= dt; if (tick < 0) { tick = 1; at([1.35, 3.3, -5.9], 1.6, (o, n) => audio._noise(o, n, 0.03, { type: 'bandpass', f: 2600, q: 5, a: 0.001, vol: 0.8 }), 1); at([0, 3, 0], 0.4, (o, n) => audio._noise(o, n, 1.3, { type: 'bandpass', f: 420, q: 0.8, a: 0.5, vol: 0.12 }), 2); } };
-      return { man: h, doors, num, clock, dur: 25, cues: [[1.2, () => say(tr('You must be the new one', 'Usted es el nuevo, ¿verdad?'), tr('You are late', 'Llega tarde'), 3.4)], [5, () => say(tr('You will run the elevator', 'Va a manejar el elevador'), tr('Seven nights, not one less', 'Siete noches, ni una menos'), 3.6)], [9.4, () => say(tr('Take the guests up', 'Suba a los huéspedes'), tr('Only the guests', 'Nada más a los huéspedes'), 3.8)], [13.8, () => say(tr('Some will only look like people', 'Algunos nada más parecen gente'), tr('Close the doors on those', 'A esos, ciérreles la puerta'), 4.2)]],
+      return { man: h, doors, num, clock, dur: 25, cues: [[1.2, () => spoke(3) || say(tr('You must be the new one', 'Usted es el nuevo, ¿verdad?'), tr('You are late', 'Llega tarde'), 3.4)], [5, () => spoke(3) || say(tr('You will run the elevator', 'Va a manejar el elevador'), tr('Seven nights, not one less', 'Siete noches, ni una menos'), 3.6)], [9.4, () => spoke(3) || say(tr('Take the guests up', 'Suba a los huéspedes'), tr('Only the guests', 'Nada más a los huéspedes'), 3.8)], [13.8, () => spoke(3) || say(tr('Some will only look like people', 'Algunos nada más parecen gente'), tr('Close the doors on those', 'A esos, ciérreles la puerta'), 4.2)]],
         update(t, dt) {
           clock(dt);
           const n = t < 14 ? Math.max(1, 20 - Math.floor(t * 1.4)) : 1; if (n !== shown) { shown = n; num(n); if (n === 1) audio.ding(); }
+          if (!snap && chatter(h.face, dt)) h.face.human({}); h.head.rotation.x = h.face.saying > 0 ? Math.sin(t * 6) * 0.03 : 0;
           idlePose(h, t); camera.getWorldPosition(eye); const o = h.root; h.armL.shoulder.rotation.set(-0.35, 0, -0.1); h.armR.shoulder.rotation.set(-0.35, 0, 0.1); h.armL.elbow.rotation.x = h.armR.elbow.rotation.x = -0.75;
           // the light goes; he is on this side of the desk; the light goes; nobody
           const off = (t > 18.6 && t < 19.5) || (t > 20.7 && t < 21.2), f = off ? 0 : t > 18.2 && t < 18.6 ? (Math.sin(t * 60) > 0 ? 0.3 : 1) : 1; dark(off ? 1 : 0); lights[0].intensity = 1.5 * f; if (t > 19 && !snap) { snap = true; audio.lightPop(); o.position.set(0.12, 0, 2.25); h.face.locked = true; h.face.draw((g, w) => { const p = (c, ...a) => { g.fillStyle = c; g.fillRect(...a); }; for (const x of [w / 2 - 6, w / 2 + 6]) { p('#1a120c', x - 4, 13, 8, 7); p('#e8dcb0', x - 1, 15, 2, 2); } p('#1a0806', 6, 26, 20, 6); for (let i = 0; i < 10; i++) p('#cfc6a2', 6 + i * 2, 27, 1, 4); }); lamp3(0, 0.3, 1.0, 2.8, 0xffb060, 1.2); }
           if (snap && !gone) { o.rotation.y = Math.atan2(eye.x - o.position.x, eye.z - o.position.z); h.head.rotation.z = 0.32; h.torso.rotation.x = 0.16; if (t > 19.5 && !this.hit) { this.hit = true; at([0.1, 1.6, 2.2], 2.4, (g, m) => { audio._noise(g, m, 0.5, { type: 'bandpass', f: 900, f2: 300, q: 2, a: 0.005, vol: 1 }); audio._tone(g, m, 1.4, { f: 74, f2: 40, a: 0.005, vol: 0.8 }); }); say(tr('Welcome', 'Bienvenido'), '', 1.1, '#ff6a4a'); } } if (t > 20.9 && !gone) { gone = true; audio.lightPop(); o.visible = false; lamp3(0, 1.5, 1.35, -0.75, 0xffc070, 1.5); audio.later && 0; } if (!snap) h.head.rotation.y = 0.32 * 0;
-          const q = smooth(21.8, 23.3, t); doors.forEach((d, i) => { d.position.x = -1.6 + (i ? 1 : -1) * (0.28 + 0.5 * q); }); if (t > 21.8 && !this.open) { this.open = true; audio.door(); }
+          const q = smooth(21.8, 23.3, t); doors.forEach((d, i) => { d.position.x = -1.6 + (i ? 1 : -1) * (0.28 + 0.49 * q); }); if (t > 21.8 && !this.open) { this.open = true; audio.door(); }
         } };
     },
     // ------------------------------------------------------------------------------------------ the changing room
@@ -231,7 +236,7 @@ export function createArrival({ scene, camera, lights, fog, view, slide, world, 
   }
   function finish() { const f = done; done = null; clear(); root.visible = false; order = []; name = ''; dark(0); world(true); A.active = false; bar.style.display = 'none'; ring.visible = false; if (inMenu) { menu(false); inMenu = false; } if (f) f(); }
   const A = {
-    active: false, root, plate, get shot() { return name; }, get t() { return t; }, SHOTS,
+    active: false, root, plate, get shot() { return name; }, get t() { return t; }, get film() { return shot; }, get black() { return black; }, SHOTS,
     /** Not seen yet on this device. */
     get due() { try { return !localStorage.getItem(SEEN); } catch (e) { return false; } },
     /** shots: which ones, in order. */

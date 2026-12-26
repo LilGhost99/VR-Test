@@ -10,7 +10,7 @@ import { propMesh } from './style/wear.js';
 import { paint, px, css, INK, BONE, OXDARK } from './visitors/monsters_subtle.js';
 import { audio } from './audio.js';
 
-export const MASK = { chance: { 1: 0, 2: 0.45, 3: 0.7, 4: 0.75, 5: 0.75, 6: 0.8, 7: 0.8 }, own: 0.4, black: 0.16, turns: 2.5 };
+export const MASK = { chance: { 1: 0, 2: 0.45, 3: 0.7, 4: 0.75, 5: 0.75, 6: 0.8, 7: 0.8 }, own: 0.4, black: 0.16, turns: 2.5, tear: 0.3, back: -3.6, rush: 2.6 }; // tear, back, rush: at your door with its disguise still on: off with it, and what it is comes in as what it is
 /** What each one does to the hall (shift.js). */
 export const HALL = { smiler: 'grins', backwards: 'long', 'tall-man': 'stretch', crawler: 'hands', 'spider-arms': 'web', 'open-face': 'flesh', butcher: 'meat', 'neck-snap': 'tilt', rider: 'crowd', hollow: 'void', twins: 'rows', backknees: 'lean', floater: 'float', stare: 'eyes' };
 const SKINS = [0xb89a78, 0xa88462, 0xc0a486, 0x94704e, 0x7a583c], clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -46,8 +46,8 @@ export function createDisguise({ game, shift }) {
           if (life && !c) life.update(dt);
           if (s.moving && !T.slide) ctx.walkCycle(h, s.walkPhase, 1, { armSwing: 0.24 }); else { ctx.idlePose(h, T.dead || T.slide ? 0 : s.t); }
           if (T.pose) T.pose(h, s.t, phase); if (name === 'feet') { h.legL.foot.rotation.x *= -1; h.legR.foot.rotation.x *= -1; }
-          const go = s.phase === 'turn' ? s.phaseT > 0.72 : s.phase === 'rejected' ? s.phaseT > 0.12 : c > 0 || (own && s.phase === 'wait' && s.phaseT > 0.9);
-          if (go) c += dt / (s.phase === 'rejected' ? 0.12 : 0.6);
+          const go = s.phase === 'turn' ? s.phaseT > 0.72 : s.phase === 'rejected' ? s.phaseT > 0.12 : c > 0 || (own && s.phase === 'wait' && s.phaseT > 0.9) || inst.torn;
+          if (go) c += dt / (s.phase === 'rejected' ? 0.12 : inst.torn ? MASK.tear : 0.6);
           if (c > 0) { // something inside it moves
             if (!cracked) { cracked = true; audio.crack(h.root.position); audio.later(() => audio.crack(h.root.position), 260); }
             const q = Math.min(1, c), j = (k) => (Math.random() - 0.5) * k * q; h.torso.rotation.x = -0.32 * smooth(0.1, 0.8, q) + j(0.16); h.torso.rotation.z = j(0.3); h.head.rotation.set(-0.5 * smooth(0.2, 0.9, q) + j(0.4), j(0.7), 0.5 * smooth(0.3, 0.6, q) + j(0.5));
@@ -59,11 +59,13 @@ export function createDisguise({ game, shift }) {
       };
       const real = v.inst.object, at = real.parent; v.real = v.inst; v.real.tell = name; if (!v.real.hint) v.real.hint = T.hint; at.remove(real); inst.object.position.copy(real.position); at.add(inst.object); v.inst = inst; v.shown = inst.object.position.clone(); v.shownRy = 0; return true;
     },
+    /** It is inside the doorway and nobody has noticed: now it does not have to pretend any more. */
+    tear(v) { if (v && v.real && !v.unmasked) v.inst.torn = true; },
     /** Off with it, at once. The caller sees to the dark. */
     drop(v) {
       if (!v || !v.real || v.unmasked) return false; const mask = v.inst, o = mask.object, r = v.real, ro = r.object, at = o.parent; if (!at) return false; if (api.before) api.before(v);
-      ro.position.copy(o.position); if (!r.ownsTransform) ro.rotation.y = o.rotation.y; at.add(ro); at.remove(o); v.inst = r; v.unmasked = true; v.front = null; r.waitTime = mask.waitTime; v.shown = ro.position.clone(); v.shownRy = ro.rotation.y; if (!('m' in r)) r.m = 1;
-      if (v.phase !== 'jumpscare') { try { r.onPhase && r.onPhase('rejected', game.sInfo(v)); } catch (e) { console.error(e); } } ro.updateMatrixWorld(true); game.disposeLater(o); return true;
+      ro.position.copy(o.position); if (v.torn < 9) { v.torn = 9; v.z = ro.position.z = MASK.back; } /* (the light was gone: it is back there now, as what it is, and comes) */ if (!r.ownsTransform) ro.rotation.y = o.rotation.y; at.add(ro); at.remove(o); v.inst = r; v.unmasked = true; v.worn = mask.hint; v.front = null; r.waitTime = mask.waitTime; v.shown = ro.position.clone(); v.shownRy = ro.rotation.y; if (!('m' in r)) r.m = 1;
+      if (v.phase !== 'jumpscare') { try { r.onPhase && r.onPhase(v.torn != null ? 'approach' : 'rejected', game.sInfo(v)); } catch (e) { console.error(e); } } if (v.torn === 9) { try { for (let i = 0; i < 12; i++) r.update && r.update(1 / 60, game.sInfo(v)); } catch (e) { console.error(e); } } ro.updateMatrixWorld(true); game.disposeLater(o); return true;
     },
     /** The lights, for a moment, with nothing behind it. */
     blink(secs = 0.3) { const at = game.corridor; if (!at || !at.setPower || shift.on || game.dark()) return; dark = { t: 0, secs, at }; audio.lightPop(); },

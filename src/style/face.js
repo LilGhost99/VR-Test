@@ -185,7 +185,8 @@ let current = null; // traits of the head being painted (set by face.draw)
 /**
  * Paints a human face over (0,0,w,h) of g in hand-placed colour blocks.
  * o: skinCss, browCss, irisCss, mouthCss, eyeY (17), eyeSpread (6), beard, age (0..1), female, the traits above, and
- * for expressions: blink, half (sleepy), look (-1..1 pixels), mood ('worried' | 'raise' | 'frown' | 'smile').
+ * for expressions: blink, half (sleepy), look (-1..1 pixels), mood ('worried' | 'raise' | 'frown' | 'smile' | 'sad'), wide (scared eyes),
+ * open (0..1: the mouth, talking or gasping), grin (0..1: teeth, further than a mouth goes).
  */
 export function drawHumanFace(g, w, h, o = {}) {
   o = current ? { ...current, ...o } : o;
@@ -253,7 +254,7 @@ export function drawHumanFace(g, w, h, o = {}) {
     else if (kind === 'thin') { y += i === -4 ? 1 : 0; th = 1; }
     else if (kind === 'thick') { y += i === -4 ? 1 : 0; th = i === -4 ? 1 : 2; }
     else y += i === -4 ? 1 : 0;
-    if (mood === 'worried') y += i >= 1 ? -1 : i <= -3 ? 1 : 0;
+    if (mood === 'worried' || mood === 'sad') y += i >= 1 ? -1 : i <= -3 ? 1 : 0;
     if (mood === 'frown') y += i >= 1 ? 1 : 0;
     if (i === 3 && kind === 'thin') continue;
     const bx = d > 0 ? cx + i : cx - 1 - i;
@@ -280,6 +281,8 @@ export function drawHumanFace(g, w, h, o = {}) {
   px(mix(lip, S.light, 0.5), 15, my + 1, 2, 1);
   both(mix(S.mid, S.shadow, 0.5), m0 - 1, my - curl, 1, 1); if (curl) both(mix(mul(lip, 0.7), S.mid, 0.35), m0 - 1, my - curl, 1, 1);
   px(S.mid, 13, my + 3, 6, 1); px(half, 13, my + 5, 6, 3); px(S.light, 14, my + 5, 3, 2); // chin
+
+  if (mood === 'smile' && !o.blink) both(mix(S.base, S.light, 0.35), L - 2, ey + 1, 4, 1); // (a smile lifts the lower lids)
 
   // ---- freckles, moles
   if (o.freckles) for (const [a, b] of [[7, 5], [9, 6], [11, 5], [6, 7], [10, 8], [13, 6], [8, 8]]) { px(mix(S.base, S.shadow, 0.35), a, ey + b); px(mix(S.base, S.shadow, 0.35), 31 - a + (b & 1), ey + b); }
@@ -308,9 +311,19 @@ export function drawHumanFace(g, w, h, o = {}) {
     if (age > 0.7) { both(wr, 11, my + 2, 1, 3); both(wr, 7, ey + 6, 1, 3); px(wr, 15, ey - 5, 1, 2); px(wr, 16, ey - 4, 1, 1); both(mix(S.base, S.shadow, 0.22), 5, 9, 2, 1); }
   }
 
+  // ---- the mouth in use: over the beard, so that it can always be seen
+  const inside = mix(mul(lip, 0.22), [18, 8, 8], 0.6), teeth = mix(hexRgb(PAL.bone), S.base, 0.28);
+  if (o.open > 0.05 && !o.grin) { const n = 1 + Math.round(o.open * 3), c = o.open > 0.75 ? 1 : 0; px(mul(lip, 0.85), m0 + 1, my - 1, mw - 2, 1); px(inside, m0 + c, my, mw - 2 * c, n); if (n > 1) px(teeth, m0 + 1 + c, my, mw - 2 - 2 * c, 1); if (n > 2) px(mix(inside, lip, 0.5), m0 + 2, my + n - 1, mw - 4, 1); px(lip, m0 + 1, my + n, mw - 2, 1); }
+  if (o.grin > 0.05) { const n = Math.round(1 + o.grin * 3), a = 16 - n - 3, W = (n + 3) * 2; px(inside, a, my - 1, W, 3); both(inside, a - 1, my - 2, 1, 2); if (n > 2) both(inside, a - 2, my - 3, 1, 2); for (let X = 0; X < W; X++) px(X % 2 ? teeth : mul(teeth, 0.82), a + X, my - 1, 1, X % 2 ? 2 : 1); both(S.mid, a - 2, my - 4, 1, 2); }
+
   const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
   g.drawImage(off, 0, 0, w, h);
   g.imageSmoothingEnabled = sm;
+}
+
+/** Somebody is saying something: the mouth opens and shuts with the syllables. True when the face has to be painted again. */
+export function chatter(f, dt) {
+  if (!(f.saying > 0) && !f.mouth) return false; f.saying -= dt; f.sayT = (f.sayT || 0) - dt; let m = f.mouth; if (f.saying <= 0) m = 0; else if (f.sayT <= 0) { f.sayT = 0.07 + Math.random() * 0.08; m = m > 0.15 ? (Math.random() < 0.65 ? 0 : 0.3) : [0.3, 0.6, 0.6, 0.9][Math.floor(Math.random() * 4)]; } if (m === f.mouth) return false; f.mouth = m; return true;
 }
 
 // ---------------------------------------------------------------- head builder
@@ -350,7 +363,9 @@ export function buildHead(head, M, opts = {}) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       tex.needsUpdate = true;
     },
-    human(extra = {}) { if (this.locked) return; this.draw((g, w, h) => { drawHumanFace(g, w, h, extra); if (this.overlay) this.overlay(g, w, h, extra); }); },
+    /** How far the mouth is open while somebody talks (chatter()). */
+    mouth: 0, saying: 0,
+    human(extra = {}) { if (this.locked) return; if (this.mouth && extra.open == null) extra = { ...extra, open: this.mouth }; this.draw((g, w, h) => { drawHumanFace(g, w, h, extra); if (this.overlay) this.overlay(g, w, h, extra); }); },
   };
   if (opts.face) face.draw((g, w, h) => opts.face(g, w, h, { skinCss }));
   else face.human();
